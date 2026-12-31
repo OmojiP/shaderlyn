@@ -11,6 +11,7 @@ internal sealed class HlslTokenExpression
     private readonly ImmutableArray<ShaderSyntaxToken> _tokens;
     private readonly Func<string, bool> _isNumericType;
     private int _index;
+    private bool _acceptsAssignment;
 
     private HlslTokenExpression(ImmutableArray<ShaderSyntaxToken> tokens, Func<string, bool> isNumericType)
         => (_tokens, _isNumericType) = (tokens, isNumericType);
@@ -23,10 +24,19 @@ internal sealed class HlslTokenExpression
     /// <param name="isNumericType">数値の型の名前かを判定する処理。</param>
     /// <returns>式。対応していない書き方の場合は <see langword="null"/>。</returns>
     public static ExpressionSyntax? Create(ImmutableArray<ShaderSyntaxToken> tokens, ShaderSyntaxNode parent, Func<string, bool> isNumericType)
-    {
-        HlslTokenExpression reader = new(tokens, isNumericType);
+        => Create(new HlslTokenExpression(tokens, isNumericType), parent, r => r.ReadConditional());
 
-        if (reader.ReadConditional() is not { } expression || reader.Current is not null)
+    /// <summary><c>__decltype</c> の中の式を変換する。代入と増減の演算子も受け付ける。</summary>
+    /// <param name="tokens">式のトークン。</param>
+    /// <param name="parent">式の親にするノード。</param>
+    /// <param name="isNumericType">数値の型の名前かを判定する処理。</param>
+    /// <returns>式。対応していない書き方の場合は <see langword="null"/>。</returns>
+    public static ExpressionSyntax? CreateOperand(ImmutableArray<ShaderSyntaxToken> tokens, ShaderSyntaxNode parent, Func<string, bool> isNumericType)
+        => Create(new HlslTokenExpression(tokens, isNumericType) { _acceptsAssignment = true }, parent, r => r.ReadAssignment());
+
+    private static ExpressionSyntax? Create(HlslTokenExpression reader, ShaderSyntaxNode parent, Func<HlslTokenExpression, ExpressionSyntax?> read)
+    {
+        if (read(reader) is not { } expression || reader.Current is not null)
         {
             return null;
         }
@@ -41,6 +51,19 @@ internal sealed class HlslTokenExpression
         token = Current is { } current && current.Text == text ? current : null;
         _index += token is null ? 0 : 1;
         return token is not null;
+    }
+
+    private ExpressionSyntax? ReadAssignment()
+    {
+        ExpressionSyntax? left = ReadConditional();
+
+        if (left is null || Current is not { } symbol || !ShaderSyntaxFacts.IsAssignmentOperator(symbol.Kind))
+        {
+            return left;
+        }
+
+        _index++;
+        return ReadAssignment() is { } right ? new AssignmentExpressionSyntax(left, symbol, right) : null;
     }
 
     private ExpressionSyntax? ReadConditional()
@@ -72,7 +95,7 @@ internal sealed class HlslTokenExpression
 
     private ExpressionSyntax? ReadUnary()
     {
-        if (Current is { Text: "+" or "-" or "~" or "!" } symbol)
+        if (Current is { Text: "+" or "-" or "~" or "!" } symbol || (_acceptsAssignment && Current is { Text: "++" or "--" } && (symbol = Current) is not null))
         {
             _index++;
             return ReadUnary() is { } operand ? new PrefixUnaryExpressionSyntax(symbol, operand) : null;
@@ -114,6 +137,11 @@ internal sealed class HlslTokenExpression
                 case ShaderSyntaxKind.OpenParenToken:
                     _index++;
                     expression = ReadArguments(expression, next);
+                    break;
+
+                case ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken when _acceptsAssignment:
+                    _index++;
+                    expression = new PostfixUnaryExpressionSyntax(expression, next);
                     break;
 
                 default:

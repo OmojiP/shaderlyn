@@ -22,9 +22,16 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
 {
     private const int MaxDepth = 8;
 
-    /// <summary>引数の値が異なれば、結果も異なる組み込み関数。</summary>
-    private static readonly ImmutableHashSet<string> Distinct =
-        ["abs", "sqrt", "rsqrt", "sin", "cos", "exp", "exp2", "log", "log2", "pow", "dot", "length", "normalize", "saturate", "asfloat", "asuint", "asint", "f32tof16", "f16tof32"];
+    /// <summary>FXC が展開することを確認した、ループの繰り返しの回数。</summary>
+    private const int MaxUnrolled = 64;
+
+    /// <summary>引数だけから結果が決まる組み込み関数。引数の 1 つがスレッドごとに異なれば、FXC は結果もスレッドごとに異なるとみなす。</summary>
+    private static readonly ImmutableHashSet<string> Pure =
+    [
+        "abs", "sqrt", "rsqrt", "sin", "cos", "exp", "exp2", "log", "log2", "log10", "pow", "dot", "length", "normalize", "saturate", "asfloat", "asuint", "asint", "f32tof16", "f16tof32",
+        "min", "max", "clamp", "lerp", "floor", "ceil", "round", "trunc", "frac", "fmod", "sign", "step", "smoothstep", "mad", "countbits", "reversebits", "firstbitlow", "firstbithigh",
+        "distance", "cross", "reflect", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "radians", "degrees", "rcp", "any", "all", "mul",
+    ];
 
     /// <summary>値がスレッドによって異なるか。</summary>
     private enum Variance
@@ -168,7 +175,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                 switch (node)
                 {
                     case AssignmentExpressionSyntax assignment when TargetOf(assignment.Left, frame) is { } target
-                        && (assignment.OperatorToken.Text != "=" || Classify(assignment.Right, frame) == Variance.Varying)
+                        && (assignment.OperatorToken.Text != "=" || Classify(assignment.Right, frame) == Variance.Varying || IsDirectLoad(assignment.Right, frame))
                         && IsAlwaysExecuted(assignment, frame):
                         _found.Add((assignment, target.Name, target.IsMemory));
                         break;
@@ -201,6 +208,31 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                         break;
                 }
             }
+        }
+
+        /// <summary>構造化バッファーから読み込んだ値だけを使用する式か。FXC は、定数か定数バッファーの値と計算した結果は、スレッドで共通とみなす。</summary>
+        private bool IsDirectLoad(ExpressionSyntax value, Frame frame) => value switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => IsDirectLoad(parenthesized.Expression, frame),
+            ConditionalExpressionSyntax conditional => IsDirectLoad(conditional.WhenTrue, frame) || IsDirectLoad(conditional.WhenFalse, frame) || (IsDirectLoad(conditional.Condition, frame) && conditional.Condition is BinaryExpressionSyntax),
+            BinaryExpressionSyntax { OperatorToken.Text: "<" or ">" or "<=" or ">=" or "==" or "!=" } comparison => IsDirectLoad(comparison.Left, frame) || IsDirectLoad(comparison.Right, frame),
+            BinaryExpressionSyntax { OperatorToken.Text: not "," } binary => (IsDirectLoad(binary.Left, frame) || IsSharedWrite(binary.Left)) && (IsDirectLoad(binary.Right, frame) || IsSharedWrite(binary.Right)),
+            MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member => IsDirectLoad(member.Target, frame),
+            ElementAccessExpressionSyntax element => _types.TypeOf(element.Target) is { } type
+                && (type is { IsArray: false, Name: "StructuredBuffer" } ? Classify(element.Index, frame) is Variance.Constant or Variance.Uniform : IsDirectLoad(element.Target, frame)),
+            _ => false,
+        };
+
+        /// <summary><c>groupshared</c> の変数への代入式か。FXC は、構造化バッファーの値と計算した結果を、スレッドで共通とみなさない。</summary>
+        private bool IsSharedWrite(ExpressionSyntax value)
+        {
+            while (value is ParenthesizedExpressionSyntax parenthesized)
+            {
+                value = parenthesized.Expression;
+            }
+
+            return value is AssignmentExpressionSyntax { OperatorToken.Text: "=" } assignment && HlslWrite.RootOf(assignment.Left) is { } root
+                && IsShared(root);
         }
 
         private Frame Enter(FunctionDeclarationSyntax callee, InvocationExpressionSyntax call, Frame frame)
@@ -330,11 +362,30 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
             => expression is ElementAccessExpressionSyntax or InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax }
                 || (expression is IdentifierExpressionSyntax identifier && frame.Depth == 0 && frame.Function.ParameterList.Any(p => p.Name == identifier.Name));
 
+        private bool IsUniformScalar(IdentifierExpressionSyntax identifier)
+            => _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type.Name: "float" } declaration } }] }
+                && !declaration.HasModifier("static") && !declaration.HasModifier("groupshared");
+
         private Variance Classify(ExpressionSyntax expression, Frame frame, int depth = 0)
         {
             if (depth > 32)
             {
                 return Variance.Unknown;
+            }
+
+            // スレッドの番号とリテラルだけの式は、番号の範囲で値を求める。
+            if (expression is BinaryExpressionSyntax or InvocationExpressionSyntax or ConditionalExpressionSyntax or PrefixUnaryExpressionSyntax && frame.Depth == 0
+                && new ThreadValues(frame.Function, threads, _constants, IsUniformScalar).ValuesOf(expression) is { } values)
+            {
+                if (values.Distinct().Skip(1).Any())
+                {
+                    return Variance.Varying;
+                }
+
+                if (!expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(IsUniformScalar))
+                {
+                    return Variance.Constant;
+                }
             }
 
             switch (expression)
@@ -356,6 +407,9 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                     return ComponentsOf(member, frame)
                         ?? (Next(member.Target) is var whole && whole == Variance.Varying && !IsWholeVarying(member.Target, frame) ? Variance.Unknown : whole);
 
+                case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax memory } element when IsShared(memory):
+                    return Shared(element, memory);
+
                 case ElementAccessExpressionSyntax element:
                     return Read(element.Target, [Next(element.Index)]);
 
@@ -366,10 +420,10 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                     return Binary(binary);
 
                 case ConditionalExpressionSyntax conditional:
-                    return All([Next(conditional.Condition), Next(conditional.WhenTrue), Next(conditional.WhenFalse)]) is { } common ? common
-                        : Next(conditional.Condition) == Variance.Varying && conditional is { WhenTrue: LiteralExpressionSyntax one, WhenFalse: LiteralExpressionSyntax other } && one.Token.Text != other.Token.Text
-                            && !IsBoundary(conditional.Condition) ? Variance.Varying
-                        : Variance.Unknown;
+                    return Mixed([Next(conditional.Condition), Next(conditional.WhenTrue), Next(conditional.WhenFalse)]);
+
+                case AssignmentExpressionSyntax { OperatorToken.Text: "=" } stored:
+                    return _types.TypeOf(HlslWrite.RootOf(stored.Left) ?? stored.Left) is { } written && written.Name.StartsWith("RW", StringComparison.Ordinal) ? Variance.Varying : Next(stored.Right);
 
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Load" or "Sample" or "SampleLevel" } method } read:
                     return Read(method.Target, [.. read.ArgumentExpressions.Select(a => Next(a))]);
@@ -379,7 +433,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
 
                     if (compilation.TypeSystem.TryDescribeNumeric(name, out _))
                     {
-                        return All(arguments) ?? (arguments.Contains(Variance.Varying) ? Variance.Varying : Variance.Unknown);
+                        return Mixed(arguments);
                     }
 
                     if (!compilation.GetFunctionDeclarations(name, program).IsEmpty)
@@ -390,7 +444,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                                 : Variance.Unknown;
                     }
 
-                    return Distinct.Contains(name) ? All(arguments) ?? (arguments is [Variance.Varying] ? Variance.Varying : Variance.Unknown) : Variance.Unknown;
+                    return Pure.Contains(name) ? Mixed(arguments) : Variance.Unknown;
 
                 default:
                     return Variance.Unknown;
@@ -411,8 +465,21 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                     return type.Name.StartsWith("RW", StringComparison.Ordinal) || positions.Contains(Variance.Varying) ? Variance.Varying : Variance.Unknown;
                 }
 
+                // 要素の異なる配列。
+                if (type.IsArray && positions.Contains(Variance.Varying))
+                {
+                    return Variance.Varying;
+                }
+
+                // 関数の中で宣言した配列を実行時の番号で読み取る場合は、スレッドで共通とみなされない。
+                if (type.IsArray && positions.Contains(Variance.Uniform) && source is IdentifierExpressionSyntax local
+                    && _binder.ResolveName(local) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax holder } }] } && !holder.HasModifier("static"))
+                {
+                    return Variance.Varying;
+                }
+
                 Variance held = Next(source);
-                return held == Variance.Varying ? held : held == Variance.Uniform && !positions.Contains(Variance.Varying) ? held : Variance.Unknown;
+                return held is Variance.Varying or Variance.Uniform ? held : Variance.Unknown;
             }
 
             Variance Binary(BinaryExpressionSyntax binary)
@@ -425,21 +492,10 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                     return common == Variance.Uniform && MayBeFixed(binary) ? Variance.Unknown : common;
                 }
 
-                if (left == Variance.Unknown || right == Variance.Unknown)
-                {
-                    return Variance.Unknown;
-                }
-
-                bool isBoth = left == right;
-                ExpressionSyntax other = left == Variance.Varying ? binary.Right : binary.Left;
-
-                return binary.OperatorToken.Text switch
-                {
-                    "+" => Variance.Varying,
-                    "-" => isBoth && NamesIn(binary.Left).Overlaps(NamesIn(binary.Right)) ? Variance.Unknown : Variance.Varying,
-                    "*" => isBoth || other is not LiteralExpressionSyntax literal || literal.Token.Text.Any(c => c is >= '1' and <= '9') ? Variance.Varying : Variance.Unknown,
-                    _ => Variance.Unknown,
-                };
+                // 同じ値どうしの計算と 0 との計算は、結果がすべてのスレッドで同じになる場合がある。
+                return (left == Variance.Unknown || right == Variance.Unknown) && binary.OperatorToken.Text is not ("+" or "-") ? Variance.Unknown
+                    : MayBeFixed(binary) ? Variance.Unknown
+                    : Mixed([left, right]);
             }
 
             Variance Variable(IdentifierExpressionSyntax identifier)
@@ -459,8 +515,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                             : Variance.Unknown;
 
                     case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable when resolution.Kind == DeclaredNameKind.Global:
-                        // バリアの後の groupshared の値は、すべてのスレッドで同じになる場合がある。
-                        return declaration.HasModifier("groupshared") ? Variance.Unknown
+                        return declaration.HasModifier("groupshared") ? Shared(identifier, identifier)
                             : declaration.HasModifier("static") ? declaration.HasModifier("const") && variable.Initializer is { } value and not InitializerListExpressionSyntax ? Next(value) : Variance.Unknown
                             : ResourceElementTypeAnalyzer.IsResource(declaration.Type.Name) ? Variance.Unknown
                             : Variance.Uniform;
@@ -481,6 +536,64 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
             }
 
             // 使用する位置の直前に必ず実行される代入から、局所変数の値を求める。
+            // groupshared の変数の読み取り。バリアの後の値も、スレッドごとに異なるとみなされる。
+            // 同じ要素に代入した値をそのまま使用する場合と、代入の後のループで読み取る場合は、代入した値で決まる。
+            Variance Shared(ExpressionSyntax read, IdentifierExpressionSyntax root)
+            {
+                AssignmentExpressionSyntax? written = WritesOf(root.Name).Where(w => w.Identifier.Span.Start < root.Identifier.Span.Start)
+                    .Select(w => w.Ancestors().OfType<AssignmentExpressionSyntax>().FirstOrDefault(a => HlslWrite.RootOf(a.Left) == w)).LastOrDefault(a => a is not null && !a.DescendantNodesAndSelf().Contains(root));
+
+                if (written is null)
+                {
+                    return Variance.Varying;
+                }
+
+                bool isInLoop = read.Ancestors().TakeWhile(a => a != frame.Function).Any(a => a is ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax && !written.Ancestors().Contains(a));
+
+                if (isInLoop ? written.Left is ElementAccessExpressionSyntax { Index: { } position } && Next(position) is Variance.Varying or Variance.Unknown
+                    : !written.Left.DescendantTokens().Select(t => t.Text).SequenceEqual(read.DescendantTokens().Select(t => t.Text)))
+                {
+                    return isInLoop ? Variance.Unknown : Variance.Varying;
+                }
+
+                return written.OperatorToken.Text != "=" || Next(written.Right) == Variance.Varying ? Variance.Varying : Variance.Unknown;
+            }
+
+            // ループの前の値と計算を繰り返した、ループの後の値。FXC は、展開したループで定数バッファーの値を使用した結果を、スレッドで共通とみなさない。
+            Variance? Accumulated(AssignmentExpressionSyntax assignment, VariableDeclaratorSyntax variable, IdentifierExpressionSyntax[] writes)
+            {
+                if (assignment.Ancestors().TakeWhile(a => a != frame.Function).FirstOrDefault(a => a is ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax) is not ForStatementSyntax loop
+                    || (assignment.OperatorToken.Text == "=" && !NamesIn(assignment.Right).Contains(variable.Name))
+                    || writes.Count(w => w.Ancestors().Contains(loop)) != 1)
+                {
+                    return null;
+                }
+
+                ExpressionSyntax? start = writes.LastOrDefault(w => w.Identifier.Span.Start < loop.Span.Start) is { } before ? (before.Parent as AssignmentExpressionSyntax)?.Right : variable.Initializer;
+
+                if (start is null)
+                {
+                    return null;
+                }
+
+                Variance initial = IsDirectLoad(start, frame) ? Variance.Uniform : Next(start);
+
+                if (initial is Variance.Varying or Variance.Unknown)
+                {
+                    return initial;
+                }
+
+                if (loop.Attributes.Any(a => a.Is("loop")) || IndexRangeAnalyzer.CounterOf(loop) is not { } counter || IndexRangeAnalyzer.ValuesOf(loop, _constants) is not { Count: > 0 and <= MaxUnrolled })
+                {
+                    return null;
+                }
+
+                Variance[] used = [initial, .. assignment.Right.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>()
+                    .Where(i => i.Name != variable.Name && i.Name != counter.Name && !(i.Parent is InvocationExpressionSyntax call && call.Target == i)).Select(Variable)];
+
+                return All(used) is not { } common ? null : common == Variance.Uniform ? Variance.Varying : common;
+            }
+
             Variance Local(IdentifierExpressionSyntax identifier, VariableDeclaratorSyntax variable)
             {
                 IdentifierExpressionSyntax[] writes = WritesOf(variable.Name);
@@ -497,8 +610,18 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                     return Variance.Unknown;
                 }
 
+                if (!identifier.Ancestors().OfType<ForStatementSyntax>().Any(l => assignment.Ancestors().Contains(l)) && Accumulated(assignment, variable, writes) is { } accumulated && accumulated != Variance.Unknown)
+                {
+                    return accumulated;
+                }
+
                 // 分岐かループの中の代入も、値がスレッドによって異なる原因になる。
                 if (assignment.OperatorToken.Text is "=" or "+=" && Next(assignment.Right) == Variance.Varying)
+                {
+                    return Variance.Varying;
+                }
+
+                if (assignment.Ancestors().OfType<IfStatementSyntax>().Any(b => !identifier.Ancestors().Contains(b) && b.Ancestors().Contains(frame.Function) && Next(b.Condition) == Variance.Varying))
                 {
                     return Variance.Varying;
                 }
@@ -517,6 +640,9 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
             IdentifierExpressionSyntax[] WritesOf(string name)
                 => [.. frame.Function.Body!.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Where(i => i.Name == name && IsWrite(i))];
         }
+
+        private bool IsShared(IdentifierExpressionSyntax identifier)
+            => _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator.Parent: VariableDeclarationSyntax declaration }] } && declaration.HasModifier("groupshared");
 
         /// <summary>1 スレッドだけの軸の <c>SV_GroupThreadID</c> の成分は、常に 0 になる。</summary>
         private Variance? ComponentsOf(MemberAccessExpressionSyntax member, Frame frame)
@@ -543,7 +669,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                 AssignmentExpressionSyntax assignment => ReferenceEquals(assignment.Left, value),
                 PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } or PostfixUnaryExpressionSyntax => true,
                 InvocationExpressionSyntax { TargetName: { } name } call when !ReferenceEquals(call.Target, value)
-                    => !compilation.TypeSystem.TryDescribeNumeric(name, out _) && !Distinct.Contains(name) && !IsInputOnly(call),
+                    => !compilation.TypeSystem.TryDescribeNumeric(name, out _) && !Pure.Contains(name) && !IsInputOnly(call),
                 InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "GetDimensions" } } => true,
                 _ => false,
             };
@@ -553,10 +679,11 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
         private bool IsInputOnly(InvocationExpressionSyntax call)
             => compilation.ResolveCallee(call, program) is { } callee && !callee.ParameterList.Any(p => p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(m => m.Text is "out" or "inout"));
 
-        /// <summary>比較の結果が、すべてのスレッドで同じになる可能性のある条件か。</summary>
-        private static bool IsBoundary(ExpressionSyntax condition) => condition is not IdentifierExpressionSyntax;
-
         private static HashSet<string> NamesIn(ExpressionSyntax expression) => [.. expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Select(i => i.Name)];
+
+        /// <summary>値を組み合わせた結果。1 つでもスレッドごとに異なれば、結果も異なる。</summary>
+        private static Variance Mixed(Variance[] values)
+            => values.Contains(Variance.Varying) ? Variance.Varying : All(values) ?? Variance.Unknown;
 
         /// <summary>すべての値がスレッドで共通の場合の、全体の値。</summary>
         private static Variance? All(Variance[] values)

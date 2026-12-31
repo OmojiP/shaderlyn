@@ -74,6 +74,12 @@ internal abstract class HlslNodeAnalyzer : SemanticRuleAnalyzer
         /// <summary>型の名前が、数値のスカラー・ベクトル・行列を表すか。</summary>
         public bool IsNumeric(string type) => compilation.TypeSystem.TryDescribeNumeric(type, out _);
 
+        /// <summary>エントリポイントから到達する関数か。エントリポイントを特定できないライブラリとテンプレートでは、呼び出しが存在する関数。</summary>
+        public bool IsUsed(FunctionDeclarationSyntax function)
+            => compilation.GetReachableFunctions(program) is { } reachable && function.Parent is not TemplateDeclarationSyntax
+                ? reachable.Contains(function)
+                : HlslConstantEvaluator.CallsTo(program, function.Name).Any();
+
         /// <summary>木をコンパイルするコンパイラのどれかが誤りにする場合に、報告する。</summary>
         /// <param name="node">誤りのあるノード。</param>
         /// <param name="at">報告する位置。</param>

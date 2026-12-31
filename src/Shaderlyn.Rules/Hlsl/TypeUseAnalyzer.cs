@@ -1,5 +1,6 @@
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -32,6 +33,10 @@ internal sealed class TypeUseAnalyzer : HlslNodeAnalyzer
 
             case TypedefDeclarationSyntax { Parent: StructDeclarationSyntax } typedef:
                 scope.Report(typedef, typedef.Keyword, typedef.Keyword.Text == "typedef" ? HlslCompilerSet.Both : HlslCompilerSet.Fxc, $"構造体の中で {typedef.Keyword.Text} は使用できません。構造体の外で宣言してください。");
+                break;
+
+            case StructDeclarationSyntax { AliasTokens.IsEmpty: false, Parent: StructDeclarationSyntax } nested:
+                scope.Report(nested, nested.Modifiers[0], HlslCompilerSet.Both, "構造体の中で typedef は使用できません。構造体の外で宣言してください。");
                 break;
 
             case CastExpressionSyntax { Type: { Name: "void", IsPointer: false } type } cast when scope.Binder.GetEvaluatorFor(cast).Evaluate(cast.Operand) is { } operand && operand != "void":
@@ -82,9 +87,11 @@ internal sealed class TypeUseAnalyzer : HlslNodeAnalyzer
         string? type = declared is [{ Type.TypeName: { } variable }] ? variable : declared.Length > 0 ? null : name ?? scope.Binder.GetEvaluatorFor(call).Evaluate(operand);
 
         string? problem = name == "void" ? "void の大きさは、sizeof で取得できません。"
-            : operand is MemberAccessExpressionSyntax member && IsBitfield(member, scope) ? $"ビットフィールド '{member.Name}' の大きさは、sizeof で取得できません。"
+            : BitfieldIn(operand) is { } member && IsBitfield(member, scope) ? $"ビットフィールド '{member.Name}' の大きさは、sizeof で取得できません。"
             : type is not null && ResourceElementTypeAnalyzer.FindResource(scope.Compilation, scope.Program, call, type) is { } resource
                 ? $"{(resource.Field is { } field ? $"リソースのフィールド '{field}' を含む {type}" : type)} の大きさは、sizeof で取得できません。sizeof は数値の型と、数値だけを含む構造体に使用してください。"
+            : type is not null && scope.Compilation.Environment is IHlslEnvironment { SupportsSizeOfEnumerations: false } && HoldsEnumeration(type, scope, 0)
+                ? $"{type} の大きさは、sizeof で取得できません。sizeof は、数値の型と、数値だけを含む構造体に使用してください。"
                 : null;
 
         if (problem is not null)
@@ -96,6 +103,20 @@ internal sealed class TypeUseAnalyzer : HlslNodeAnalyzer
             scope.Report(call, at, HlslCompilerSet.Fxc, "sizeof は使用できません。");
         }
     }
+
+    /// <summary>列挙型か、列挙型のフィールドを含む構造体か。</summary>
+    private static bool HoldsEnumeration(string type, Scope scope, int depth)
+        => depth < 8
+           && (scope.Program.Tree.Root.DescendantNodesAndSelf().OfType<EnumDeclarationSyntax>().Any(e => e.NameToken?.Text == type)
+               || scope.Program.Structs.Any(s => s.Name == type && s.Fields.Any(f => !f.HasModifier("static") && HoldsEnumeration(f.Type.Name, scope, depth + 1))));
+
+    /// <summary>式が指すメンバー。DXC では、複合代入の結果も左辺のメンバーを指すが、<c>=</c> の結果は指さない。</summary>
+    private static MemberAccessExpressionSyntax? BitfieldIn(ExpressionSyntax operand) => operand switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => BitfieldIn(parenthesized.Expression),
+        AssignmentExpressionSyntax { OperatorToken.Text: not "=" } assignment => BitfieldIn(assignment.Left),
+        _ => operand as MemberAccessExpressionSyntax,
+    };
 
     private static bool IsNotInteger(ShaderSyntaxToken type, Scope scope)
         => scope.Compilation.TypeSystem.TryDescribeNumeric(type.Text, out ShaderNumericShape shape)

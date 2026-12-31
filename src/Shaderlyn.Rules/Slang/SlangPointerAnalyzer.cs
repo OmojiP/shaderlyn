@@ -78,7 +78,7 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
 
             PointerType? OfType(TypeSyntax type)
             {
-                if (type.IsPointer && type.PointerTokens.Length == 1 && type.OpenAngle is null && type.NestedTypeTokens.IsDefaultOrEmpty)
+                if (type.IsPointer && type.PointerTokens.Length == 1 && type.PointeeRanks.IsEmpty && type.OpenAngle is null && type.NestedTypeTokens.IsDefaultOrEmpty)
                 {
                     return new PointerType(type.NameToken.Text, "ReadWrite", "Device");
                 }
@@ -215,6 +215,15 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                             Report(SlangRuleDescriptors.AddressNotTakable, addressed, $"GPU のコンパイル先では、局所変数と仮引数 ('{local.Name}') のアドレスは取れません。");
                         }
 
+                        break;
+
+                    // Ptr<int, Access::ReadWrite, AddressSpace::GroupShared>(p) (p はデバイスのメモリのポインター)。アドレス空間は、型変換を書いても変えられない (E30080)。
+                    case InvocationExpressionSyntax converted when converted.ArgumentExpressions.ToArray() is [var argument] && OfValue(converted) is { } to && OfValue(argument) is { } from && to.Space != from.Space:
+                        Report(HlslRuleDescriptors.ValueNotConvertible, converted, to.ToString(), from.ToString(), "アドレス空間の違うポインターには変換できません。");
+                        break;
+
+                    case CastExpressionSyntax cast when OfType(cast.Type) is { } to && OfValue(cast.Operand) is { } from && to.Space != from.Space:
+                        Report(HlslRuleDescriptors.ValueNotConvertible, cast, to.ToString(), from.ToString(), "アドレス空間の違うポインターには変換できません。");
                         break;
 
                     case AssignmentExpressionSyntax assignment when ReadOnlyTarget(assignment.Left):

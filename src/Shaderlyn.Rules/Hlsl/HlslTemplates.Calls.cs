@@ -22,7 +22,8 @@ internal sealed partial class HlslTemplates
     /// <param name="Rejection">候補のどれにも当てはまらない場合、その理由。</param>
     /// <param name="UsesTemplate">候補にテンプレートの関数か、テンプレートの構造体のメソッドがあるか。</param>
     /// <param name="IsCountMismatch">すべての候補の仮引数の数が、実引数の数と一致しないか。</param>
-    internal readonly record struct CallResult(Selected? Function, string? Rejection, bool UsesTemplate = false, bool IsCountMismatch = false);
+    /// <param name="IsAmbiguous">可変個の仮引数を持つ関数と、別の関数のどちらにも当てはまり、1 つに決まらないか。</param>
+    internal readonly record struct CallResult(Selected? Function, string? Rejection, bool UsesTemplate = false, bool IsCountMismatch = false, bool IsAmbiguous = false);
 
     /// <summary>テンプレートの引数を当てはめずに、呼び出し先を特定できるか、当てはまる関数が存在しないと判明しているか。</summary>
     internal bool IsResolved(InvocationExpressionSyntax call)
@@ -239,7 +240,26 @@ internal sealed partial class HlslTemplates
 
         List<(HlslTemplateArgument Argument, ShaderSyntaxToken At)> explicitArguments = written is null ? [] : new Reader(this, call.TypeArgumentTokens, call, bindings, depth).ReadList()!;
         ImmutableArray<ExpressionSyntax> arguments = call.ArgumentArray;
-        HlslTemplateType?[] types = [.. arguments.Select(a => TypeOf(a, bindings, depth + 1))];
+        HlslTemplateType?[] types;
+
+        if (arguments.Any(a => MentionsPack(a, bindings)))
+        {
+            // g(vals...) は、当てはめた引数の数だけ実引数を渡す。g(f(vals)...) のような展開は扱わない。
+            (ExpressionSyntax Expression, HlslTemplateType? Type)[]? expanded = Expand(arguments, bindings, depth + 1);
+
+            if (expanded is null)
+            {
+                return default;
+            }
+
+            arguments = [.. expanded.Select(e => e.Expression)];
+            types = [.. expanded.Select(e => e.Type)];
+        }
+        else
+        {
+            types = [.. arguments.Select(a => TypeOf(a, bindings, depth + 1))];
+        }
+
         List<Selected> accepted = [];
         List<string> rejections = [];
         List<FunctionDeclarationSyntax> specializations = [];
@@ -281,6 +301,15 @@ internal sealed partial class HlslTemplates
         if (unknown)
         {
             return default;
+        }
+
+        // DXC は、可変個の仮引数を持つ関数とほかの関数の間に、優先順位を付けない。
+        if (accepted.Count == 2 && accepted.Count(a => a.Function.ParameterList.Any(p => p.IsPack)) == 1
+            && accepted.First(a => !a.Function.ParameterList.Any(p => p.IsPack)) is var other
+            && other.Function.ParameterList.Count() == types.Length
+            && other.Function.ParameterList.Zip(types).All(p => p.Second is { } actual && DeclaredType(p.First, other.Bindings, depth + 1) is { } expected && (expected.Key == actual.Key || "literal " + expected.Key == actual.Key)))
+        {
+            return new CallResult(null, null, IsAmbiguous: true);
         }
 
         return accepted.Count == 1 ? new CallResult(accepted[0] with { IsSpecialized = specializations.Any(s => MayReplace(s, accepted[0])) }, null)
@@ -389,6 +418,93 @@ internal sealed partial class HlslTemplates
         }
     }
 
+    /// <summary>式が、可変個の仮引数を使用するか。</summary>
+    private bool MentionsPack(ExpressionSyntax expression, HlslTemplateBindings bindings)
+        => expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => PackNamed(i, bindings) is not null);
+
+    private ParameterSyntax? PackNamed(IdentifierExpressionSyntax identifier, HlslTemplateBindings bindings)
+        => Lookup(identifier.Name, identifier, bindings) is { Argument: null, Nodes: [ParameterSyntax { IsPack: true } pack] } ? pack : null;
+
+    /// <summary>式の並びの、可変個の仮引数を展開する。展開した要素の型を特定できない場合は <see langword="null"/>。</summary>
+    private (ExpressionSyntax Expression, HlslTemplateType? Type)[]? Expand(IEnumerable<ExpressionSyntax> expressions, HlslTemplateBindings bindings, int depth)
+    {
+        List<(ExpressionSyntax, HlslTemplateType?)> expanded = [];
+
+        foreach (ExpressionSyntax expression in expressions)
+        {
+            if (!MentionsPack(expression, bindings))
+            {
+                expanded.Add((expression, TypeOf(expression, bindings, depth)));
+            }
+            else if (expression is IdentifierExpressionSyntax identifier && PackNamed(identifier, bindings) is { } pack && PackOf(pack, bindings) is { } types)
+            {
+                expanded.AddRange(types.Select(t => (expression, t.Type)));
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return [.. expanded];
+    }
+
+    /// <summary>可変個の仮引数 (<c>Ts... values</c>) に当てはめた型。</summary>
+    private static ImmutableArray<HlslTemplateArgument>? PackOf(ParameterSyntax parameter, HlslTemplateBindings bindings)
+        => TokensOf(parameter.Type) is [{ } name] && parameter.ArrayRankTokens.IsDefaultOrEmpty && bindings.Values.TryGetValue(name.Text, out HlslTemplateArgument bound) && !bound.Pack.IsDefault ? bound.Pack : null;
+
+    /// <summary>可変個の仮引数を、実引数 1 つずつの仮引数に展開する。</summary>
+    /// <param name="parameters">関数の仮引数。</param>
+    /// <param name="own">関数のテンプレートの、可変個の仮引数の名前。</param>
+    /// <param name="written">その仮引数に書いた引数。</param>
+    /// <param name="types">実引数の型。</param>
+    /// <param name="outer">関数を囲む構造体のテンプレートの引数。</param>
+    /// <returns>展開した仮引数と型、テンプレートの仮引数に当てはめた引数。特定できない場合は <see langword="null"/>。</returns>
+    private static (ParameterSyntax[] Parameters, HlslTemplateType?[] Types, ImmutableArray<HlslTemplateArgument> Pack)? ExpandParameters(
+        ParameterSyntax[] parameters, string? own, ImmutableArray<HlslTemplateArgument> written, HlslTemplateType?[] types, HlslTemplateBindings outer)
+    {
+        List<(ParameterSyntax Parameter, HlslTemplateType? Type)> expanded = [];
+        ImmutableArray<HlslTemplateArgument>? found = own is null ? [] : null;
+
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            ParameterSyntax parameter = parameters[i];
+
+            if (!parameter.IsPack)
+            {
+                // Holder<Ts...> のような型は、当てはめた型を特定できない。
+                if (own is not null && TokensOf(parameter.Type).Any(t => t.Text == own))
+                {
+                    return null;
+                }
+
+                expanded.Add((parameter, null));
+            }
+            else if (PackOf(parameter, outer) is { } fixedTypes)
+            {
+                expanded.AddRange(fixedTypes.Select(t => (parameter, t.Type)));
+            }
+            else if (own is not null && i == parameters.Length - 1 && TokensOf(parameter.Type) is [{ } name] && name.Text == own && parameter.ArrayRankTokens.IsDefaultOrEmpty)
+            {
+                HlslTemplateType?[] deduced = [.. types.Skip(expanded.Count + written.Length)];
+
+                if (deduced.Any(t => t is not { IsKnown: true }))
+                {
+                    return null;
+                }
+
+                found = [.. written, .. deduced.Select(t => new HlslTemplateArgument(t))];
+                expanded.AddRange(found.Value.Select(t => (parameter, t.Type)));
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return found is { } pack ? ([.. expanded.Select(e => e.Parameter)], [.. expanded.Select(e => e.Type)], pack) : null;
+    }
+
     /// <summary>候補の関数 1 つに、呼び出しが当てはまるかを判定する。</summary>
     /// <returns>当てはまるか (特定できない場合は <see langword="null"/>)、決まった引数、当てはまらない理由。</returns>
     private (bool? Accepts, HlslTemplateBindings? Bindings, string? Reason) Try(
@@ -403,14 +519,27 @@ internal sealed partial class HlslTemplates
         int depth)
     {
         ParameterSyntax[] parameters = [.. function.ParameterList];
+        HlslTemplateParameter? own = template is null ? null : HlslTemplateParameter.Read(template).FirstOrDefault(p => p.IsPack);
+        HlslTemplateType?[] expandedTypes = new HlslTemplateType?[parameters.Length];
+        ImmutableArray<HlslTemplateArgument> pack = [];
 
-        if (parameters.Any(p => p.IsPack))
+        if (own is not null || parameters.Any(p => p.IsPack))
         {
-            // 最後の可変長の仮引数は、残りの実引数をすべて受け取る。
-            return parameters is [.., { IsPack: true } last] && last.ModifierTokens.Any(m => m.Text is "out" or "inout")
-                && arguments.Skip(parameters.Length - 1).ToList().FindIndex(a => IsTemporary(a, isTemplate: true)) is >= 0 and var temporary
-                    ? (false, null, $"第 {parameters.Length + temporary} 引数は out か inout なので、代入できる値を渡してください")
-                    : (null, null, null);
+            // 最後の可変個の仮引数は、残りの実引数をすべて受け取る。
+            if (parameters is [.., { IsPack: true } last] && last.ModifierTokens.Any(m => m.Text is "out" or "inout")
+                && arguments.Skip(parameters.Length - 1).ToList().FindIndex(a => IsTemporary(a, isTemplate: true)) is >= 0 and var temporary)
+            {
+                return (false, null, $"第 {parameters.Length + temporary} 引数は out か inout なので、代入できる値を渡してください");
+            }
+
+            int fixedCount = own is null ? written.Count : HlslTemplateParameter.Read(template!).Length - 1;
+
+            if (ExpandParameters(parameters, own?.Name, [.. written.Skip(fixedCount).Select(w => w.Argument)], types, outer) is not { } expanded)
+            {
+                return (null, null, null);
+            }
+
+            (parameters, expandedTypes, pack) = expanded;
         }
 
         if (arguments.Length > parameters.Length || parameters.Skip(arguments.Length).Any(p => p.DefaultValue is null))
@@ -442,7 +571,7 @@ internal sealed partial class HlslTemplates
             Deduction deduction = new(template, outer) { LiteralText = i => arguments[i] is LiteralExpressionSyntax literal ? literal.Token.Text : null };
             ImmutableArray<HlslTemplateParameter> declared = HlslTemplateParameter.Read(template);
 
-            for (int i = 0; i < written.Count; i++)
+            for (int i = 0; i < Math.Min(written.Count, declared.Count(p => !p.IsPack)); i++)
             {
                 if (!written[i].Argument.IsKnown)
                 {
@@ -454,7 +583,7 @@ internal sealed partial class HlslTemplates
             }
 
             // まだ決まっていない仮引数を含む型に、実引数の型を当てはめる。
-            HashSet<string> open = [.. declared.Skip(written.Count).Select(p => p.Name)];
+            HashSet<string> open = [.. declared.Skip(written.Count).Where(p => !p.IsPack).Select(p => p.Name)];
             HashSet<string> undecided = new(StringComparer.Ordinal);
 
             for (int i = 0; i < arguments.Length; i++)
@@ -483,6 +612,12 @@ internal sealed partial class HlslTemplates
 
             foreach (HlslTemplateParameter parameter in declared)
             {
+                if (parameter.IsPack)
+                {
+                    bindings = bindings.With(parameter.Name, new HlslTemplateArgument(null) { Pack = pack });
+                    continue;
+                }
+
                 if (deduction.Has(parameter.Name))
                 {
                     HlslTemplateArgument found = deduction.Found(parameter.Name);
@@ -517,7 +652,7 @@ internal sealed partial class HlslTemplates
             // 引数を当てはめた戻り値の型が存在しない関数は、候補から外れる (enable_if)。
             Reader returned = new(this, TokensOf(function.ReturnType), function, bindings, depth + 1);
 
-            if (returned.ReadWholeType() is null)
+            if (returned.ReadWholeType() is null && !(own is not null && TokensOf(function.ReturnType).Any(t => t.Text == own.Name)))
             {
                 // リテラルから決まった型は、特殊化の選択では float や int として扱われる。
                 if (returned.Problems.Count > 0 && bindings.Values.Values.Any(v => v.Type?.Name.StartsWith("literal", StringComparison.Ordinal) == true))
@@ -560,7 +695,7 @@ internal sealed partial class HlslTemplates
         for (int i = 0; i < arguments.Length; i++)
         {
             List<Problem> problems = [];
-            HlslTemplateType? expected = Declared(parameters[i].Type, parameters[i].ArrayRankTokens, parameters[i], bindings, depth + 1, problems);
+            HlslTemplateType? expected = parameters[i].IsPack ? expandedTypes[i] : Declared(parameters[i].Type, parameters[i].ArrayRankTokens, parameters[i], bindings, depth + 1, problems);
 
             if (expected is null && template is not null && problems.Count > 0)
             {
@@ -720,6 +855,10 @@ internal sealed partial class HlslTemplates
                     ? first.Name.EndsWith("float", StringComparison.Ordinal) ? first : second
                     : null;
 
+            // 同じ型どうしか、接尾辞のないリテラルとの演算の値は、元の型になる。
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when TypeOf(binary.Left, bindings, depth + 1) is { } left && TypeOf(binary.Right, bindings, depth + 1) is { } right:
+                return Combine(left, right) ?? Combine(right, left);
+
             case ConditionalExpressionSyntax conditional when IsLiteralOperation(conditional.WhenTrue) && IsLiteralOperation(conditional.WhenFalse):
                 return TypeOf(conditional.WhenTrue, bindings, depth + 1) is { } chosen && chosen.Key == TypeOf(conditional.WhenFalse, bindings, depth + 1)?.Key ? chosen : null;
 
@@ -783,11 +922,25 @@ internal sealed partial class HlslTemplates
                     return new Reader(this, call.TypeArgumentTokens, expression, bindings, depth + 1).ReadWholeType();
                 }
 
+                // 引数と同じ型の値を返す組み込み関数。
+                if (call is { TargetName: { } intrinsic, HasTypeArguments: false } && HlslIntrinsics.GetResultShape(intrinsic) == IntrinsicResultRule.SameAsArguments && _compilation.GetFunctionDeclarations(intrinsic, _program).IsDefaultOrEmpty
+                    && call.ArgumentExpressions.ToArray() is [{ } argument] && TypeOf(argument, bindings, depth + 1) is { } source && IsFloating(source))
+                {
+                    return source;
+                }
+
                 return Fallback();
 
             default:
                 return Fallback();
         }
+
+        static bool IsFloating(HlslTemplateType type)
+            => ShapeOf(type) is not null && (type.Name is "vector" or "matrix" ? type.Arguments[0].Type!.Name : type.Name) is "float" or "half" or "double" or "min16float" or "min10float" or "float16_t";
+
+        static HlslTemplateType? Combine(HlslTemplateType type, HlslTemplateType other)
+            => ShapeOf(type) is not null && (type.Name is "vector" or "matrix" ? type.Arguments[0].Type!.Name : type.Name) is not ("bool" or "literal int" or "literal float")
+                && (type.Key == other.Key || other.Name == "literal int" || (other.Name == "literal float" && IsFloating(type))) ? type : null;
 
         // テンプレートに関わらない式の型は、通常の型の評価で求める。
         HlslTemplateType? Fallback()

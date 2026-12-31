@@ -7,13 +7,14 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>GLSL の書き方の <c>buffer</c> のブロックの、<c>readonly</c>・<c>writeonly</c> を付けたメンバーを求める。</summary>
+/// <summary>GLSL の書き方の <c>buffer</c> と <c>uniform</c> のブロックの、読み取り専用か書き込み専用のメンバーを求める。</summary>
 internal sealed partial class SlangBufferBlocks
 {
     /// <summary>ブロックのメンバー 1 つ。</summary>
-    /// <param name="IsReadOnly">readonly を付けているか。</param>
+    /// <param name="IsReadOnly">readonly を付けているか、uniform のブロックのメンバーか。</param>
     /// <param name="IsWriteOnly">writeonly を付けているか。</param>
-    public readonly record struct Member(bool IsReadOnly, bool IsWriteOnly);
+    /// <param name="IsUniform">uniform のブロックのメンバーか。</param>
+    public readonly record struct Member(bool IsReadOnly, bool IsWriteOnly, bool IsUniform);
 
     private readonly Dictionary<(string? Instance, string Name), Member> _members = [];
     private readonly Dictionary<string, int> _instances = new(StringComparer.Ordinal);
@@ -22,12 +23,13 @@ internal sealed partial class SlangBufferBlocks
     {
         for (int i = 0; i + 3 < tokens.Length; i++)
         {
-            if (tokens[i].Text != "buffer" || tokens[i + 1].Kind != ShaderSyntaxKind.IdentifierToken || tokens[i + 2].Kind != ShaderSyntaxKind.OpenBraceToken)
+            if (tokens[i].Text is not ("buffer" or "uniform") || tokens[i + 1].Kind != ShaderSyntaxKind.IdentifierToken || tokens[i + 2].Kind != ShaderSyntaxKind.OpenBraceToken)
             {
                 continue;
             }
 
             string[] qualifiers = [.. tokens.Take(i).Reverse().TakeWhile(t => t.Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken)).Select(t => t.Text)];
+            bool isUniform = tokens[i].Text == "uniform";
             int close = i + 3;
             List<(string Name, bool ReadOnly, bool WriteOnly)> members = [];
 
@@ -43,7 +45,9 @@ internal sealed partial class SlangBufferBlocks
                 ShaderSyntaxToken? name = (end < 0 ? member : member[..end]).LastOrDefault();
 
                 // 1 つの宣言に複数の名前を書いたメンバーは扱わない。
-                if (name is not null && !member.Any(t => t.Kind == ShaderSyntaxKind.CommaToken))
+                // uniform のブロックでは、ポインターの指す先には書き込めるため、数値のメンバーだけを扱う。
+                if (name is not null && !member.Any(t => t.Kind == ShaderSyntaxKind.CommaToken)
+                    && (!isUniform || (Array.IndexOf(member, name) is > 0 and var at && NumericType().IsMatch(member[at - 1].Text))))
                 {
                     members.Add((name.Text, member.Any(t => t.Text == "readonly"), member.Any(t => t.Text == "writeonly")));
                 }
@@ -65,7 +69,7 @@ internal sealed partial class SlangBufferBlocks
 
             foreach ((string name, bool readOnly, bool writeOnly) in members)
             {
-                _members[(instance, name)] = new(readOnly || qualifiers.Contains("readonly"), writeOnly || qualifiers.Contains("writeonly"));
+                _members[(instance, name)] = new(readOnly || isUniform || qualifiers.Contains("readonly"), writeOnly || qualifiers.Contains("writeonly"), isUniform);
             }
 
             i = close;
@@ -116,6 +120,9 @@ internal sealed partial class SlangBufferBlocks
             }
         }
     }
+
+    [GeneratedRegex(@"^(?:(?:bool|u?int|float|half|double)[1-4]?(?:x[1-4])?|[ubid]?vec[2-4]|d?mat[2-4](?:x[2-4])?)$")]
+    private static partial Regex NumericType();
 
     [GeneratedRegex(@"^\s*#\s*version\b|^\s*layout\s*\([^)]*\)\s*(in|out)\s*;", RegexOptions.Multiline)]
     private static partial Regex GlslFile();

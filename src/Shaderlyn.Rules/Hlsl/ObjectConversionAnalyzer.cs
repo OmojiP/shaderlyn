@@ -314,6 +314,7 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
             {
                 Kind.Function => "関数を呼び出す場合は、() を付けてください。",
                 Kind.BufferView => $"{from.Element} のメンバーを指定するか、{from.Element} の変数に代入してください。",
+                Kind.Object when from.Name is "ResourceDescriptorHeap" or "SamplerDescriptorHeap" => "[] で要素を指定し、リソースの変数に代入してください。",
                 Kind.Object when to.Kind != Kind.Object && !from.Name.StartsWith("Sampler", StringComparison.Ordinal) => "Sample・Load などのメソッドで値を読み取ってください。",
                 _ => string.Empty,
             };
@@ -349,6 +350,12 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
                 (HlslValueType from, HlslValueType to) = (new(element, []), new(target.Name, []));
                 return (isCast ? _types.LacksComponents(from, to) : _types.IsConvertible(from, to) is false) ? HlslCompilerSet.Both : HlslCompilerSet.Dxc;
+            }
+
+            // 添字を付けないヒープは、リソースの変数にだけ代入できる。
+            if (value.Name is "ResourceDescriptorHeap" or "SamplerDescriptorHeap")
+            {
+                return target.Kind == Kind.Numeric ? HlslCompilerSet.Dxc : HlslCompilerSet.None;
             }
 
             if (value.Kind == Kind.Object && target.Kind == Kind.Object)
@@ -506,6 +513,13 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
                 case ConditionalExpressionSyntax conditional when !compilation.IsSlang && TypeOf(conditional.WhenTrue) is { Kind: Kind.Object } chosen:
                     return TypeOf(conditional.WhenFalse) == chosen ? chosen : null;
+
+                case IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap when !compilation.IsSlang && _binder.ResolveName(heap).Candidates.IsDefaultOrEmpty:
+                    return new ValueType(Kind.Object, heap.Name);
+
+                case IdentifierExpressionSyntax or MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken }
+                    when !compilation.IsSlang && _binder.GetEvaluatorFor(expression).Evaluate(expression) is { } enumeration && _binder.TryGetEnum(enumeration, out _):
+                    return new ValueType(Kind.Numeric, enumeration);
 
                 case LiteralExpressionSyntax literal when literal.DescendantTokens().All(t => t.Kind == ShaderSyntaxKind.StringLiteralToken):
                     return new ValueType(Kind.String, "string");

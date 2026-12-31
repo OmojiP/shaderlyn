@@ -31,7 +31,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
         {
             ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
 
-            if (!tokens.Any(t => t.Text is "require" or "__target_switch"))
+            if (!tokens.Any(t => t.Text is "require" or "__target_switch" or "__stage_switch"))
             {
                 continue;
             }
@@ -47,6 +47,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
             CompilationUnitSyntax root = program.Tree.Root;
             SlangTypeContents types = new(program);
             CheckNames(tokens, Report);
+            CheckCases(tokens, Report);
             CheckExtensions(root, types, Report);
             CheckInheritance(root, tokens, types, Report);
             CheckCalls(program, tokens, types, Report);
@@ -66,6 +67,34 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
                 && SlangSupport.Read(tokens.Skip(i + 2).TakeWhile(t => t.Kind != ShaderSyntaxKind.CloseParenToken)) is null)
             {
                 report(tokens[i], "1 つの [require(…)] に、同時に満たせないコンパイル先かステージを並べています。どれか 1 つを満たせばよい場合は、[require(…)] を分けて書いてください。");
+            }
+        }
+    }
+
+    /// <summary><c>__target_switch</c>・<c>__stage_switch</c> の <c>case</c> に書けない名前 (E29110・E29115・E31100・E36109)。</summary>
+    private static void CheckCases(ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
+    {
+        for (int i = 0; i + 1 < tokens.Length; i++)
+        {
+            if (tokens[i].Text is not ("__target_switch" or "__stage_switch") || tokens[i + 1].Kind != ShaderSyntaxKind.OpenBraceToken)
+            {
+                continue;
+            }
+
+            for (int k = i + 1, depth = 0; k + 1 < tokens.Length; k++)
+            {
+                depth += tokens[k].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+
+                if (depth == 0)
+                {
+                    break;
+                }
+
+                if (depth == 1 && tokens[k].Text == "case" && tokens[k + 1].Kind == ShaderSyntaxKind.IdentifierToken
+                    && SlangCapabilityNames.DescribeCase(tokens[k + 1].Text, tokens[i].Text == "__stage_switch") is { } problem)
+                {
+                    report(tokens[k + 1], problem);
+                }
             }
         }
     }
@@ -370,10 +399,42 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
+            if (UnsupportedBuiltIn(declared.Aggregate(0, (bits, s) => bits | s.Targets), function, []) is { } builtIn)
+            {
+                report(function.NameToken, $"'{function.Name}' の [require(…)] に指定したコンパイル先では、組み込みの関数 '{builtIn}' を使用できません。");
+                return;
+            }
+
             if (RequiredVersion(function.Attributes, function, []) is var (name, version))
             {
                 report(function.NameToken, $"'{function.Name}' の [require(…)] に、呼び出す関数 '{name}' に必要な {version} がありません。");
             }
+        }
+
+        // 指定したどのコンパイル先でも使用できない組み込みの関数。指定のない関数は、その中の呼び出しを調べる。
+        string? UnsupportedBuiltIn(int targets, FunctionDeclarationSyntax function, HashSet<FunctionDeclarationSyntax> visited)
+        {
+            foreach (InvocationExpressionSyntax call in visited.Add(function) && function.Body is { } body ? body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>() : [])
+            {
+                if (call.Target is MemberAccessExpressionSyntax || SlangExecutedCode.CalleeName(call) is not { } name || IsInTargetSwitch(call))
+                {
+                    continue;
+                }
+
+                if (unique.TryGetValue(name, out FunctionDeclarationSyntax? callee))
+                {
+                    if (!callee.Attributes.Any(a => a.Name == "require") && UnsupportedBuiltIn(targets, callee, visited) is { } nested)
+                    {
+                        return nested;
+                    }
+                }
+                else if (!root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Name == name) && SlangStageSupport.Of(name, null) is > 0 and var supported && (supported & targets) == 0)
+                {
+                    return name;
+                }
+            }
+
+            return null;
         }
 
         // 呼び出す関数が必要とする、指定にないバージョンか SPIR-V の機能。指定のない関数は、その中の呼び出しを調べる。

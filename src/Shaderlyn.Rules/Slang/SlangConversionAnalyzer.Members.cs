@@ -423,6 +423,7 @@ internal sealed partial class SlangConversionAnalyzer
             string? advice = type.Name switch
             {
                 "Optional" when member.Name is not ("hasValue" or "value") => "hasValue と value を使用できます。",
+                "Tuple" when member.Name.Length is > 0 and <= 4 && member.Name.All("xyzwrgba".Contains) => "要素は _0・_1 のように指定してください。",
                 "Tuple" when !type.TemplateArguments.IsDefaultOrEmpty && !type.TemplateArguments.Any(t => t.Text is "expand" or "each")
                              && member.Name.Length is > 1 and < 6 && member.Name[0] == '_' && int.TryParse(member.Name.AsSpan(1), out int position) && position >= SplitArguments(type.TemplateArguments).Length
                     => $"要素は {SplitArguments(type.TemplateArguments).Length} 個なので、_0 から _{SplitArguments(type.TemplateArguments).Length - 1} を使用できます。",
@@ -532,7 +533,7 @@ internal sealed partial class SlangConversionAnalyzer
             {
                 ParenthesizedExpressionSyntax parenthesized => EnumResultOf(parenthesized.Expression),
                 BinaryExpressionSyntax { OperatorToken.Text: "&" or "|" or "^" } binary when EnumOf(binary.Left) is { } left && EnumOf(binary.Right) == left => left,
-                PrefixUnaryExpressionSyntax { OperatorToken.Text: "~" } complement => EnumOf(complement.Operand),
+                PrefixUnaryExpressionSyntax { OperatorToken.Text: "~" or "!" } complement => EnumOf(complement.Operand),
                 ConditionalExpressionSyntax conditional when EnumOf(conditional.WhenTrue) is { } whenTrue && EnumOf(conditional.WhenFalse) == whenTrue => whenTrue,
                 InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "select" } } select when compilation.GetFunctionDeclarations("select").IsEmpty
                     && select.ArgumentExpressions.ToArray() is [_, var first, var second] && EnumOf(first) is { } chosen && EnumOf(second) == chosen => chosen,

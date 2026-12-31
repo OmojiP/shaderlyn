@@ -71,6 +71,17 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     bool IShaderEnvironment.DeclaresDisabledSymbols => true;
 
     /// <inheritdoc/>
+    /// <remarks>Unity がコードの外で定義するマクロは、次の接頭辞を持つものと <c>#pragma</c> で宣言したキーワードに限る。</remarks>
+    bool IShaderEnvironment.IsNeverPredefined(string name)
+        => _options.VersionBand is not null
+           && !name.StartsWith("UNITY_", StringComparison.Ordinal)
+           && !name.StartsWith("SHADER_", StringComparison.Ordinal)
+           && !name.StartsWith("SHADERPASS", StringComparison.Ordinal)
+           && !name.StartsWith("INSTANCING_", StringComparison.Ordinal)
+           && !name.StartsWith("STEREO_", StringComparison.Ordinal)
+           && !name.StartsWith("__", StringComparison.Ordinal);
+
+    /// <inheritdoc/>
     /// <remarks>Unity に付属する DXC は、6.5 までは 1.7 以前。</remarks>
     bool IHlslEnvironment.SupportsNodeShaders => _options.VersionBand is null or UnityVersionBand.Unity6_6OrLater;
 
@@ -79,8 +90,19 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     bool IHlslEnvironment.SupportsLongVectors => false;
 
     /// <inheritdoc/>
+    /// <remarks>6.3 ではエラーになり、6.6 では使用できる。</remarks>
+    bool IHlslEnvironment.SupportsBooleanResources => _options.VersionBand is not UnityVersionBand.Unity2023_2To6_3;
+
+    /// <inheritdoc/>
     /// <remarks>6.6 に付属する DXC からエラーになる。</remarks>
     bool IHlslEnvironment.SupportsStructuresInTypedBuffers => _options.VersionBand is UnityVersionBand.Unity2022_3 or UnityVersionBand.Unity2023_2To6_3;
+
+    /// <inheritdoc/>
+    /// <remarks>6.4 と 6.5 では確認していないため、6.6 と同じ誤りだけを報告する。</remarks>
+    int? IHlslEnvironment.GetDxilCompilerVersion(HlslCompileTarget? target)
+        => target is null || !Rules.ShaderVariableAnalyzer.IsDirect3D(target)
+            ? null
+            : _options.VersionBand switch { UnityVersionBand.Unity2022_3 => 106, UnityVersionBand.Unity2023_2To6_3 => 107, null => 110, _ => 109 };
 
     /// <inheritdoc/>
     /// <remarks>Unity のバージョンが不明な場合は <c>UNITY_VERSION</c> の値が、取り込みを解決できない場合はヘッダのマクロが、実際と違う。</remarks>

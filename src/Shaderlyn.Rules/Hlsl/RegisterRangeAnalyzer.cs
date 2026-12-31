@@ -166,6 +166,11 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
                 return IsKept(call);
             }
 
+            if (method.Name == "GetDimensions")
+            {
+                return use.IsDimensionsOutput(call, function, calls);
+            }
+
             value = call;
         }
         else if (value is ElementAccessExpressionSyntax && value.Parent is InvocationExpressionSyntax { TargetName: { } name } atomic && name.StartsWith("Interlocked", StringComparison.Ordinal))
@@ -175,8 +180,18 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
         else if (ReferenceEquals(value, identifier) && value.Parent is InvocationExpressionSyntax outer)
         {
             // サンプラーは、テクスチャのメソッドの結果を使用する場合に使用される。
-            if (outer.Target is not MemberAccessExpressionSyntax sampling
-                || !(sampling.Name.StartsWith("Sample", StringComparison.Ordinal) || sampling.Name.StartsWith("Gather", StringComparison.Ordinal) || sampling.Name.StartsWith("CalculateLevelOfDetail", StringComparison.Ordinal)))
+            if (outer.Target is not MemberAccessExpressionSyntax sampling)
+            {
+                return false;
+            }
+
+            // 書き込む値は、そのまま使用される。
+            if (sampling.Name.StartsWith("Store", StringComparison.Ordinal) || sampling.Name is "Append")
+            {
+                return IsKept(outer);
+            }
+
+            if (!(sampling.Name.StartsWith("Sample", StringComparison.Ordinal) || sampling.Name.StartsWith("Gather", StringComparison.Ordinal) || sampling.Name.StartsWith("CalculateLevelOfDetail", StringComparison.Ordinal)))
             {
                 return false;
             }

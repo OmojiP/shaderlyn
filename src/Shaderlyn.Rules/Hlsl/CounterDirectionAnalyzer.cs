@@ -63,7 +63,7 @@ internal sealed class CounterDirectionAnalyzer : HlslNodeAnalyzer
             }
         }
 
-        bool isCheckedByDxc = HlslShaderModels.Of(scope.Program) is < 66;
+        bool isCheckedByDxc = HlslShaderModels.OfDxc(scope.Compilation, scope.Program) is < 66;
 
         foreach (Use decrement in uses.Where(u => !u.IsIncrement))
         {

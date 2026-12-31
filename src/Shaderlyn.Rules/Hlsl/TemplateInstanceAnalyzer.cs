@@ -25,6 +25,7 @@ internal sealed class TemplateInstanceAnalyzer : SemanticRuleAnalyzer
         HlslRuleDescriptors.ValueNotConvertible,
         HlslRuleDescriptors.ReturnNotConvertible,
         HlslRuleDescriptors.InvalidArraySize,
+        HlslRuleDescriptors.InitializerCountMismatch,
         HlslRuleDescriptors.UndeclaredIdentifier,
         HlslRuleDescriptors.MemberNotFound,
         HlslRuleDescriptors.OperandTypeNotAvailable,
@@ -62,19 +63,22 @@ internal sealed class TemplateInstanceAnalyzer : SemanticRuleAnalyzer
                     HlslTemplates.FindingKind.StaticAssert => HlslRuleDescriptors.FailedStaticAssert,
                     HlslTemplates.FindingKind.ArraySize => HlslRuleDescriptors.InvalidArraySize,
                     HlslTemplates.FindingKind.Incomplete => HlslRuleDescriptors.UndeclaredIdentifier,
-                    HlslTemplates.FindingKind.Member => HlslRuleDescriptors.MemberNotFound,
+                    HlslTemplates.FindingKind.Member or HlslTemplates.FindingKind.Component => HlslRuleDescriptors.MemberNotFound,
                     HlslTemplates.FindingKind.Operand => HlslRuleDescriptors.OperandTypeNotAvailable,
                     HlslTemplates.FindingKind.StructOperand => HlslRuleDescriptors.StructOperatorNotAvailable,
                     HlslTemplates.FindingKind.LoadType => HlslRuleDescriptors.InvalidMethodArgument,
+                    HlslTemplates.FindingKind.InitializerCount => HlslRuleDescriptors.InitializerCountMismatch,
                     HlslTemplates.FindingKind.Conversion => HlslRuleDescriptors.ValueNotConvertible,
                     _ => HlslRuleDescriptors.ReturnNotConvertible,
                 };
 
                 reported.AddConditional(program, finding.Node, finding.When, descriptor, location, finding.Message, when => finding.Kind switch
                 {
+                    HlslTemplates.FindingKind.InitializerCount when finding.Message.Split(',') is [{ } actual, { } expected] => [finding.Expected, actual, expected, ConditionalReports.Describe(when) + finding.Use],
                     HlslTemplates.FindingKind.Conversion => [finding.Expected, finding.Message, ConditionalReports.Describe(when) + finding.Use],
                     HlslTemplates.FindingKind.Incomplete => [finding.Message, ConditionalReports.Describe(when) + finding.Expected],
                     HlslTemplates.FindingKind.Member => [$"構造体 '{finding.Expected}'", $"メンバー '{finding.Message}' ", ConditionalReports.Describe(when) + finding.Use],
+                    HlslTemplates.FindingKind.Component => [finding.Expected, $"成分 {finding.Function} ", ConditionalReports.Describe(when) + finding.Message + finding.Use],
                     HlslTemplates.FindingKind.Return => [finding.Function, finding.Expected, finding.Message, ConditionalReports.Describe(when) + finding.Use],
                     _ => [$"{ConditionalReports.Describe(when)}{finding.Message}。{finding.Use}"],
                 });

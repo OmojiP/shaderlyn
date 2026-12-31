@@ -46,6 +46,7 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
                 .GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Key)];
 
             CheckEmptyOptionals(compilation, program, Report);
+            CheckSelectedStructures(compilation, program, Report);
 
             if (opaque.Count < 2)
             {
@@ -57,7 +58,7 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
 
             foreach (FunctionDeclarationSyntax entry in StageRestrictedFeatureAnalyzer.Entries(program, functions).Select(e => e.Function).Distinct())
             {
-                foreach (HlslResourceFlow.Finding finding in (flow ??= new(compilation, program)).Analyze(entry))
+                foreach (HlslResourceFlow.Finding finding in (flow ??= new(compilation, program, HlslCompilerSet.Fxc)).Analyze(entry))
                 {
                     if (finding.Kind != HlslResourceFlow.FindingKind.Ambiguous
                         || !finding.Resources.All(r => opaque.Contains(r.Split('.', '[')[0])))
@@ -75,6 +76,31 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>リソースを含む構造体を、条件で選ぶ式。</summary>
+    private static void CheckSelectedStructures(ShaderCompilation compilation, AnalyzedProgram program, Action<ShaderSyntaxToken, string> report)
+    {
+        SlangTypeContents types = new(program);
+        ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+        SlangExecutedCode? executed = null;
+
+        foreach (ConditionalExpressionSyntax selection in program.Tree.Root.DescendantNodesAndSelf().OfType<ConditionalExpressionSyntax>())
+        {
+            if (selection.WhenTrue is IdentifierExpressionSyntax left && selection.WhenFalse is IdentifierExpressionSyntax right && left.Name != right.Name
+                && binder.GetEvaluatorFor(selection).Evaluate(left) is { } type
+                && types.Find(type) is { Keyword.Text: "struct", GenericParameterTokens.IsDefaultOrEmpty: true } structure
+                && structure.Fields.Any(f => IsOpaque(f.Type))
+                && InitialValue(left) is { } first && InitialValue(right) is { } second && first != second
+                && (executed ??= new(compilation, program)).IsExecuted(selection)
+                && selection.FirstToken is { } at)
+            {
+                report(at, $"リソースを含む構造体 '{type}' の値を、実行時の条件で選べません。リソースを選ぶのではなく、使用した結果を選んでください。");
+            }
+        }
+
+        string? InitialValue(IdentifierExpressionSyntax name)
+            => binder.ResolveName(name).Candidates is [{ Declarator: VariableDeclaratorSyntax { Initializer: { } initial } }] ? string.Concat(initial.DescendantTokens().Select(t => t.Text)) : null;
     }
 
     /// <summary>ジェネリックな構造体のメンバーが常に <c>none</c> を返す場合の、リソースの <c>Optional</c> の値の使用。</summary>

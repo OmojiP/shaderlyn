@@ -151,7 +151,7 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
                 : program.EntryPoints;
 
             FunctionDeclarationSyntax[] roots = program.Unit.Target is { Stage: HlslShaderStage.Library }
-                ? [.. HlslExports.RecursionRoots(program)]
+                ? [.. HlslLibrary.RecursionRoots(program)]
                 : [.. functions.Where(f => entries.Any(e => e.Name == f.Name))];
 
             // ハルシェーダーのパッチ定数関数は、属性で指定する別の起点である。

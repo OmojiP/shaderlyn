@@ -151,7 +151,8 @@ internal sealed partial class SlangPackAnalyzer
             {
                 List<List<ShaderSyntaxToken>> elements = [.. written.Skip(position)];
 
-                if (elements is [var only] && only.SkipWhile(t => t.Text is "expand" or "each").ToArray() is [{ Kind: ShaderSyntaxKind.IdentifierToken } forwarded] && enclosing?.Packs.Contains(forwarded.Text) == true)
+                if (elements is [var only] && only.SkipWhile(t => t.Text is "expand" or "each").ToArray() is [{ Kind: ShaderSyntaxKind.IdentifierToken } forwarded] && enclosing is not null
+                    && (enclosing.Packs.Contains(forwarded.Text) || declarations.Any(d => d.IsType && d.Start < enclosing.Start && d.End >= enclosing.End && d.Packs.Contains(forwarded.Text))))
                 {
                     CheckForwarded(at, declaration, enclosing, pack, forwarded.Text, written);
                 }

@@ -147,6 +147,9 @@ internal sealed class GlslParser : ShaderParser
     protected override bool AcceptsArrayTypes => true;
 
     /// <inheritdoc/>
+    protected override bool AcceptsInitializerListExpression => false;
+
+    /// <inheritdoc/>
     /// <remarks>文の属性 (GL_EXT_control_flow_attributes) に要る拡張と値を検査するため。</remarks>
     protected override bool KeepsDoubleBracketAttributes => true;
 

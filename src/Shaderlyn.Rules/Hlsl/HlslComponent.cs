@@ -48,6 +48,10 @@ internal sealed class HlslComponent(ShaderNumericKind? kind, ImmutableArray<(str
         return ([.. found.SelectMany(c => c.Leaves)], isExact);
     }
 
+    /// <summary>この値を根とする式が指す、1 つの成分。特定できない場合は <see langword="null"/>。</summary>
+    public HlslComponent? Single(ExpressionSyntax target, HlslNodeAnalyzer.Scope scope)
+        => Find(target, scope) is { IsExact: true, Found: [{ } only] } ? only : null;
+
     private (IReadOnlyList<HlslComponent> Found, bool IsExact) Find(ExpressionSyntax target, HlslNodeAnalyzer.Scope scope)
     {
         switch (target)
@@ -226,7 +230,7 @@ internal sealed class HlslComponent(ShaderNumericKind? kind, ImmutableArray<(str
         }
     }
 
-    private ImmutableArray<(string Name, HlslComponent Value)> Children => children;
+    public ImmutableArray<(string Name, HlslComponent Value)> Children => children;
 
     private bool IsScalar => kind == ShaderNumericKind.Scalar;
 }

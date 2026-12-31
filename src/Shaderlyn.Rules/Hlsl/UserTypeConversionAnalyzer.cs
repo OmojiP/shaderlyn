@@ -90,6 +90,11 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
                     break;
 
+                case AssignmentExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.EqualsToken } assigned
+                    when binder.TypeSystem is not SlangTypeSystem && (UnnamedStructOf(binder, assigned.Left) ?? UnnamedStructOf(binder, assigned.Right)) is not null:
+                    CheckUnnamed(assigned);
+                    break;
+
                 case AssignmentExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.EqualsToken } assignment
                     when binder.GetEvaluatorFor(assignment).Evaluate(assignment.Left) is { } target:
                     CheckConversion(context, binder, new Receiver(ReceiverKind.Assignment, target, target), assignment.Right, reported);
@@ -142,6 +147,17 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
                 default:
                     break;
+            }
+
+            void CheckUnnamed(AssignmentExpressionSyntax assignment)
+            {
+                string? valueType = binder.GetEvaluatorFor(assignment).Evaluate(assignment.Right);
+
+                if (DescribeUnnamedMismatch(binder, reported.TypesOf(program), assignment, valueType) is { } reason)
+                {
+                    string target = binder.GetEvaluatorFor(assignment).Evaluate(assignment.Left) ?? "名前のない構造体";
+                    ReportStruct(context, new Receiver(ReceiverKind.Assignment, target, target), assignment.Right, valueType ?? "名前のない構造体", reason, reported);
+                }
             }
 
             void CheckMemberCall(InvocationExpressionSyntax call)
@@ -297,6 +313,40 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     private static bool IsUnderlying(ExpressionTypeBinder binder, string target, string baseType)
         => target == baseType
            || (binder.TypeSystem.TryDescribeNumeric(target, out ShaderNumericShape shape) && shape.Kind != ShaderNumericKind.Matrix && (shape.BaseName == baseType || shape.BaseName == "bool"));
+
+    /// <summary>名前のない構造体の定義に続けて宣言した変数 (<c>struct { … } s;</c>) の、構造体。</summary>
+    private static StructDeclarationSyntax? UnnamedStructOf(ExpressionTypeBinder binder, ExpressionSyntax expression)
+        => expression is IdentifierExpressionSyntax identifier
+           && binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: StructDeclarationSyntax { NameToken: null } structure } }]
+            ? structure
+            : null;
+
+    /// <summary>名前のない構造体の変数が関わる代入が成り立たない理由。</summary>
+    /// <remarks>DXC は、名前のない構造体への代入では、HLSL 2021 以降でもメンバーの並びが同じ構造体の値を受け付ける。</remarks>
+    private static string? DescribeUnnamedMismatch(ExpressionTypeBinder binder, HlslAggregateTypes types, AssignmentExpressionSyntax assignment, string? valueType)
+    {
+        bool isStrict = !binder.Program.Tree.Hlsl().Features.ImplicitUserTypeConversion;
+        StructDeclarationSyntax? source = UnnamedStructOf(binder, assignment.Right);
+
+        if (UnnamedStructOf(binder, assignment.Left) is not { } target)
+        {
+            return isStrict && binder.GetEvaluatorFor(assignment).Evaluate(assignment.Left) is { } named && binder.IsStructType(named) && !binder.IsTemplateStruct(named)
+                ? $"名前のない構造体の値は {named} へ暗黙に変換されません。メンバーごとに代入してください。"
+                : null;
+        }
+
+        if (source is null && (valueType is null || !binder.IsStructType(valueType)))
+        {
+            return isStrict && binder.TypeSystem.TryDescribeNumeric(valueType, out _) ? "数は構造体へ暗黙に変換されません。メンバーごとに代入してください。" : null;
+        }
+
+        return !ReferenceEquals(source, target)
+            && types.CountComponents(target) is { } expected
+            && (source is null ? types.CountComponents(new HlslValueType(valueType!, [])) : types.CountComponents(source)) is { } actual
+            && expected != actual
+                ? "異なる構造体の間で変換できるのは、メンバーの型と数が順番どおりに一致する場合だけです。メンバーごとに代入してください。"
+                : null;
+    }
 
     /// <summary>構造体が関わる変換が成り立たない理由を返す (HLSL 2021)。</summary>
     /// <param name="binder">式の型を取得する仕組み。</param>

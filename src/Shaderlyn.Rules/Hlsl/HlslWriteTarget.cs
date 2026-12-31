@@ -91,6 +91,11 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
                 {
                     ExpressionSyntax inner = Strip(element.Target);
 
+                    if (DescribeConstantRecord(inner) is { } constant)
+                    {
+                        return swizzlesScalar ? null : constant;
+                    }
+
                     if (IsReadOnlyRecord(inner))
                     {
                         return DescribeRecord();
@@ -132,6 +137,9 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
                     continue;
                 }
 
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Get" } record } when DescribeConstantRecord(Strip(record.Target)) is { } constant:
+                    return swizzlesScalar ? null : constant;
+
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Get" } record } when IsReadOnlyRecord(Strip(record.Target)):
                     return DescribeRecord();
 
@@ -147,6 +155,16 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
         HlslWriteProblem? DescribeRecord()
             => swizzlesScalar ? null : new HlslWriteProblem("ノードの入力のレコードは読み取り専用のため、書き込めません。RW で始まる型の入力 (RWDispatchNodeInputRecord など) を使用してください。", HlslCompilerSet.Dxc);
     }
+
+    /// <summary><c>const</c> を付けた、書き込みのできるノードのレコードを経由する書き込みの内容。DXC は、<c>const</c> の変数から読み取り専用のレコードを取得する。</summary>
+    private HlslWriteProblem? DescribeConstantRecord(ExpressionSyntax expression)
+        => expression is IdentifierExpressionSyntax identifier
+           && _binder.ResolveName(identifier).Candidates is [{ Type: { IsArray: false } type, Declarator: { } declarator }]
+           && IsConst(declarator)
+           && HlslNodeObjects.Find(type.TypeName) is { IsReadOnly: false }
+           && !expression.Ancestors().OfType<TemplateDeclarationSyntax>().Any()
+            ? new HlslWriteProblem($"'{identifier.Name}' は const で宣言しているため、レコードに書き込めません。const を付けずに宣言してください。", HlslCompilerSet.Dxc)
+            : null;
 
     /// <summary>ワークグラフのノードの、読み取り専用のレコードの型か。</summary>
     private bool IsReadOnlyRecord(ExpressionSyntax expression)

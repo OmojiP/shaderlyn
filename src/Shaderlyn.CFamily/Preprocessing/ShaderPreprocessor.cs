@@ -39,6 +39,7 @@ internal sealed partial class ShaderPreprocessor
         _expander = new MacroExpander(_table, _space, options, IsUserFile, HoldsByDefault, _records.Diagnostics.Add)
         {
             OnConstantMacro = _records.ConstantMacros.Add,
+            OnFallbackMacro = _records.FallbackMacroUses.Add,
             OnValueSymbol = _records.ValueSymbols.Add,
             OnTooManyChoices = _records.SymbolsToFix.Add,
             OnConditionName = _records.ConditionalIdentifiers.Add,
@@ -102,6 +103,8 @@ internal sealed partial class ShaderPreprocessor
             declined)
         {
             InactiveRegions = [.. _records.InactiveRegions],
+            UserHeaderInactiveRegions = [.. _records.UserHeaderInactiveRegions],
+            FallbackMacroUses = [.. _records.FallbackMacroUses],
             IgnoredPragmas = ignoredPragmas,
             RecordedDirectives = output.Directives,
             UndefinedConditionIdentifiers = [.. _records.UndefinedConditionIdentifiers],

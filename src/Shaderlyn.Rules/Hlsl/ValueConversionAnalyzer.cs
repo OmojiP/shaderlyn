@@ -1184,7 +1184,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>型システムはファイル全体の拡張を参照するため、使用箇所で GL_EXT_shader_implicit_conversions が有効かも確認する。</summary>
-    private static bool IsConvertibleAt(ExpressionTypeBinder binder, string? valueType, string? targetType, ShaderSyntaxNode at)
+    internal static bool IsConvertibleAt(ExpressionTypeBinder binder, string? valueType, string? targetType, ShaderSyntaxNode at)
         => binder.TypeSystem.IsConvertible(valueType, targetType)
            && !(binder.TypeSystem is GlslTypeSystem glsl && glsl.NeedsImplicitConversionsExtension(valueType, targetType)
                 && at.DescendantTokens().FirstOrDefault() is { } token

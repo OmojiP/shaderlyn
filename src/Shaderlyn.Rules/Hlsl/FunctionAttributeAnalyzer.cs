@@ -7,6 +7,7 @@ using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
@@ -50,7 +51,7 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
         ["earlydepthstencil"] = new(0, 0),
         ["shader"] = new(1, 1, ArgumentKind.Text),
         ["rootsignature"] = new(1, 1, ArgumentKind.Text),
-        ["wavesize"] = new(0, int.MaxValue),
+        ["wavesize"] = new(0, int.MaxValue, ArgumentKind.Integer),
         ["nodelaunch"] = new(1, 1, ArgumentKind.Text),
         ["nodeisprogramentry"] = new(0, 0),
         ["nodelocalrootargumentstableindex"] = new(1, 1, ArgumentKind.Integer),
@@ -60,6 +61,8 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
         ["nodeshareinputof"] = new(1, 2, ArgumentKind.Text),
         ["experimental"] = new(2, 2),
         ["nodeid"] = new(1, 2, ArgumentKind.Text, FunctionOnly: false),
+        ["maxrecords"] = new(1, 1, ArgumentKind.Integer, FunctionOnly: false),
+        ["nodearraysize"] = new(1, 1, ArgumentKind.Integer, FunctionOnly: false),
         ["noinline"] = new(0, 0, FunctionOnly: false),
         ["loop"] = new(0, 0, FunctionOnly: false),
         ["fastopt"] = new(0, 0, FunctionOnly: false),
@@ -102,6 +105,11 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
                     CheckArguments(attribute, function, function, scope);
                 }
 
+                if (function.Attributes.FirstOrDefault(a => a.Is("noinline")) is { } kept && scope.Compilers.HasFlag(HlslCompilerSet.Dxc) && FindUnsupportedSignature(function, scope) is { } unsupported)
+                {
+                    scope.Report(function, kept.NameToken, HlslCompilerSet.Dxc, $"[noinline] を付けた関数の{unsupported}");
+                }
+
                 break;
 
             case FunctionDeclarationSyntax { Attributes: [{ } attribute, ..] } function:
@@ -122,6 +130,11 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
                     scope.Report(statement, attribute.NameToken, HlslCompilerSet.Dxc, $"[{attribute.Name}] は関数の属性なので、文には付けられません");
                 }
 
+                break;
+
+            // DXC は、HLSL の属性ではない payload を、組み込みの語として扱う。
+            case StructDeclarationSyntax structure when structure.Attributes.FirstOrDefault(a => a.Name == "payload") is { } misspelled:
+                scope.Report(node, misspelled.NameToken, HlslCompilerSet.Dxc, "構造体に [payload] は付けられません。ペイロードの構造体には [raypayload] を付けてください");
                 break;
 
             case StructDeclarationSyntax { LeadingAttributes: [{ } attribute, ..], Declarators.IsEmpty: true }:
@@ -149,6 +162,73 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
            || attribute.Name.ToLowerInvariant() is "noinline" or "nodeid" or "nodetrackrwinputsharing" or "maxrecordssharedwith"
            || (attribute.ArgumentTokens.IsEmpty && attribute.Name.ToLowerInvariant() is "allowsparsenodes" or "unboundedsparsenodes" or "raypayload");
 
+    /// <summary>展開しない関数として出力できない、仮引数か戻り値の説明。</summary>
+    /// <remarks>
+    /// 使用しない仮引数は DXC が取り除くため、報告しない。ただし、多次元の配列は使用しない場合も誤りになる。
+    /// ライブラリでは、数値のベクトルと構造体を受け渡しできる。
+    /// </remarks>
+    private static string? FindUnsupportedSignature(FunctionDeclarationSyntax function, Scope scope)
+    {
+        if (function.Body is not { } body || !scope.IsUsed(function)
+            || (!scope.Program.EntryPoints.IsDefaultOrEmpty && scope.Program.EntryPoints.Any(e => e.Name == function.Name)))
+        {
+            return null;
+        }
+
+        bool isLibrary = scope.Program.Unit.Target is { Stage: HlslShaderStage.Library };
+        bool usesResult = HlslConstantEvaluator.CallsTo(scope.Program, function.Name).Any(c => c.Parent is not ExpressionStatementSyntax);
+
+        foreach (ParameterSyntax parameter in function.ParameterList)
+        {
+            string type = parameter.Type.Name;
+
+            if (type.StartsWith("RW", StringComparison.Ordinal) && ResourceElementTypeAnalyzer.IsResource(type) || type is "AppendStructuredBuffer" or "ConsumeStructuredBuffer")
+            {
+                if (usesResult)
+                {
+                    return $"戻り値を使用する場合、仮引数 '{parameter.Name}' に、書き込めるリソース ({type}) は使用できません。リソースをグローバル変数として参照するか、戻り値を void にしてください";
+                }
+
+                continue;
+            }
+
+            if (parameter.ArrayDimensions > 1)
+            {
+                return $"仮引数 '{parameter.Name}' に、多次元の配列は使用できません";
+            }
+
+            if (!body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == parameter.Name))
+            {
+                continue;
+            }
+
+            if (type == "ConstantBuffer" || HoldsResource(type, 0) || (ResourceElementTypeAnalyzer.IsResource(type) && (parameter.IsArray || CallCompatibility.IsWriteback(parameter))))
+            {
+                return $"仮引数 '{parameter.Name}' に、{(type == "ConstantBuffer" ? "ConstantBuffer" : parameter.IsArray ? "リソースの配列" : CallCompatibility.IsWriteback(parameter) ? "out と inout のリソース" : "リソースを含む構造体")}は使用できません";
+            }
+
+            if (!isLibrary && IsComposite(type))
+            {
+                return $"仮引数 '{parameter.Name}' に、{type} は使用できません。ライブラリ以外では、スカラーだけを受け渡しできます";
+            }
+        }
+
+        string returned = function.ReturnType.Name;
+
+        return ResourceElementTypeAnalyzer.IsResource(returned) || HoldsResource(returned, 0) ? "戻り値に、リソースは使用できません"
+            : scope.Compilation.TypeSystem.TryDescribeNumeric(returned, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Matrix ? $"戻り値に、行列 ({returned}) は使用できません"
+            : !isLibrary && IsComposite(returned) ? $"戻り値に、{returned} は使用できません。ライブラリ以外では、スカラーだけを受け渡しできます"
+            : null;
+
+        bool IsComposite(string name)
+            => scope.Compilation.TypeSystem.TryDescribeNumeric(name, out ShaderNumericShape value) ? value.Kind != ShaderNumericKind.Scalar
+                : scope.Program.Structs.FirstOrDefault(s => s.Name == name) is { } structure && structure.Fields.Any();
+
+        bool HoldsResource(string name, int depth)
+            => depth < 8 && scope.Program.Structs.FirstOrDefault(s => s.Name == name) is { } structure
+               && structure.Fields.Any(f => ResourceElementTypeAnalyzer.IsResource(f.Type.Name) || f.Type.Name == "__builtin_LinAlgMatrix" || HoldsResource(f.Type.Name, depth + 1));
+    }
+
     /// <summary>関数以外の宣言に付けた属性を検査する。</summary>
     private static void CheckDeclaration(ShaderSyntaxNode node, ImmutableArray<AttributeSyntax> attributes, bool acceptedByFxc, Scope scope)
     {
@@ -168,6 +248,23 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
             if (!functionOnly)
             {
                 CheckArguments(attribute, node, null, scope);
+            }
+        }
+    }
+
+    /// <summary>属性の引数のうち、式の先頭に書けない演算子と、演算子を挟まずに並ぶ値を返す。</summary>
+    private static IEnumerable<ShaderSyntaxToken> FindMalformed(ImmutableArray<ShaderSyntaxToken> argument)
+    {
+        if (argument[0].Kind is ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken or ShaderSyntaxKind.EqualsToken)
+        {
+            yield return argument[0];
+        }
+
+        for (int i = 1; i < argument.Length; i++)
+        {
+            if (argument[i].Kind == ShaderSyntaxKind.NumericLiteralToken && argument[i - 1].Kind is ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.IdentifierToken)
+            {
+                yield return argument[i];
             }
         }
     }
@@ -192,9 +289,18 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
             }
         }
 
+        // DXC は、認識しない属性の引数を解析しない。
+        HlslCompilerSet evaluating = Forms.ContainsKey(name) ? HlslCompilerSet.Both : HlslCompilerSet.Fxc;
+
         if (arguments.Any(a => a.IsEmpty))
         {
-            scope.Report(node, attribute.NameToken, HlslCompilerSet.Both, $"[{attribute.Name}] の引数の間に、値のない ',' があります");
+            scope.Report(node, attribute.NameToken, evaluating, $"[{attribute.Name}] の引数の間に、値のない ',' があります");
+            return;
+        }
+
+        if (arguments.SelectMany(FindMalformed).FirstOrDefault() is { } malformed)
+        {
+            scope.Report(node, attribute.NameToken, evaluating, $"[{attribute.Name}] の引数が式になっていません。'{malformed.Text}' の位置を確認してください");
             return;
         }
 
@@ -423,7 +529,7 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
         if (!expression.DescendantNodesAndSelf().Any(n => n is ConditionalExpressionSyntax or BinaryExpressionSyntax { OperatorToken.Text: "&&" or "||" })
             && expression.DescendantNodesAndSelf().Any(n => IsNotIntegerConstant(n, scope)))
         {
-            return new($"{NotConstant}。配列とベクトルの要素、浮動小数点数の変数、関数の呼び出しは使用できません", true, value is { IsInteger: false }, false, null);
+            return new($"{NotConstant}。配列とベクトルの要素、浮動小数点数の変数、関数は使用できません", true, value is { IsInteger: false }, false, null);
         }
 
         if (value is not { Form: not HlslConstantForm.Propagated } known)
@@ -450,6 +556,8 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
     {
         ElementAccessExpressionSyntax => true,
         MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } => true,
+        IdentifierExpressionSyntax identifier when scope.Binder.ResolveName(identifier) is { Candidates.IsDefaultOrEmpty: true }
+            => !scope.Compilation.GetFunctionDeclarations(identifier.Name, scope.Program).IsDefaultOrEmpty,
         IdentifierExpressionSyntax identifier => scope.Binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: false }, Type.TypeName: { } type }]
             && scope.Compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
             && shape.Kind == ShaderNumericKind.Scalar

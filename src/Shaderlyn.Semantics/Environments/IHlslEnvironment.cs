@@ -30,6 +30,12 @@ public interface IHlslEnvironment : IShaderEnvironment
     /// <summary>環境の DXC が、16 バイト以下の構造体と行列を <c>Buffer</c> と <c>RWBuffer</c> の要素に使用できるか。</summary>
     bool SupportsStructuresInTypedBuffers => false;
 
+    /// <summary>環境の DXC が、要素が <c>bool</c> のバッファーとテクスチャを読み書きできるか。</summary>
+    bool SupportsBooleanResources => true;
+
+    /// <summary>環境の DXC が、<c>sizeof</c> で列挙型の大きさを取得できるか。</summary>
+    bool SupportsSizeOfEnumerations => true;
+
     /// <summary>環境の DXC が、構造体の外で定義した演算子を使用できるか。</summary>
     bool SupportsNonMemberOperators => false;
 
@@ -37,6 +43,11 @@ public interface IHlslEnvironment : IShaderEnvironment
     /// <param name="name">関数か定数の名前。名前空間の場合は、その名前 (<c>dx</c> など)。</param>
     /// <returns>存在しないと確認できている場合は <see langword="true"/>。</returns>
     bool LacksBuiltIn(string name) => false;
+
+    /// <summary>DXIL を出力する DXC のバージョン (1.10 → 110)。</summary>
+    /// <param name="target">コンパイル先。環境がコンパイル先を区別しない場合は <see langword="null"/>。</param>
+    /// <returns>バージョン。DXC で DXIL を出力しない場合は <see langword="null"/>。特定のバージョンだけの誤りを確認していない環境では、最新のバージョン。</returns>
+    int? GetDxilCompilerVersion(HlslCompileTarget? target) => 110;
 
     /// <summary>コンパイル先が使用するシェーダーモデル (5.0 → 50)。</summary>
     /// <param name="program">解析したコード。</param>

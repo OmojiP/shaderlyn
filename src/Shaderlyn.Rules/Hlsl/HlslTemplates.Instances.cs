@@ -15,6 +15,9 @@ internal sealed partial class HlslTemplates
     /// <summary>誤りの種類。</summary>
     internal enum FindingKind
     {
+        /// <summary>型の引数によって、存在しない成分になる参照。</summary>
+        Component,
+
         /// <summary>テンプレートの引数の数か種類。</summary>
         Argument,
 
@@ -50,6 +53,9 @@ internal sealed partial class HlslTemplates
 
         /// <summary>成り立たない <c>_Static_assert</c>。</summary>
         StaticAssert,
+
+        /// <summary>初期化リストの、成分の数。</summary>
+        InitializerCount,
 
         /// <summary>代入と初期化の、変換できない値。</summary>
         Conversion,
@@ -293,6 +299,11 @@ internal sealed partial class HlslTemplates
                     {
                         Report(FindingKind.Member, node, member.NameToken, member.Name, instance, expected: target.ToString());
                     }
+                    else if (TypeOf(member.Target, bindings) is { } value && ShapeOf(value) is { } shape && TypeOf(member.Target, HlslTemplateBindings.Empty) is not { IsKnown: true }
+                        && DescribeMissingComponent(value, shape, member.Name) is { } reason)
+                    {
+                        Report(FindingKind.Component, node, member.NameToken, reason, instance, member.Name, value.ToString());
+                    }
 
                     break;
 
@@ -327,6 +338,11 @@ internal sealed partial class HlslTemplates
 
                     foreach (VariableDeclaratorSyntax variable in declaration.Variables)
                     {
+                        if (inTemplate && variable.Initializer is InitializerListExpressionSyntax list)
+                        {
+                            CheckInitializerList(variable, list, instance);
+                        }
+
                         if (variable.Initializer is { } initializer and not InitializerListExpressionSyntax && declaration.Type.NameToken.Text is not ("auto" or "var")
                             && (inTemplate || names.Contains(declaration.Type.NameToken.Text) || MayUseTemplate(initializer)))
                         {
@@ -349,6 +365,48 @@ internal sealed partial class HlslTemplates
 
                     break;
             }
+        }
+
+        // DXC は、型の引数がスカラーになる場合に、.x も含めて成分の参照を受け付けない。
+        string? DescribeMissingComponent(HlslTemplateType type, (int Rows, int Columns) shape, string name)
+            => type.Name == "vector" ? MemberAccessAnalyzer.DescribeComponentError(_compilation.TypeSystem, $"float{shape.Columns}", name)
+                : type.Name == "matrix" ? MemberAccessAnalyzer.DescribeComponentError(_compilation.TypeSystem, $"float{shape.Rows}x{shape.Columns}", name)
+                : type.Name.StartsWith("literal", StringComparison.Ordinal) ? null
+                : "テンプレートの引数がスカラーの場合は、成分を参照できません。";
+
+        // テンプレートの引数によって決まる、初期化リストの成分の数。
+        void CheckInitializerList(VariableDeclaratorSyntax variable, InitializerListExpressionSyntax list, Instance instance)
+        {
+            ExpressionSyntax[] elements = [.. Flatten(list)];
+
+            if (DeclaredType(variable, instance.Bindings, 0) is { } type && CountOf(type) is { } expected && Expand(elements, instance.Bindings, 0) is { } expanded
+                && expanded.Aggregate((int?)0, (sum, e) => sum + (e.Type is { } element ? CountOf(element) : null)) is { } actual && actual != expected
+                && !(DeclaredType(variable, HlslTemplateBindings.Empty, 0) is { IsKnown: true } && elements.All(e => TypeOf(e, HlslTemplateBindings.Empty) is { IsKnown: true })))
+            {
+                Report(FindingKind.InitializerCount, variable, variable.NameToken, $"{actual},{expected}", instance, expected: $"{type} の '{variable.Name}'");
+            }
+        }
+
+        static IEnumerable<ExpressionSyntax> Flatten(InitializerListExpressionSyntax list)
+            => list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().SelectMany(e => e is InitializerListExpressionSyntax inner ? Flatten(inner) : [e]);
+
+        // 数値の型と、数値のフィールドだけを持つ構造体の成分の数。
+        int? CountOf(HlslTemplateType type, int level = 0)
+        {
+            if (type.Declaration is null)
+            {
+                return Components(type);
+            }
+
+            if (level > 8 || type.Dimensions.Any(d => d is null) || InstanceOf(type with { Dimensions = [] }) is not { Structure: { BaseType: null } structure } owner
+                || structure.Members.OfType<StructDeclarationSyntax>().Any() || structure.Fields.Any(f => !_conditions.GetCondition(f).Equals(_conditions.GetCondition(structure))))
+            {
+                return null;
+            }
+
+            int? each = structure.Fields.Where(f => !f.HasModifier("static")).SelectMany(f => f.Variables)
+                .Aggregate((int?)0, (sum, v) => sum + (!v.IsBitfield && DeclaredType(v, owner.Bindings, 0) is { } field ? CountOf(field, level + 1) : null));
+            return type.Dimensions.Aggregate(each, (total, d) => total * d);
         }
 
         bool IsInMainFile(ShaderSyntaxNode node) => node.FirstToken is { } token && ReferenceEquals(token.Source, _program.Tree.Text);
@@ -532,6 +590,12 @@ internal sealed partial class HlslTemplates
             }
 
             CallResult result = ResolveCall(call, instance.Bindings);
+
+            if (result.IsAmbiguous)
+            {
+                Report(FindingKind.Call, call, call.DescendantTokens().First(), $"'{name.Text}' の呼び出しは、可変個の仮引数を持つ関数と別の関数のどちらにも当てはまり、1 つに決まりません", instance);
+                return;
+            }
 
             if (result.Rejection is { } rejection)
             {

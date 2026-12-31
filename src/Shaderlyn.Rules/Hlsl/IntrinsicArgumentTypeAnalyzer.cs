@@ -184,6 +184,15 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
                 return new Mismatch(i, "ビットフィールド", Shape: false, ComponentKind: null, Allowed: []);
             }
 
+            // HLSL 202x のリテラルの型は、渡す先によらず int か float である。
+            if (language.Dialects.All(d => d is { Compiler: HlslCompiler.Dxc, LanguageVersion: >= HlslLanguageVersion.Hlsl202x })
+                && IsLiteralOnly(arguments[i])
+                && candidates.All(c => c.Parameters[i].ComponentClass == "numeric16_only"))
+            {
+                bool isFloat = arguments[i].DescendantTokens().Any(t => t.Kind == ShaderSyntaxKind.NumericLiteralToken && !t.Text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && t.Text.AsSpan().ContainsAny('.', 'e', 'E'));
+                return new Mismatch(i, isFloat ? "float" : "int", Shape: false, isFloat ? "float" : "int", [.. DisplayOrder.Where(StrictClasses["numeric16_only"].Contains)]);
+            }
+
             if (IsLiteralOnly(arguments[i])
                 || evaluator.Evaluate(arguments[i]) is not { } type
                 || !compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))

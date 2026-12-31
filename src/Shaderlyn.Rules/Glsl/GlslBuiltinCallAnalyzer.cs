@@ -238,7 +238,7 @@ internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
            || (GlslKeywords.IsBuiltInType(type) && !GlslKeywords.ParameterizedTypes.Contains(type) && type != "void");
 
     /// <summary>2 つの型の名前が同じ型を指すか (<c>mat3</c> と <c>mat3x3</c>、<c>vec3</c> と <c>f32vec3</c>)。</summary>
-    private static bool SameType(GlslTypeSystem types, string left, string right)
+    internal static bool SameType(GlslTypeSystem types, string left, string right)
         => string.Equals(Alias(left), Alias(right), StringComparison.Ordinal)
            || (types.TryDescribeNumeric(left, out ShaderNumericShape a) && types.TryDescribeNumeric(right, out ShaderNumericShape b) && a == b);
 

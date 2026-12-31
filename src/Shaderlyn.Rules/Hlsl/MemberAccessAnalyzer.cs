@@ -119,13 +119,15 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         ReportedLocations reported)
     {
         if (binder.TypeSystem is not HlslTypeSystem
-            || access.Target is not IdentifierExpressionSyntax { Name: { } name }
+            || access.Target is not IdentifierExpressionSyntax { Name: { } written }
+            || (structs.ContainsKey(written) ? written : program.Tree.Root.TypeAliases.GetValueOrDefault(written)) is not { } name
             || !structs.TryGetValue(name, out StructInfo structure)
             || FindMember(structs, structure, access.Name, depth: 0, includeMethods: true) != MemberLookup.Missing
             // 型と列挙子の宣言は、メンバーの表に含まれない。
             || compilation.Programs.Concat(compilation.SymbolVariants).Append(program).Any(p => p.Tree.Root.DescendantNodesAndSelf().Any(n => n switch
             {
-                StructDeclarationSyntax declared => declared.Name == name && declared.Members.Any(m => m is not (VariableDeclarationSyntax or FunctionDeclarationSyntax) && m.DescendantTokens().Any(t => t.Text == access.Name)),
+                StructDeclarationSyntax declared => declared.Name == name && declared.Members.Any(m => m is EnumDeclarationSyntax { IsScoped: true } enumeration ? enumeration.Name == access.Name
+                    : m is not (VariableDeclarationSyntax or FunctionDeclarationSyntax) && m.DescendantTokens().Any(t => t.Text == access.Name)),
                 NamespaceDeclarationSyntax space => space.Name == name,
                 _ => false,
             }))

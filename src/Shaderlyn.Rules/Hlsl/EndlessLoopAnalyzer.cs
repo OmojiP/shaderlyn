@@ -20,18 +20,25 @@ internal sealed class EndlessLoopAnalyzer : HlslNodeAnalyzer
     {
         if (HlslLoop.Create(node) is not { } loop
             || (loop.Condition is null && node is not ForStatementSyntax)
-            || !loop.IsReached(scope)
-            || loop.Exits(scope).Any())
+            || !loop.IsReached(scope))
         {
             return;
         }
 
-        HlslCompilerSet endless = HlslCompilerSet.Both;
+        StatementSyntax[] exits = [.. loop.Exits(scope)];
+
+        if (exits.Any(e => !IndexRangeAnalyzer.IsDead(e, scope.Constants, HlslConstantForm.Propagated)))
+        {
+            return;
+        }
+
+        // DXC は、変数の値から実行されないと決まる break と return も取り除く。
+        HlslCompilerSet endless = exits.Length == 0 ? HlslCompilerSet.Both : HlslCompilerSet.Dxc;
         string reason = "ループの条件が常に真で";
 
         if (loop.Condition is { } condition && scope.Constants.Evaluate(condition) is not { Value: not 0 } && !IsNeverNegative(condition, scope))
         {
-            endless = node is ForStatementSyntax counted ? ClassifyCounter(counted, condition, scope) : HlslCompilerSet.None;
+            endless = endless & (node is ForStatementSyntax counted ? ClassifyCounter(counted, condition, scope) : HlslCompilerSet.None);
             reason = "ループの変数が条件を偽にする値にならず";
 
             if (endless == HlslCompilerSet.None && LeavesByOverflowOnly(loop, condition, scope))

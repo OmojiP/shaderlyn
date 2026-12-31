@@ -52,8 +52,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                     => (inBuffer, $"{method.Name} の型引数"),
                 InvocationExpressionSyntax call when NameOfStructCall(call) is { } function
                     && call.ArgumentExpressions.LastOrDefault() is { } payload
-                    && compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(call).Evaluate(payload) is { } name
-                    && known.Types.Find(name) is { Kind: not RestrictedKind.Mutable } inPayload
+                    && FindValue(payload, known.Types, compilation.GetExpressionTypeBinder(program)) is { Kind: not RestrictedKind.Mutable } inPayload
                     => (inPayload, $"{function} に渡す構造体"),
                 MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Parent: not InvocationExpressionSyntax } member
                     when FindLongVector(member.Target, known.Types, compilation.GetExpressionTypeBinder(program), out when) is { } vector
@@ -61,7 +60,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                 _ => null,
             };
 
-            if (problem is not { } found || (node.Parent is FunctionDeclarationSyntax { NameToken: { } functionName } ? functionName.GetLocation() : node.GetLocation()) is not { } location || reported.Contains(location))
+            if (problem is not { } found || LocationOf(node) is not { } location || reported.Contains(location))
             {
                 continue;
             }
@@ -85,6 +84,33 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
             context.ReportDiagnostic(diagnostic);
         }
     }
+
+    /// <summary>報告する位置。マクロの本体に書いた型は、同じ本体を展開したほかの宣言と区別できるように、宣言した名前の位置にする。</summary>
+    private static Location? LocationOf(ShaderSyntaxNode node)
+    {
+        ShaderSyntaxToken? name = node.Parent switch
+        {
+            FunctionDeclarationSyntax function => function.NameToken,
+            ParameterSyntax parameter when IsInMacroBody() => parameter.NameToken,
+            VariableDeclarationSyntax declaration when IsInMacroBody() => declaration.Variables.FirstOrDefault()?.NameToken,
+            _ => null,
+        };
+
+        return name is { IsMissing: false } ? name.GetLocation() : node.GetLocation();
+
+        bool IsInMacroBody() => node.DescendantTokens().FirstOrDefault() is { IsFromMacroExpansion: true, MacroArgumentSpan: null };
+    }
+
+    /// <summary>関数に渡す値の型を調べる。</summary>
+    private static Restricted? FindValue(ExpressionSyntax value, RestrictedTypes types, ExpressionTypeBinder binder)
+        => value is IdentifierExpressionSyntax identifier && binder.ResolveName(identifier).Candidates is [{ Declarator: { } declarator }]
+            ? declarator switch
+            {
+                VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => types.Find(declaration.Type),
+                ParameterSyntax parameter => types.Find(parameter.Type),
+                _ => null,
+            }
+            : binder.GetEvaluatorFor(value).Evaluate(value) is { } name ? types.Find(name) : null;
 
     private static bool IsTypedResource(string name)
         => name is "Buffer" or "RWBuffer" or "RasterizerOrderedBuffer" || (ResourceElementTypeAnalyzer.IsResource(name) && name.Contains("Texture", StringComparison.Ordinal));
@@ -228,7 +254,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
         // lib_6_x は、リンクするまで関数の仮引数と戻り値を検査しない。
         return program.Unit.Target is { Stage: HlslShaderStage.Library, Minor: < 15 }
             && function is not null
-            && HlslExports.IsExported(program, function)
+            && HlslLibrary.IsExported(program, function)
             && ((ShaderModelAnalyzer.IsNodeType(type.Name) && !function.Attributes.Any(a => a.Is("shader")) ? (type.Name, null) : ResourceElementTypeAnalyzer.FindResource(compilation, program, type, type.Name.Split('<')[0])) is { } resource)
                 ? (new Restricted(RestrictedKind.Resource, resource.Type, resource.Field), "外部へ公開する関数の仮引数と戻り値")
                 : null;

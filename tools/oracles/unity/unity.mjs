@@ -8,7 +8,7 @@
 // 写したファイルは、compare.mjs がプロジェクトの設定と合わせて解析するために残す。次の記録の前に作り直すので、専用のプロジェクトを使用する。
 //
 // 構成は、パスの #pragma multi_compile・shader_feature の組み合わせ。64 を超える場合は、既定の構成から 1 行ずつ変えたものだけにする。
-// D3D の結果は起動したときの API で決まるので、dx11 と dx12 は 1 回ずつ起動する。
+// D3D の結果は起動したときの API で決まるので、dx11 と dx12 は 1 回ずつ起動する。コンピュートシェーダーの vulkan の結果も、Vulkan で起動して記録する。
 // 6.6 からは API を指定してコンパイルできるが、dx11 と dx12 がコンパイル結果のキャッシュを共有し、先にコンパイルした API の結果になる。このため、起動のたびにキャッシュを消す。
 // 2022.3 は、レイトレーシングのパスのコンパイル結果を取得できない。
 // 色空間は、既定ではプロジェクトの設定のまま。2 つ以上を指定した場合、2 つ目からは最後の API の起動だけで記録する。記録したあとは、プロジェクトの設定を元に戻す。
@@ -16,7 +16,7 @@
 // 終了コードは、記録できれば 0、Unity が失敗した場合は 1、使い方の誤りは 2。
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,7 +64,13 @@ const hasD3D12 = major > 6000 || (major === 6000 && minor >= 6);
 const boots = devices.length === 0
   ? [{ device: "dx11", platforms: ["Vulkan"] }]
   : devices.map((device, i) => ({ device, platforms: [hasD3D12 && device === "dx12" ? "D3D12" : "D3D", ...(vulkan && i === devices.length - 1 ? ["Vulkan"] : [])] }));
-const starts = spaces.flatMap((space, s) => boots.slice(s === 0 ? 0 : -1).map(boot => ({ space, ...boot })));
+// コンピュートシェーダーは、起動したときの API でだけコンパイルされる。
+const computes = vulkan && readdirSync(join(root, "Cases"), { recursive: true }).some(f => f.toLowerCase().endsWith(".compute"));
+if (computes) {
+  boots.push({ device: "vulkan", platforms: ["Vulkan"], computeOnly: true });
+}
+
+const starts = spaces.flatMap((space, s) => boots.slice(s === 0 ? 0 : computes ? -2 : -1).map(boot => ({ space, ...boot })));
 
 if (spaces.some(space => space !== undefined && space !== "linear" && space !== "gamma") || !/^\s*m_ActiveColorSpace: \d/m.test(settings)) {
   console.error("--color-spaces には linear と gamma を指定します。");
@@ -73,16 +79,18 @@ if (spaces.some(space => space !== undefined && space !== "linear" && space !== 
 
 process.on("exit", () => writeFileSync(settingsFile, settings));
 
-for (const { space, device, platforms } of starts) {
+for (const { space, device, platforms, computeOnly = false } of starts) {
   if (space) {
     writeFileSync(settingsFile, settings.replace(/(m_ActiveColorSpace: )\d/, `$1${space === "linear" ? 1 : 0}`));
   }
 
-  const recorded = compile(device, platforms);
+  // dx11 を指定しない場合も、Vulkan の結果を記録するために DX11 で起動する。このときの DX11 の結果は記録しない。
+  const isRecorded = platform => device === "vulkan" || apis.includes(device) || platform === "vulkan";
+  const recorded = compile(device, platforms, computeOnly);
   tool = recorded.tool;
 
   for (const [path, messages] of Object.entries(recorded.files)) {
-    const named = messages.map(m => ({ ...m, keywords: [m.keywords, spaces.length > 1 && space].filter(Boolean).join(" "), platform: m.platform === "Vulkan" ? "vulkan" : m.platform.startsWith("D3D") ? device : `${m.platform} (${device})` }));
+    const named = messages.map(m => ({ ...m, keywords: [m.keywords, spaces.length > 1 && space].filter(Boolean).join(" "), platform: m.platform === "Vulkan" ? "vulkan" : m.platform.startsWith("D3D") || device === "vulkan" ? device : `${m.platform} (${device})` })).filter(m => isRecorded(m.platform));
     all.set(path, [...(all.get(path) ?? []), ...named]);
   }
 }
@@ -96,7 +104,7 @@ for (const [path, messages] of all) {
   // 展開に失敗したコードでは、関数が存在しないエラーも出る。
   const broken = messages.some(m => /^Unexpected #\w+ directive|macro name|Unterminated conditional/.test(m.message));
   // コンパイラが落ちたファイルは、コードの誤りとは限らないので、コンパイルの対象にならなかったものとして記録する。
-  const crashed = m => m.message.startsWith("Internal error");
+  const crashed = m => /^(?:Compiling \w+: )?(?:Internal error|Lost connection)/.test(m.message);
   const of = (severity, also = () => false) => merge(messages.filter(m => also(m) || (m.severity === severity && !unsupported(m) && !crashed(m) && !(broken && /^Did not find shader kernel/.test(m.message)))), absolute);
   files[absolute] = { errors: of("Error"), warnings: of("Warning"), notCompiled: of("NotCompiled", m => unsupported(m) || crashed(m)) };
 }
@@ -137,12 +145,12 @@ function positionOf({ line, message }, file) {
 }
 
 /** Unity を起動してコンパイルし、メッセージを返す。コンパイラのプロセスが落ちたら、その次のファイルから起動し直す。 */
-function compile(device, platforms) {
+function compile(device, platforms, computeOnly) {
   const files = {};
   let part;
 
   do {
-    part = compileFrom(device, platforms, Object.keys(files).length);
+    part = compileFrom(device, platforms, computeOnly, Object.keys(files).length);
 
     for (const [path, messages] of Object.entries(part.files)) {
       // 読み込みのときのメッセージは、落ちたあとのものがほかのファイルのものになる。
@@ -159,7 +167,7 @@ function belongsToOther({ message }, path) {
 }
 
 /** Unity を 1 回起動し、先頭の skip 個のファイルを除いてコンパイルする。 */
-function compileFrom(device, platforms, skip) {
+function compileFrom(device, platforms, computeOnly, skip) {
   const raw = resolve(`${out}.${device}.raw.json`);
   const log = resolve(`${out}.${device}.log`);
   rmSync(raw, { force: true });
@@ -169,8 +177,8 @@ function compileFrom(device, platforms, skip) {
   }
 
   const run = spawnSync(unity, [
-    "-batchmode", device === "dx12" ? "-force-d3d12" : "-force-d3d11", "-projectPath", project, "-executeMethod", "ShaderlynOracle.Run", "-logFile", log,
-    "-oracleFolder", "Assets/ShaderlynOracle/Cases", "-oraclePlatforms", platforms.join(","), "-oracleSkip", String(skip), "-oracleOut", raw,
+    "-batchmode", { dx11: "-force-d3d11", dx12: "-force-d3d12", vulkan: "-force-vulkan" }[device], "-projectPath", project, "-executeMethod", "ShaderlynOracle.Run", "-logFile", log,
+    "-oracleFolder", "Assets/ShaderlynOracle/Cases", "-oraclePlatforms", platforms.join(","), "-oracleSkip", String(skip), "-oracleOut", raw, "-oracleComputeOnly", String(computeOnly),
   ], { stdio: "inherit" });
 
   if (run.status !== 0 || !existsSync(raw)) {

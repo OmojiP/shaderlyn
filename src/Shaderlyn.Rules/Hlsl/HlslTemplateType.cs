@@ -109,16 +109,25 @@ internal readonly record struct HlslTemplateArgument(HlslTemplateType? Type, Hls
     /// <summary>まだ決まっていない値の仮引数の名前。</summary>
     public string? Placeholder { get; init; }
 
-    public bool IsKnown => Value is not null || Type is { IsKnown: true };
+    /// <summary>可変個の仮引数に当てはめた引数の並び。可変個の仮引数でない場合は既定値。</summary>
+    public ImmutableArray<HlslTemplateArgument> Pack { get; init; }
+
+    public bool IsKnown => !Pack.IsDefault ? Pack.All(a => a.IsKnown) : Value is not null || Type is { IsKnown: true };
 
     /// <summary>仮引数を表す値か、仮引数を含む型か。</summary>
-    public string Key => Type?.Key ?? Value?.Number.ToString(CultureInfo.InvariantCulture) ?? (Placeholder is { } name ? "$" + name : "?");
+    public string Key => !Pack.IsDefault ? $"({string.Join(",", Pack.Select(a => a.Key))})" : Type?.Key ?? Value?.Number.ToString(CultureInfo.InvariantCulture) ?? (Placeholder is { } name ? "$" + name : "?");
 
     public static implicit operator HlslTemplateArgument(HlslTemplateType type) => new(type);
 
     public static implicit operator HlslTemplateArgument(HlslTemplateValue value) => new(null, value);
 
-    public override string ToString() => Type?.ToString() ?? Value?.ToString() ?? Placeholder ?? "?";
+    /// <inheritdoc/>
+    public bool Equals(HlslTemplateArgument other) => Key == other.Key;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Key.GetHashCode(StringComparison.Ordinal);
+
+    public override string ToString() => !Pack.IsDefault ? string.Join(", ", Pack) : Type?.ToString() ?? Value?.ToString() ?? Placeholder ?? "?";
 }
 
 /// <summary>名前を解決する位置を囲む、テンプレートの引数と型。</summary>

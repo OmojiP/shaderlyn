@@ -63,6 +63,10 @@ internal abstract class ShaderParser
     /// <summary><c>template</c> を読むか。読まなければ、報告して読み飛ばす。</summary>
     protected abstract bool AcceptsTemplates { get; }
 
+    /// <summary>テンプレートを使用できないバージョンでも、組み込みの型のメソッドに型引数を書けるか (<c>buffer.Load&lt;float4&gt;(0)</c>)。</summary>
+    /// <param name="name">メソッドの名前。</param>
+    protected virtual bool AcceptsMethodTypeArguments(string name) => false;
+
     /// <summary>演算子の多重定義を読むか。</summary>
     protected abstract bool AcceptsOperatorOverloading { get; }
 
@@ -113,6 +117,12 @@ internal abstract class ShaderParser
     /// <param name="name">型の名前。</param>
     /// <returns>取るなら <see langword="true"/>。</returns>
     protected virtual bool TakesParenthesizedTypeArguments(string name) => false;
+
+    /// <summary>テンプレートの構文を、DXC と同じ条件で検査するか。</summary>
+    private protected virtual bool ChecksTemplateSyntax => false;
+
+    /// <summary>括弧の中の式の型になる型か (DXC の <c>__decltype(式)</c>)。</summary>
+    private protected virtual bool TakesTypeOperand(string name) => false;
 
     /// <summary>括弧の型引数の後ろに、<c>-&gt;</c> と戻り値の型が続く型か (Slang の <c>functype(int) -&gt; int</c>)。</summary>
     /// <param name="name">型の名前。</param>
@@ -224,6 +234,19 @@ internal abstract class ShaderParser
     {
         ImmutableArray<ShaderSyntaxToken> tokens = _pendingGenericParameters;
         _pendingGenericParameters = [];
+
+        // 構造体の中で宣言した別名は、同じ名前のジェネリックの型の仮引数に影響しない。
+        if (_typeAliases.Count > 0)
+        {
+            for (int i = 1; i < tokens.Length; i++)
+            {
+                if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken)
+                {
+                    _typeAliases.Remove(tokens[i].Text);
+                }
+            }
+        }
+
         return tokens;
     }
 
@@ -235,17 +258,34 @@ internal abstract class ShaderParser
     /// <summary>変数の名前とセマンティクスの後ろの、effect の構文の注釈 (<c>&lt; string Name = "t"; &gt;</c>) を読み飛ばすか (HLSL)。</summary>
     protected virtual bool AcceptsEffectAnnotations => false;
 
+    /// <summary>effect の構文を使用できない場合に、報告するか (HLSL 202x)。</summary>
+    private protected virtual bool RejectsEffectSyntax => false;
+
+    private void ReportEffectSyntax(ShaderSyntaxToken token, string description)
+    {
+        if (RejectsEffectSyntax)
+        {
+            _diagnostics.Add(Diagnostic.Create(ShaderDescriptors.UnsupportedDeclaration, token.GetLocation(), description, UnavailableSubject));
+        }
+    }
+
     /// <summary>仮引数の後ろの配列の次元を、戻り値の型の配列として読むか (HLSL の <c>int getA() [2]</c>)。</summary>
     protected virtual bool AcceptsArrayReturnSuffix => false;
 
     /// <summary>構造体の継承元を、カンマで区切って複数書けるか (<c>struct A : Base, IFoo</c>)。</summary>
     protected virtual bool AcceptsMultipleBaseTypes => false;
 
+    /// <summary>継承元に、インターフェイスより構造体を優先するか。<see langword="false"/> の場合は、最初に書いたものを継承元とする。</summary>
+    protected virtual bool InheritsFromFirstStruct => true;
+
     /// <summary>ここまでに宣言したインターフェイスの名前。</summary>
     private readonly HashSet<string> _interfaceNames = new(StringComparer.Ordinal);
 
     /// <summary>型の後ろの <c>*</c> をポインターの型として読むか (Slang の <c>float4* p</c>)。</summary>
     protected virtual bool AcceptsPointerTypes => false;
+
+    /// <summary>変数の初期値以外の式に、波括弧の初期化子を書ける言語か。</summary>
+    protected virtual bool AcceptsInitializerListExpression => true;
 
     /// <summary>文の先頭が、言語に固有の形の宣言か (Slang の <c>float4* p = …;</c>)。</summary>
     /// <returns>宣言なら <see langword="true"/>。</returns>
@@ -372,6 +412,7 @@ internal abstract class ShaderParser
         return new CompilationUnitSyntax(declarations.ToImmutable(), Current)
         {
             TypeAliases = _typeAliases.ToFrozenDictionary(StringComparer.Ordinal),
+            OperandTypes = _operandTypes.ToImmutable(),
         };
     }
 
@@ -418,6 +459,11 @@ internal abstract class ShaderParser
         // 使えるのに型引数の並びを読めない形 (既定値の中の >>) は、報告せずに読み飛ばす。
         if (CurrentTextIs("template"))
         {
+            if (ChecksTemplateSyntax)
+            {
+                CheckTemplateSpecifiers(attributes);
+            }
+
             return AcceptsTemplates && TryParseTemplate() is { } template
                 ? template
                 : ParseUnsupportedTypeDeclaration(endsWithSemicolon: false, report: !AcceptsTemplates);
@@ -426,7 +472,14 @@ internal abstract class ShaderParser
         if (CurrentTextIs("typedef"))
         {
             // typedef struct { … } S; は、構造体の中の ; で typedef を終えないよう、構造体として読む。
-            return IsTypedefOfStructBody() ? ParseStruct([], typedefKeyword: Advance()) : ParseTypedef();
+            if (IsTypedefOfEnumBody())
+            {
+                ShaderSyntaxToken typedefKeyword = Advance();
+                return AcceptsEnums ? ParseEnum(attributes, typedefKeyword) : ParseUnsupportedTypeDeclaration(endsWithSemicolon: true, report: true);
+            }
+
+            return IsTypedefOfStructBody() ? ParseTypedefOfStruct()
+                : ParseTypedef();
         }
 
         if (IsStaticAssert())
@@ -525,9 +578,29 @@ internal abstract class ShaderParser
     /// <summary>今の位置が、本体を持つ構造体の typedef (<c>typedef struct { … } S;</c>・<c>typedef struct Foo { … } S;</c>) かを判定する。</summary>
     /// <returns>そうなら <see langword="true"/>。</returns>
     private bool IsTypedefOfStructBody()
-        => (PeekTextIs(1, "struct") || PeekTextIs(1, "class"))
-           && (Peek(2).Kind == ShaderSyntaxKind.OpenBraceToken
-               || (Peek(2).Kind == ShaderSyntaxKind.IdentifierToken && Peek(3).Kind == ShaderSyntaxKind.OpenBraceToken));
+    {
+        int offset = PeekTextIs(1, "const") ? 2 : 1;
+
+        return (PeekTextIs(offset, "struct") || PeekTextIs(offset, "class") || PeekTextIs(offset, "interface"))
+            && (Peek(offset + 1).Kind == ShaderSyntaxKind.OpenBraceToken
+                || (Peek(offset + 1).Kind == ShaderSyntaxKind.IdentifierToken && Peek(offset + 2).Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken));
+    }
+
+    private StructDeclarationSyntax ParseTypedefOfStruct()
+    {
+        ShaderSyntaxToken keyword = Advance();
+        return ParseStruct(CurrentTextIs("const") ? [Advance()] : [], typedefKeyword: keyword);
+    }
+
+    /// <summary>今の位置が、列挙子を持つ列挙型の typedef (<c>typedef enum { … } E;</c>) かを判定する。</summary>
+    private bool IsTypedefOfEnumBody()
+    {
+        int offset = !PeekTextIs(1, "enum") ? 0 : PeekTextIs(2, "class") || PeekTextIs(2, "struct") ? 3 : 2;
+
+        return offset > 0
+            && (Peek(offset).Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken
+                || (Peek(offset).Kind == ShaderSyntaxKind.IdentifierToken && Peek(offset + 1).Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken));
+    }
 
     /// <summary>今の位置が <c>_Static_assert(...)</c> / <c>static_assert(...)</c> かを判定する。</summary>
     /// <returns>そうなら <see langword="true"/>。</returns>
@@ -553,9 +626,21 @@ internal abstract class ShaderParser
         skipped.Add(Advance());
 
         int depth = 0;
+        ImmutableArray<(int Start, int Length, ExpressionSyntax Expression)>.Builder operands = ImmutableArray.CreateBuilder<(int, int, ExpressionSyntax)>();
 
         while (!AtEnd)
         {
+            // 式の型 (is_same<float, __decltype(x)>)。
+            if (Current.Kind == ShaderSyntaxKind.OpenParenToken && TakesTypeOperand(skipped[^1].Text))
+            {
+                (ShaderSyntaxToken open, ExpressionSyntax operand, ImmutableArray<ShaderSyntaxToken> tokens, ShaderSyntaxToken close) = ParseTypeOperand();
+                skipped.Add(open);
+                skipped.AddRange(tokens);
+                skipped.Add(close);
+                operands.Add((skipped.Count - tokens.Length - 1, tokens.Length, operand));
+                continue;
+            }
+
             ShaderSyntaxToken token = Advance();
             skipped.Add(token);
 
@@ -570,7 +655,7 @@ internal abstract class ShaderParser
         }
 
         skipped.Add(Expect(ShaderSyntaxKind.SemicolonToken, "';'"));
-        return new IncompleteDeclarationSyntax(skipped.ToImmutable());
+        return new IncompleteDeclarationSyntax(skipped.ToImmutable()) { TypeOperands = operands.ToImmutable() };
     }
 
     /// <summary>修飾子の並びを読み取る。</summary>
@@ -725,6 +810,11 @@ internal abstract class ShaderParser
 
             padding.Add(Expect(ShaderSyntaxKind.SemicolonToken, "';'"));
             return new IncompleteDeclarationSyntax(padding.ToImmutable());
+        }
+
+        if (!AcceptsDottedTypeNames && Current.Kind == ShaderSyntaxKind.ColonColonToken && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken && Peek(2).Kind == ShaderSyntaxKind.ColonColonToken)
+        {
+            _ = Advance();
         }
 
         if (Current.Kind != ShaderSyntaxKind.IdentifierToken)
@@ -1003,6 +1093,13 @@ internal abstract class ShaderParser
 
         if (pack)
         {
+            CheckExpansion(type.DescendantTokens());
+            _packs.Add(Peek(3).Text);
+        }
+
+
+        if (pack)
+        {
             _ = Advance();
             _ = Advance();
             _ = Advance();
@@ -1072,6 +1169,7 @@ internal abstract class ShaderParser
         // 宣言の中に > を書ける (< bool foo = 1 > 2; >) ので、; までを 1 つの宣言として読み飛ばす。
         if (AcceptsEffectAnnotations && Current.Kind == ShaderSyntaxKind.LessThanToken)
         {
+            ReportEffectSyntax(Current, "effect の注釈 (< … >)");
             _ = Advance();
 
             while (!AtEnd && Current.Kind != ShaderSyntaxKind.GreaterThanToken)
@@ -1094,6 +1192,7 @@ internal abstract class ShaderParser
 
         ShaderSyntaxToken? equals = null;
         ExpressionSyntax? initializer = null;
+        bool hasSamplerState = false;
 
         if (Current.Kind == ShaderSyntaxKind.EqualsToken)
         {
@@ -1102,7 +1201,8 @@ internal abstract class ShaderParser
             // sampler_state { ... } は値ではなくサンプラ状態の指定である。名前として読むと、宣言されていない名前 (CF0310) になる。
             if (Current.Text == "sampler_state" && Peek(1).Kind == ShaderSyntaxKind.OpenBraceToken)
             {
-                Advance();
+                ReportEffectSyntax(Advance(), "sampler_state");
+                hasSamplerState = true;
             }
             else
             {
@@ -1119,6 +1219,12 @@ internal abstract class ShaderParser
             // 名前 = 値 の並びは、効果 (effect) の構文の状態の指定である。FXC も DXC も読み飛ばす。
             bool isStateBlock = Peek(1).Kind == ShaderSyntaxKind.CloseBraceToken || (Peek(1).Kind == ShaderSyntaxKind.IdentifierToken && Peek(2).Kind == ShaderSyntaxKind.EqualsToken);
             brace = isStateBlock ? null : Current;
+
+            if (isStateBlock && !hasSamplerState)
+            {
+                ReportEffectSyntax(Current, "effect の状態の指定 ({ … })");
+            }
+
             SkipBalancedBraces();
         }
 
@@ -1218,6 +1324,9 @@ internal abstract class ShaderParser
 
         ShaderSyntaxToken closeAngle = Advance();
 
+        HashSet<string> outerPacks = _packs;
+        _packs = [.. _packs, .. parameters.Where((t, i) => i >= 3 && t.Kind == ShaderSyntaxKind.IdentifierToken && parameters[i - 1].Kind == ShaderSyntaxKind.DotToken).Select(t => t.Text)];
+
         // 構造体の中で自分の名前を型引数付きで書ける (enum { value = Ackermann<M - 1, N>::value })。中を読む前に覚える。
         if ((CurrentTextIs("struct") || CurrentTextIs("class")) && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken)
         {
@@ -1230,6 +1339,7 @@ internal abstract class ShaderParser
         }
 
         DeclarationSyntax declaration = ParseDeclaration();
+        _packs = outerPacks;
 
         switch (declaration)
         {
@@ -1243,6 +1353,35 @@ internal abstract class ShaderParser
         }
 
         return new TemplateDeclarationSyntax(keyword, openAngle, parameters.ToImmutable(), closeAngle, declaration);
+    }
+
+    /// <summary><c>template</c> の前に書いた属性と、明示的なインスタンス化 (<c>template void f&lt;float&gt;(float a);</c>) に書いた属性と <c>static</c> を報告する。</summary>
+    private void CheckTemplateSpecifiers(ImmutableArray<AttributeSyntax> attributes)
+    {
+        if (!attributes.IsEmpty)
+        {
+            ReportErrorAt(attributes[0].NameToken, "template の前に属性は書けません。template<…> の後ろに書いてください。");
+        }
+        else if (Peek(1).Kind == ShaderSyntaxKind.OpenBracketToken)
+        {
+            ReportErrorAt(Peek(1), "テンプレートの明示的なインスタンス化に、属性は書けません。");
+        }
+        else if (PeekTextIs(1, "static"))
+        {
+            ReportErrorAt(Peek(1), "テンプレートの明示的なインスタンス化に、static は書けません。");
+        }
+    }
+
+    /// <summary>展開できる、可変長のテンプレートの引数と仮引数の名前。</summary>
+    private HashSet<string> _packs = new(StringComparer.Ordinal);
+
+    /// <summary><c>...</c> で展開する式と型引数に、可変長の引数が含まれるかを検査する。</summary>
+    private void CheckExpansion(IEnumerable<ShaderSyntaxToken> pattern)
+    {
+        if (ChecksTemplateSyntax && !pattern.Any(t => _packs.Contains(t.Text)))
+        {
+            ReportError("'...' で展開できるのは、可変長のテンプレートの引数を含む式と型だけです。");
+        }
     }
 
     /// <summary>今の位置から始まる関数の宣言の名前。関数の宣言でない場合は <see langword="null"/>。</summary>
@@ -1277,12 +1416,13 @@ internal abstract class ShaderParser
 
     /// <summary><c>enum</c> の宣言を読む (HLSL 2021)。</summary>
     /// <param name="attributes">宣言の前の属性。</param>
+    /// <param name="typedefKeyword">列挙型の typedef (<c>typedef enum { … } E;</c>) の <c>typedef</c>。閉じ波括弧の後ろの名前を、型の別名として解析する。</param>
     /// <returns>読んだ宣言。</returns>
     /// <remarks>
     /// 文法: <c>enum [class|struct] Name [: Type] { A [= 式], ... } ;</c>。
     /// 列挙子の値の式は定数の式で、カンマで区切るので代入の式 (カンマ演算子を含まない) として読む。
     /// </remarks>
-    private EnumDeclarationSyntax ParseEnum(ImmutableArray<AttributeSyntax> attributes)
+    private EnumDeclarationSyntax ParseEnum(ImmutableArray<AttributeSyntax> attributes, ShaderSyntaxToken? typedefKeyword = null)
     {
         ShaderSyntaxToken keyword = Advance();
         ShaderSyntaxToken? scope = CurrentTextIs("class") || CurrentTextIs("struct") ? Advance() : null;
@@ -1323,13 +1463,27 @@ internal abstract class ShaderParser
         }
 
         ShaderSyntaxToken closeBrace = Expect(ShaderSyntaxKind.CloseBraceToken, "'}'");
-        ImmutableArray<ShaderNodeOrTokenEntry> declarators = AllowsOmittedTypeSemicolon ? [] : ParseTypeDeclarators();
+        ImmutableArray<ShaderNodeOrTokenEntry> declarators = [];
+        ImmutableArray<ShaderSyntaxToken> aliases = [];
+        string? element = null;
+
+        if (typedefKeyword is not null && AcceptsTypedefDeclarators)
+        {
+            (aliases, element) = ParseBodyAliases(ref name);
+        }
+        else if (!AllowsOmittedTypeSemicolon)
+        {
+            declarators = ParseTypeDeclarators();
+        }
+
         ShaderSyntaxToken semicolon = ExpectTypeSemicolon();
 
         return new EnumDeclarationSyntax(keyword, scope, name, baseType.ToImmutable(), openBrace, members.ToImmutable(), closeBrace, semicolon)
         {
             // 名前の無い enum の列挙子は、修飾する名前が無いので、そのまま書ける。
             Declarators = declarators,
+            AliasTokens = aliases,
+            NameOverride = element,
             QualifiedByDefault = EnumMembersNeedQualificationByDefault && name is not null && !attributes.Any(a => a.Name == "UnscopedEnum"),
         };
     }
@@ -1401,7 +1555,7 @@ internal abstract class ShaderParser
         }
 
         // フィールドを持つのは構造体だけなので、インターフェイスより構造体を優先して継承元とする。
-        TypeSyntax? baseType = baseTypes.FirstOrDefault(t => !_interfaceNames.Contains(t.NameToken.Text)) ?? baseTypes.FirstOrDefault();
+        TypeSyntax? baseType = (InheritsFromFirstStruct ? baseTypes.FirstOrDefault(t => !_interfaceNames.Contains(t.NameToken.Text)) : null) ?? baseTypes.FirstOrDefault();
 
         SkipDeclarationSuffix();
 
@@ -1411,7 +1565,7 @@ internal abstract class ShaderParser
 
         if (typedefKeyword is not null)
         {
-            return FinishTypedefOfStruct(typedefKeyword, keyword, name, openBrace, members, closeBrace, colon, baseType, specialization.ToImmutable(), modifiers);
+            return FinishTypedefOfStruct(typedefKeyword, keyword, name, openBrace, members, closeBrace, colon, baseTypes.ToImmutable(), baseType, specialization.ToImmutable(), modifiers);
         }
 
         ImmutableArray<ShaderNodeOrTokenEntry> declarators = ParseTypeDeclarators();
@@ -1475,10 +1629,24 @@ internal abstract class ShaderParser
         ImmutableArray<DeclarationSyntax> members,
         ShaderSyntaxToken closeBrace,
         ShaderSyntaxToken? colon,
+        ImmutableArray<TypeSyntax> baseTypes,
         TypeSyntax? baseType,
         ImmutableArray<ShaderSyntaxToken> specialization,
         ImmutableArray<ShaderSyntaxToken> modifiers)
     {
+        if (AcceptsTypedefDeclarators)
+        {
+            (ImmutableArray<ShaderSyntaxToken> aliases, string? element) = ParseBodyAliases(ref name);
+
+            return new StructDeclarationSyntax(keyword, name, openBrace, members, closeBrace, [], Expect(ShaderSyntaxKind.SemicolonToken, "';'"), colon, baseType, specialization)
+            {
+                BaseTypes = baseTypes,
+                Modifiers = [typedefKeyword, .. modifiers],
+                AliasTokens = aliases,
+                NameOverride = element,
+            };
+        }
+
         if (name is null && Current.Kind == ShaderSyntaxKind.IdentifierToken && Peek(1).Kind == ShaderSyntaxKind.SemicolonToken)
         {
             name = Advance();
@@ -1506,6 +1674,39 @@ internal abstract class ShaderParser
         {
             Modifiers = [.. modifiers, typedefKeyword],
         };
+    }
+
+    /// <summary>本体を持つ構造体と列挙型の typedef の、閉じ波括弧の後ろの別名の並びを、<c>;</c> の前まで解析する。</summary>
+    /// <param name="name">型の名前。存在しない場合は、配列でない最初の別名になる。</param>
+    /// <returns>別名と、配列の別名だけを付けた名前のない型に使用する名前。</returns>
+    private (ImmutableArray<ShaderSyntaxToken> Aliases, string? Element) ParseBodyAliases(ref ShaderSyntaxToken? name)
+    {
+        List<(ShaderSyntaxToken Alias, ImmutableArray<ShaderSyntaxToken> Ranks)> aliases = [];
+
+        while (Current.Kind == ShaderSyntaxKind.IdentifierToken)
+        {
+            aliases.Add((Advance(), ParseArrayRanks()));
+
+            if (Current.Kind != ShaderSyntaxKind.CommaToken)
+            {
+                break;
+            }
+
+            Advance();
+        }
+
+        name ??= aliases.FirstOrDefault(a => a.Ranks.IsEmpty).Alias;
+        string? element = name is null && aliases.Count > 0 ? $"{aliases[0].Alias.Text} の要素" : null;
+
+        foreach ((ShaderSyntaxToken alias, ImmutableArray<ShaderSyntaxToken> ranks) in aliases)
+        {
+            if (alias.Text != name?.Text)
+            {
+                RecordAlias(alias.Text, name?.Text ?? element!, ranks, isKnown: true);
+            }
+        }
+
+        return ([.. aliases.Select(a => a.Alias)], element);
     }
 
     /// <summary>波括弧の中の宣言を、閉じ波括弧 (含まない) まで読む。</summary>
@@ -1696,20 +1897,8 @@ internal abstract class ShaderParser
                 return;
             }
 
-            if (ranks.IsEmpty)
-            {
-                _typeAliases[alias] = target.Name;
-                _arrayAliases.Remove(alias);
-            }
-            else
-            {
-                // template の型引数は別名に写せない。#if の選択肢ごとに異なる別名も、どちらを指すか決まらない。
-                bool known = (target.TemplateArguments.IsEmpty || target.Name != target.NameToken.Text)
-                    && !_typeAliases.ContainsKey(alias)
-                    && (!_arrayAliases.TryGetValue(alias, out var earlier)
-                        || (earlier is { } same && same.Name == target.Name && same.Ranks.Select(t => t.Text).SequenceEqual(ranks.Select(t => t.Text))));
-                _arrayAliases[alias] = known ? (target.Name, ranks) : null;
-            }
+            // template の型引数は別名に写せない。
+            RecordAlias(alias, target.Name, ranks, isKnown: target.TemplateArguments.IsEmpty || target.Name != target.NameToken.Text);
 
             if (Current.Kind == ShaderSyntaxKind.SemicolonToken)
             {
@@ -1718,6 +1907,23 @@ internal abstract class ShaderParser
 
             Advance();
         }
+    }
+
+    private void RecordAlias(string alias, string target, ImmutableArray<ShaderSyntaxToken> ranks, bool isKnown)
+    {
+        if (ranks.IsEmpty)
+        {
+            _typeAliases[alias] = target;
+            _arrayAliases.Remove(alias);
+            return;
+        }
+
+        // #if の選択肢ごとに異なる別名は、どちらを指すか決まらない。
+        bool known = isKnown
+            && !_typeAliases.ContainsKey(alias)
+            && (!_arrayAliases.TryGetValue(alias, out var earlier)
+                || (earlier is { } same && same.Name == target && same.Ranks.Select(t => t.Text).SequenceEqual(ranks.Select(t => t.Text))));
+        _arrayAliases[alias] = known ? (target, ranks) : null;
     }
 
     /// <summary>組み込み型か、組み込み型への typedef の別名かを判定する。</summary>
@@ -1765,7 +1971,8 @@ internal abstract class ShaderParser
 
         ImmutableArray<ShaderSyntaxToken>.Builder qualifiers = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
 
-        while (Current.Kind == ShaderSyntaxKind.ColonColonToken
+        // 組み込みの型は修飾に使用できないので、後ろの :: は宣言する名前の修飾である (float ::S::f())。
+        while ((Current.Kind == ShaderSyntaxKind.ColonColonToken && (AcceptsDottedTypeNames || !IsBuiltInTypeName(name.Text)))
                || (AcceptsDottedTypeNames && Current.Kind == ShaderSyntaxKind.DotToken && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken))
         {
             qualifiers.Add(name);
@@ -1781,8 +1988,17 @@ internal abstract class ShaderParser
         ImmutableArray<ShaderSyntaxToken>.Builder templateArguments =
             ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
 
+        ExpressionSyntax? operand = null;
+
+        // 式の型 (__decltype(x))。
+        if (Current.Kind == ShaderSyntaxKind.OpenParenToken && TakesTypeOperand(name.Text))
+        {
+            (openAngle, operand, ImmutableArray<ShaderSyntaxToken> operandTokens, closeAngle) = ParseTypeOperand();
+            templateArguments.AddRange(operandTokens);
+        }
+
         // 括弧で引数を取る型 (spirv_type(id = 30))。引数は型の引数として持つ (型の名前としては読まない)。
-        if (Current.Kind == ShaderSyntaxKind.OpenParenToken && TakesParenthesizedTypeArguments(name.Text))
+        else if (Current.Kind == ShaderSyntaxKind.OpenParenToken && TakesParenthesizedTypeArguments(name.Text))
         {
             openAngle = Advance();
             int depth = 1;
@@ -1870,6 +2086,18 @@ internal abstract class ShaderParser
                     break;
                 }
 
+                if (AcceptsTemplates && IsEllipsis(0))
+                {
+                    // sizeof...(Args) は、展開ではなく要素の数を求める。
+                    if (templateArguments is not [.., { Text: "sizeof" }])
+                    {
+                        CheckExpansion(templateArguments.AsEnumerable().Reverse().TakeWhile(t => t.Kind != ShaderSyntaxKind.CommaToken));
+                    }
+
+                    templateArguments.Add(Advance());
+                    templateArguments.Add(Advance());
+                }
+
                 templateArguments.Add(Advance());
             }
 
@@ -1898,6 +2126,9 @@ internal abstract class ShaderParser
             nested.Add(Advance());
             nested.Add(Advance());
         }
+
+        // 配列を指すポインターの型 (Slang の int[4]* p)。
+        ImmutableArray<ShaderSyntaxToken> pointee = AcceptsPointerTypes && Current.Kind == ShaderSyntaxKind.OpenBracketToken && Peek(OffsetAfterRanks(0)).Kind == ShaderSyntaxKind.AsteriskToken ? ParseArrayRanks() : [];
 
         // ポインターの型 (Slang の float4* p)。
         ImmutableArray<ShaderSyntaxToken>.Builder pointers = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
@@ -1932,7 +2163,7 @@ internal abstract class ShaderParser
             SkipDoubleBracketAnnotation(annotation);
         }
 
-        return new TypeSyntax(
+        TypeSyntax parsed = new(
             modifierTokens,
             name,
             qualifiers.ToImmutable(),
@@ -1945,10 +2176,47 @@ internal abstract class ShaderParser
             ArrayRanks = aliasedArray is { } array ? [.. arrayRanks, .. array.Ranks] : arrayRanks,
             AliasedRankCount = aliasedArray?.Ranks.Length ?? 0,
             PointerTokens = pointers.ToImmutable(),
+            PointeeRanks = pointee,
             NestedTypeTokens = nested.ToImmutable(),
+            Operand = operand,
             AnnotationTokens = annotation.ToImmutable(),
             TrailingModifierCount = trailing,
         };
+
+        if (operand is not null)
+        {
+            _operandTypes.Add(parsed);
+        }
+
+        return parsed;
+    }
+
+    private readonly ImmutableArray<TypeSyntax>.Builder _operandTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
+
+    private (ShaderSyntaxToken Open, ExpressionSyntax Operand, ImmutableArray<ShaderSyntaxToken> Tokens, ShaderSyntaxToken Close) ParseTypeOperand()
+    {
+        ShaderSyntaxToken open = Advance();
+        int start = _index;
+        ExpressionSyntax operand = ParseCommaExpression();
+        ImmutableArray<ShaderSyntaxToken> tokens = _tokens[start.._index];
+
+        return (open, operand, tokens, Expect(ShaderSyntaxKind.CloseParenToken, "')'"));
+    }
+
+    /// <summary>指定した位置から続く角括弧の、後ろの位置。閉じていない場合は、ファイルの末尾かセミコロンの位置。</summary>
+    private int OffsetAfterRanks(int offset)
+    {
+        for (int depth = 0; Peek(offset).Kind is not (ShaderSyntaxKind.EndOfFileToken or ShaderSyntaxKind.SemicolonToken); offset++)
+        {
+            if (depth == 0 && Peek(offset).Kind != ShaderSyntaxKind.OpenBracketToken)
+            {
+                break;
+            }
+
+            depth += Peek(offset).Kind switch { ShaderSyntaxKind.OpenBracketToken => 1, ShaderSyntaxKind.CloseBracketToken => -1, _ => 0 };
+        }
+
+        return offset;
     }
 
     /// <summary>配列の次元指定を読み取る。</summary>
@@ -2434,7 +2702,7 @@ internal abstract class ShaderParser
             return true;
         }
 
-        if (TakesParenthesizedTypeArguments(Current.Text) && Peek(1).Kind == ShaderSyntaxKind.OpenParenToken)
+        if ((TakesParenthesizedTypeArguments(Current.Text) || TakesTypeOperand(Current.Text)) && Peek(1).Kind == ShaderSyntaxKind.OpenParenToken)
         {
             return true;
         }
@@ -2471,7 +2739,15 @@ internal abstract class ShaderParser
                 else if (kind == ShaderSyntaxKind.CloseBracketToken && --depth == 0
                          && Peek(offset + 1).Kind != ShaderSyntaxKind.OpenBracketToken)
                 {
-                    return Peek(offset + 1).Kind == ShaderSyntaxKind.IdentifierToken;
+                    int next = offset + 1;
+
+                    // int[4]* p
+                    while (AcceptsPointerTypes && Peek(next).Kind == ShaderSyntaxKind.AsteriskToken)
+                    {
+                        next++;
+                    }
+
+                    return Peek(next).Kind == ShaderSyntaxKind.IdentifierToken;
                 }
                 else if (kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.EndOfFileToken)
                 {
@@ -2976,6 +3252,17 @@ internal abstract class ShaderParser
         bool isKnownType = IsKnownTypeName(Peek(offset).Text);
         int angleDepth = 0;
 
+        if (TakesTypeOperand(Peek(offset).Text) && Peek(offset + 1).Kind == ShaderSyntaxKind.OpenParenToken)
+        {
+            isKnownType = true;
+            offset = OffsetAfterParentheses(offset + 1);
+
+            if (Peek(offset).Kind != ShaderSyntaxKind.CloseParenToken)
+            {
+                return false;
+            }
+        }
+
         while (offset < 32)
         {
             ShaderSyntaxKind kind = Peek(offset).Kind;
@@ -3041,6 +3328,21 @@ internal abstract class ShaderParser
 
         return following is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken
             or ShaderSyntaxKind.OpenParenToken;
+    }
+
+    /// <summary>開き括弧の位置から、対応する閉じ括弧の後ろの位置。閉じていない場合は、ファイルの末尾の位置。</summary>
+    private int OffsetAfterParentheses(int offset)
+    {
+        int depth = 0;
+
+        do
+        {
+            depth += Peek(offset).Kind switch { ShaderSyntaxKind.OpenParenToken => 1, ShaderSyntaxKind.CloseParenToken => -1, _ => 0 };
+            offset++;
+        }
+        while (depth > 0 && Peek(offset).Kind != ShaderSyntaxKind.EndOfFileToken);
+
+        return offset;
     }
 
     /// <summary>今の位置の <c>[..]</c> (続く <c>[..]</c> も含む) の直後が <c>(</c> かを、読み進めずに判定する。</summary>
@@ -3121,6 +3423,7 @@ internal abstract class ShaderParser
                     // パックの展開 (HLSL 202x の Sum(Second, Others...))。式はそのまま残す。
                     if (AcceptsTemplates && IsEllipsis(0))
                     {
+                        CheckExpansion(expression.DescendantTokens());
                         _ = Advance();
                         _ = Advance();
                         _ = Advance();
@@ -3179,6 +3482,7 @@ internal abstract class ShaderParser
                     when ((AcceptsTemplates
                            && (expression is MemberAccessExpressionSyntax
                                || (expression is IdentifierExpressionSyntax { Name: var calledName } && (_templateNames.Contains(calledName)))))
+                          || expression is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Name: var methodName } && AcceptsMethodTypeArguments(methodName)
                           || expression is IdentifierExpressionSyntax { Name: var typeName } && IsBuiltInTemplateTypeName(typeName))
                          && FindTypeArgumentsEnd(allowsValues: expression is IdentifierExpressionSyntax) is int close:
                 {
@@ -3406,7 +3710,7 @@ internal abstract class ShaderParser
                 when CurrentTextIs("sizeof")
                      && ((Peek(1).Kind == ShaderSyntaxKind.OpenParenToken
                           && Peek(2).Kind == ShaderSyntaxKind.IdentifierToken
-                          && (IsKnownTypeName(Peek(2).Text) || IsBuiltInTemplateTypeName(Peek(2).Text)))
+                          && (IsKnownTypeName(Peek(2).Text) || IsBuiltInTemplateTypeName(Peek(2).Text) || TakesTypeOperand(Peek(2).Text)))
                          || (IsEllipsis(1) && Peek(4).Kind == ShaderSyntaxKind.OpenParenToken)):
             {
                 ImmutableArray<ShaderSyntaxToken>.Builder tokens = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
@@ -3433,6 +3737,11 @@ internal abstract class ShaderParser
 
                 return new IncompleteExpressionSyntax(tokens.ToImmutable());
             }
+
+            // __decltype(x)(1, 2) は、型の値を作成する式にならない。
+            case ShaderSyntaxKind.IdentifierToken when TakesTypeOperand(Current.Text) && Peek(1).Kind == ShaderSyntaxKind.OpenParenToken:
+                ReportError(DescribeExpected("式"));
+                return new IncompleteExpressionSyntax([.. ParseType().DescendantTokens()]);
 
             // テンプレートの引数によって決まる型の値 (typename G<T>::type(x))。typename は構文木に残さない。
             case ShaderSyntaxKind.IdentifierToken when AcceptsTemplates && CurrentTextIs("typename") && Peek(1).Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.ColonColonToken:
@@ -3464,6 +3773,11 @@ internal abstract class ShaderParser
             }
 
             case ShaderSyntaxKind.OpenBraceToken:
+                if (!AcceptsInitializerListExpression)
+                {
+                    ReportError(DescribeExpected("式"));
+                }
+
                 return ParseInitializerList();
 
             // 式の無い } と ; (return x + }) は読み進めない。} はブロックを、; は文を閉じる (読み進めると、後ろの宣言を本体に飲み込む)。
@@ -3647,6 +3961,15 @@ internal abstract class ShaderParser
 
         ReportError(DescribeExpected(expectation));
         return CreateMissingToken(kind);
+    }
+
+    private void ReportErrorAt(ShaderSyntaxToken token, string message)
+    {
+        if (_reportedErrors < MaxReportedErrors)
+        {
+            _reportedErrors++;
+            _diagnostics.Add(Diagnostic.Create(ShaderDescriptors.SyntaxError, token.GetLocation(), message));
+        }
     }
 
     /// <summary>現在のトークンを説明する文字列を返す。</summary>

@@ -136,7 +136,7 @@ public sealed partial class ExpressionTypeBinder
         _varyingFieldNames = _varyingFields.Values.SelectMany(fields => fields.Keys).ToFrozenSet(StringComparer.Ordinal);
         _structFunctions = CollectStructFunctions(program);
         _templateFunctions = CollectTemplateFunctions(program.Tree.Root.Declarations);
-        _enums = CollectEnums(program.Tree.Root.Declarations);
+        _enums = CollectEnums(program.Tree.Root.Declarations, includesNested: program.Tree.Language is HlslLanguageOptions);
         _templateStructs = TemplateStructsOf(program.Tree.Root.Declarations)
             .GroupBy(t => t.Structure.Name, StringComparer.Ordinal)
             .ToFrozenDictionary(g => g.Key, g => g.First().Template.ParameterNames, StringComparer.Ordinal);
@@ -154,6 +154,20 @@ public sealed partial class ExpressionTypeBinder
             TemplateStructs = _templateStructs,
             Enums = _enums,
         };
+
+        // 後の __decltype の式は、前の __decltype で宣言した変数を使用できるため、宣言の順に型を決める。
+        foreach (TypeSyntax type in program.Tree.Root.OperandTypes)
+        {
+            if (type is { CanonicalName: null, Operand: { } operand } && GetEvaluatorFor(operand).Evaluate(operand) is { } name)
+            {
+                type.CanonicalName = name.StartsWith("literal ", StringComparison.Ordinal) ? name["literal ".Length..] : name;
+
+                // 型を決める前に作成した、関数の中の変数の型を破棄する。
+                _byFunction.Clear();
+                _scopes.Clear();
+                _resolvedNames.Clear();
+            }
+        }
     }
 
     /// <summary>型を引く対象の構造体を並べる。ふつうの構造体と、template の構造体 (HLSL 2021) である。</summary>
@@ -452,12 +466,13 @@ public sealed partial class ExpressionTypeBinder
 
     /// <summary>enum を集める。名前空間の中のものを含む。同じ名前の enum が複数あれば載せない。</summary>
     /// <param name="declarations">トップレベルの宣言。</param>
+    /// <param name="includesNested">構造体の中の enum も集めるか。</param>
     /// <returns>enum の名前から、その型への対応。</returns>
-    private static FrozenDictionary<string, EnumInfo> CollectEnums(ImmutableArray<DeclarationSyntax> declarations)
+    private static FrozenDictionary<string, EnumInfo> CollectEnums(ImmutableArray<DeclarationSyntax> declarations, bool includesNested)
     {
         Dictionary<string, EnumInfo?> enums = new(StringComparer.Ordinal);
 
-        void Collect(ImmutableArray<DeclarationSyntax> scope)
+        void Collect(ImmutableArray<DeclarationSyntax> scope, string? owner)
         {
             foreach (DeclarationSyntax declaration in scope)
             {
@@ -471,6 +486,7 @@ public sealed partial class ExpressionTypeBinder
                             enumeration.BaseTypeTokens.LastOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken)?.Text)
                         {
                             MembersNeedQualification = enumeration.MembersNeedQualification,
+                            Owner = owner,
                         };
 
                         // 同じ名前の enum が 2 つあれば (名前空間が違うなど)、どちらか決められない。
@@ -481,7 +497,11 @@ public sealed partial class ExpressionTypeBinder
                         break;
 
                     case NamespaceDeclarationSyntax ns:
-                        Collect(ns.Members);
+                        Collect(ns.Members, owner: null);
+                        break;
+
+                    case StructDeclarationSyntax structure when includesNested:
+                        Collect(structure.Members, structure.Name);
                         break;
 
                     default:
@@ -490,7 +510,7 @@ public sealed partial class ExpressionTypeBinder
             }
         }
 
-        Collect(declarations);
+        Collect(declarations, owner: null);
 
         return enums
             .Where(p => p.Value is not null)
@@ -1927,7 +1947,7 @@ public sealed partial class ExpressionTypeBinder
             : type.TemplateArguments switch
             {
                 [{ Kind: ShaderSyntaxKind.IdentifierToken } single] => single.Text,
-                [{ Text: "unorm" or "snorm" }, { Kind: ShaderSyntaxKind.IdentifierToken } normalized] => normalized.Text,
+                [{ Text: "unorm" or "snorm" or "row_major" or "column_major" }, { Kind: ShaderSyntaxKind.IdentifierToken } modified] => modified.Text,
                 _ => null,
             };
 }

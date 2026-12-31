@@ -5,6 +5,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Glsl.Syntax;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
@@ -63,17 +64,19 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            bool IsMissing(string name) => compilation.TypeSystem.ForTree(program.Tree) is GlslTypeSystem types && types.Builtins.GetVariables(name).IsEmpty;
+
             switch (node)
             {
                 case ParameterSyntax parameter:
-                    Check(requirement, parameter.NameToken, parameter.NameToken, mayRedeclare: false);
+                    Check(requirement, parameter.NameToken, parameter.NameToken, mayRedeclare: false, IsMissing);
                     break;
 
                 // 名前の無いブロックのメンバー。
                 case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: InterfaceBlockDeclarationSyntax block } } member:
                     if (!IsBuiltInName(block.Name))
                     {
-                        Check(requirement, member.NameToken, member.NameToken, mayRedeclare: false);
+                        Check(requirement, member.NameToken, member.NameToken, mayRedeclare: false, IsMissing);
                     }
 
                     break;
@@ -82,7 +85,7 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
                 case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: StructDeclarationSyntax structure } } member:
                     if (!IsStruct(structure) && !IsBuiltInName(structure.NameToken?.Text ?? string.Empty))
                     {
-                        Check(requirement, member.NameToken, member.NameToken, mayRedeclare: false);
+                        Check(requirement, member.NameToken, member.NameToken, mayRedeclare: false, IsMissing);
                     }
                     else if (IsStruct(structure))
                     {
@@ -95,7 +98,7 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
                 case VariableDeclaratorSyntax { Parent: StructDeclarationSyntax structure } instance when !IsStruct(structure):
                     if (!IsBuiltInName(structure.NameToken?.Text ?? string.Empty))
                     {
-                        Check(requirement, instance.NameToken, structure.Keyword, mayRedeclare: false);
+                        Check(requirement, instance.NameToken, structure.Keyword, mayRedeclare: false, IsMissing);
                     }
 
                     break;
@@ -104,7 +107,7 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
                     // 関数の外の同じ gl_ の名前の 2 度目は、glslang は伝えない (1 度目で利用者の変数になる)。
                     if (variable.Ancestors().Any(a => a is FunctionDeclarationSyntax) || !IsBuiltInName(variable.Name) || declaredGlobals.Add(variable.Name))
                     {
-                        Check(requirement, variable.NameToken, variable.NameToken, mayRedeclare: !variable.Ancestors().Any(a => a is FunctionDeclarationSyntax));
+                        Check(requirement, variable.NameToken, variable.NameToken, mayRedeclare: !variable.Ancestors().Any(a => a is FunctionDeclarationSyntax), IsMissing);
                     }
 
                     break;
@@ -143,7 +146,8 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
     /// <param name="name">名前のトークン。</param>
     /// <param name="at">報告する位置。</param>
     /// <param name="mayRedeclare">組み込みの変数を再宣言できる場所 (関数の外の変数) か。</param>
-    private static void Check(GlslRequirements requirement, ShaderSyntaxToken name, ShaderSyntaxToken at, bool mayRedeclare)
+    /// <param name="isMissing">組み込みの変数が、そのバージョンとステージに存在しないか。</param>
+    private static void Check(GlslRequirements requirement, ShaderSyntaxToken name, ShaderSyntaxToken at, bool mayRedeclare, Func<string, bool> isMissing)
     {
         string text = name.Text;
 
@@ -160,7 +164,7 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
         if (IsBuiltInName(text))
         {
             if (text == "gl_FragDepth" && requirement.IsOn(ConservativeDepth, name)
-                || mayRedeclare && MayRedeclare(requirement, text, name))
+                || mayRedeclare && MayRedeclare(requirement, text, name) && !isMissing(text))
             {
                 return;
             }

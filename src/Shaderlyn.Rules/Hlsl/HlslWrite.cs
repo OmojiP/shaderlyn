@@ -9,7 +9,11 @@ namespace Shaderlyn.Rules;
 internal readonly record struct HlslWrite(ExpressionSyntax Node, ExpressionSyntax Target)
 {
     private static readonly FrozenSet<string> ReadOnlyIntrinsics = FrozenSet.ToFrozenSet(
-        ["abs", "ceil", "clamp", "clip", "cos", "dot", "exp", "exp2", "floor", "frac", "length", "lerp", "log", "log2", "max", "min", "mul", "normalize", "pow", "round", "rsqrt", "saturate", "sin", "smoothstep", "sqrt", "step"],
+        [
+            "abs", "all", "any", "atan2", "ceil", "clamp", "clip", "cos", "cross", "ddx", "ddy", "degrees", "determinant", "distance", "dot", "dst", "exp", "exp2",
+            "faceforward", "floor", "fmod", "frac", "fwidth", "ldexp", "length", "lerp", "lit", "log", "log2", "mad", "max", "min", "mul", "normalize", "pow", "radians",
+            "rcp", "reflect", "refract", "round", "rsqrt", "saturate", "sign", "sin", "smoothstep", "sqrt", "step", "tan", "trunc",
+        ],
         StringComparer.Ordinal);
 
     /// <summary>引数を演算に使用し、書き込まない組み込み関数か。</summary>

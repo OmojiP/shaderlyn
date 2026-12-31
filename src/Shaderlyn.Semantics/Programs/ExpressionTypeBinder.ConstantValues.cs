@@ -168,10 +168,10 @@ public sealed partial class ExpressionTypeBinder
 
     /// <summary>配列の宣言子 (変数か仮引数) の、構成ごとの要素の総数を求める。</summary>
     /// <param name="declarator">宣言子 (<see cref="VariableDeclaratorSyntax"/>) か仮引数 (<see cref="ParameterSyntax"/>)。</param>
-    /// <returns>構成ごとの総数。配列でないか、次元が整数のリテラル 1 つで書かれていなければ空。</returns>
+    /// <returns>構成ごとの総数。配列でないか、次元の値が決まらなければ空。</returns>
     /// <remarks>
     /// 多次元は次元の積になる。次元ごとの構成の組み合わせのうち、成り立つものだけを返す (同じシンボルの次元どうしは同じ値になる)。
-    /// 次元が式で書かれている場合は、値ごとの木と同じく求めない (<see cref="ShaderSyntaxFacts.TryGetArrayLength"/>)。
+    /// HLSL では、名前付きの定数と、それを使用する式で書いた次元も求める。
     /// </remarks>
     internal ImmutableArray<ConstantChoice> GetArrayLengths(ShaderSyntaxNode declarator)
     {
@@ -184,17 +184,20 @@ public sealed partial class ExpressionTypeBinder
             _ => [],
         };
 
-        if (ranks.IsEmpty || ranks.Length % 3 != 0)
+        if (ranks.IsEmpty)
         {
             return [];
         }
 
         ImmutableArray<ConstantChoice> total = [new ConstantChoice(SymbolCondition.Always, 1)];
 
-        for (int i = 0; i < ranks.Length; i += 3)
+        for (int i = 0, end; i < ranks.Length; i = end + 1)
         {
-            if (ranks[i].Kind != ShaderSyntaxKind.OpenBracketToken
-                || GetLiteralValues(ranks[i + 1], declarator) is not { IsEmpty: false } dimension
+            end = CloseOf(ranks, i);
+
+            if (end <= i + 1
+                || (end == i + 2 && ranks[i + 1].Kind == ShaderSyntaxKind.NumericLiteralToken ? GetLiteralValues(ranks[i + 1], declarator)
+                    : GetNamedLength(ranks, i, declarator) is { } named ? [new ConstantChoice(SymbolCondition.Always, named)] : []) is not { IsEmpty: false } dimension
                 || dimension.Any(d => d.Value <= 0 || d.Value > int.MaxValue))
             {
                 return [];
@@ -209,6 +212,36 @@ public sealed partial class ExpressionTypeBinder
         }
 
         return total;
+    }
+
+    /// <summary>名前付きの定数か式で書いた、HLSL の配列の次元の長さ。値が決まらない場合は <see langword="null"/>。</summary>
+    /// <param name="ranks">配列の次元のトークン。</param>
+    /// <param name="open">次元の <c>[</c> の位置。</param>
+    /// <param name="at">次元を書いた宣言。</param>
+    internal int? GetNamedLength(ImmutableArray<ShaderSyntaxToken> ranks, int open, ShaderSyntaxNode? at)
+        => Program.Tree.Language is Hlsl.Parsing.HlslLanguageOptions && !_compilation.IsSlang && CloseOf(ranks, open) is var close && close > open + 1
+           && Hlsl.HlslNamedConstants.Of(Program.Tree.Root).Evaluate(ranks[(open + 1)..close], at) is > 0 and <= int.MaxValue and { } length
+            ? (int)length
+            : null;
+
+    /// <summary>次元の <c>[</c> に対応する <c>]</c> の位置。対応するものがない場合は -1。</summary>
+    private static int CloseOf(ImmutableArray<ShaderSyntaxToken> ranks, int open)
+    {
+        int depth = 0;
+
+        for (int i = open; i < ranks.Length; i++)
+        {
+            if (ranks[i].Kind == ShaderSyntaxKind.OpenBracketToken)
+            {
+                depth++;
+            }
+            else if (ranks[i].Kind == ShaderSyntaxKind.CloseBracketToken && --depth <= 0)
+            {
+                return depth == 0 ? i : -1;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>名前が指しうる宣言の、構成ごとの配列の要素の総数を求める。</summary>

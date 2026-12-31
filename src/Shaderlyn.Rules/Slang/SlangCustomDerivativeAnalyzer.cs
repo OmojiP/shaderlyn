@@ -89,6 +89,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                 {
                     differentiated.Add(tokens[i + 2].Text);
                 }
+                else if (tokens[i].Text is "fwd_diff" or "bwd_diff" or "__fwd_diff" or "__bwd_diff" && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken && tokens[i + 2].Kind == ShaderSyntaxKind.CloseParenToken)
+                {
+                    Report(tokens[i], $"{tokens[i].Text} には、微分する関数の名前を書いてください ({tokens[i].Text}(f)(…))。");
+                }
             }
 
             // インターフェイスの要件 (本体の無いメソッド) の名前。インターフェイスの名前ごと。
@@ -106,7 +110,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
             CheckNonDifferentiableCalls(compilation, program, all, tokens, context);
             CheckLostDerivatives(compilation, program, all, tokens, context);
             CheckDifferentiatedFunctions(compilation, program, all, tokens, Report);
-            CheckFunctionExtensions(all, tokens, Report);
+            CheckFunctionExtensions(all, tokens, compilation.Environment is Semantics.Environments.SlangEnvironment { ExperimentalFeatures: true }, Report);
             CheckExtensionTargets(compilation, program, all, tokens, Report);
 
             foreach (FunctionDeclarationSyntax function in all)

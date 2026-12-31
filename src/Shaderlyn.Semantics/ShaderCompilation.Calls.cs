@@ -138,7 +138,14 @@ public sealed partial class ShaderCompilation
         }
 
         int count = call.ArgumentExpressions.Count();
-        return [.. found.Where(f => f.Body is not null && CallCompatibility.AcceptsArgumentCount(f.ParameterList, count))];
+        return [.. found.SelectMany(DefinitionsOf).Where(f => f.Body is not null && CallCompatibility.AcceptsArgumentCount(f.ParameterList, count))];
+
+        // 構造体の外で定義したメソッド (void S::f() { … })。
+        IEnumerable<FunctionDeclarationSyntax> DefinitionsOf(FunctionDeclarationSyntax method)
+            => method.Body is null && method.FirstAncestorOrDefault<StructDeclarationSyntax>()?.Name is { } owner
+                ? program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Where(f => f.IsMethodDefinition && f.Name == method.Name
+                    && f.QualifierTokens.LastOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken)?.Text == owner && f.ParameterList.Count() == method.ParameterList.Count())
+                : [method];
 
         IEnumerable<FunctionDeclarationSyntax> MethodsOf(string? type)
             => type is not null && binder.TryGetStructFunctions(type.Split('<')[0], name, out ImmutableArray<FunctionDeclarationSyntax> methods) ? methods : [];
@@ -164,12 +171,18 @@ public sealed partial class ShaderCompilation
             ? Programs.FirstOrDefault(p => p.Unit == program.Unit && p.BlockKey == program.BlockKey)?.EntryPoints ?? []
             : program.EntryPoints;
 
-        if (!entryPoints.IsDefaultOrEmpty)
+        HashSet<string> names = entryPoints.IsDefaultOrEmpty ? [] : [.. entryPoints.Select(e => e.Name)];
+        FunctionDeclarationSyntax[] roots =
+        [
+            .. program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Where(f => names.Contains(f.Name)),
+            .. names.Count == 0 && !IsSlang ? HlslLibrary.RootsOf(program) : [],
+        ];
+
+        if (roots.Length > 0)
         {
-            HashSet<string> names = [.. entryPoints.Select(e => e.Name)];
             HashSet<FunctionDeclarationSyntax> found = [];
 
-            foreach (FunctionDeclarationSyntax entry in program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Where(f => names.Contains(f.Name)))
+            foreach (FunctionDeclarationSyntax entry in roots)
             {
                 found.Add(entry);
                 found.UnionWith(EnumerateCallees(entry, program, int.MaxValue).Select(c => c.Function));

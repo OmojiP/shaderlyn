@@ -1,4 +1,5 @@
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -181,7 +182,7 @@ internal static class SlangStageSupport
     /// <param name="name">表の名前。</param>
     /// <param name="stage">ステージの名前。<see langword="null"/> は、ステージを特定できないことを表す。</param>
     public static int? Of(string name, string? stage)
-        => !Table.TryGetValue(name, out int[]? bits) ? null : Array.IndexOf(Stages, stage switch { "hull" => "domain", "amplification" => "mesh", _ => stage }) is >= 0 and var column
+        => !Table.TryGetValue(name, out int[]? bits) ? SlangTypeSystem.GlslFunctionTargets.TryGetValue(name, out string[]? targets) ? targets.Sum(SlangSupport.TargetBit) : null : Array.IndexOf(Stages, stage switch { "hull" => "domain", "amplification" => "mesh", _ => stage }) is >= 0 and var column
             ? bits[column]
             : bits.Aggregate((a, b) => a | b);
 

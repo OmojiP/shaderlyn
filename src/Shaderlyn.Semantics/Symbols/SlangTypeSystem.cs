@@ -33,6 +33,34 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     private readonly FrozenSet<string> _values;
     private readonly FrozenSet<string> _modules;
     private readonly ImmutableArray<string> _functionPrefixes;
+    private readonly FrozenSet<string> _internals;
+
+    /// <summary>標準ライブラリの internal の関数。</summary>
+    internal static FrozenSet<string> InternalFunctions => AllInternals.Value;
+
+    private static readonly Lazy<FrozenSet<string>> AllInternals = new(() => ReadRows("N").Select(i => i.Name).ToFrozenSet(StringComparer.Ordinal));
+
+    /// <summary>GLSL のモジュールの関数を使用できるコンパイル先 (<c>glsl_spirv</c> のように並べたもの)。</summary>
+    internal static FrozenDictionary<string, string[]> GlslFunctionTargets => GlslTargets.Value;
+
+    private static readonly Lazy<FrozenDictionary<string, string[]>> GlslTargets = new(() => ReadRows("R").ToFrozenDictionary(r => r.Name, r => r.Value!.Split('_'), StringComparer.Ordinal));
+
+    /// <summary>import したモジュールか標準ライブラリが、その名前の internal の関数を宣言しているか。</summary>
+    internal bool DeclaresInternal(string name) => _internals.Contains(name);
+
+    private static IEnumerable<(string Name, string? Value)> ReadRows(string kind)
+    {
+        using Stream stream = typeof(SlangTypeSystem).Assembly.GetManifestResourceStream(ResourceName)!;
+        using StreamReader reader = new(stream);
+
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Split('\t') is [var first, var name, .. var rest] && first == kind)
+            {
+                yield return (name, rest is [var value] ? value : null);
+            }
+        }
+    }
 
     /// <summary>型システムを作る。</summary>
     /// <param name="imports">import した標準のモジュール (slang/neural など)。そのモジュールにだけある名前を見せる。</param>
@@ -51,6 +79,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
 
         // C++ のコードで名前を組み立てる関数の、名前の前半 (WaveMulti$(opName) の WaveMulti)。
         List<string> prefixes = [];
+        HashSet<string> internals = new(StringComparer.Ordinal);
 
         // 言語の値 (none は空の Optional、This は自分の型) と、GLSL の組み込みの変数 (Slang は GLSL の組み込みも読む)。GLSL の文として書く ignoreIntersectionEXT と terminateRayEXT も値の名前として読む。
         HashSet<string> values = new(GlslBuiltins.Instance.Variables.Keys, StringComparer.Ordinal) { "none", "nullptr", "This", "ignoreIntersectionEXT", "terminateRayEXT" };
@@ -69,6 +98,11 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
                 continue;
             }
 
+            if (kind == "R")
+            {
+                continue;
+            }
+
             // 標準のモジュールにだけある名前 (3 つ目の列がモジュール) は、そのモジュールを import したときだけ見せる。
             if (rest is [var from] && !from.Split(',').Any(IsImported))
             {
@@ -81,6 +115,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
                 "F" => functions,
                 "M" => modules,
                 "P" => null,
+                "N" => internals,
                 _ => values,
             })?.Add(name);
 
@@ -95,6 +130,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         _values = values.ToFrozenSet(StringComparer.Ordinal);
         _modules = modules.ToFrozenSet(StringComparer.Ordinal);
         _functionPrefixes = [.. prefixes];
+        _internals = internals.ToFrozenSet(StringComparer.Ordinal);
         FunctionNames = [.. _hlsl.FunctionNames.Concat(_functions).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
@@ -106,7 +142,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
 
     /// <summary>そのモジュール (slang/neural など) を import したか。モジュールの中のファイル (slang/neural/x) を import しても、そのモジュールの名前を見せる。</summary>
     internal bool IsImported(string module)
-        => Imports.Any(i => i == module || i.StartsWith(module + "/", StringComparison.Ordinal) || module.StartsWith(i + "/", StringComparison.Ordinal));
+        => Imports.Any(i => i == module || i.StartsWith(module + "/", StringComparison.Ordinal));
 
     /// <inheritdoc/>
     /// <remarks>ファイルが import した標準のモジュール (import slang.neural;) の名前を見せる型システムを返す。</remarks>
@@ -253,7 +289,12 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     public override ImmutableArray<string> ComponentNameSets => _hlsl.ComponentNameSets;
 
     /// <inheritdoc/>
-    internal override string? GetLiteralTypeName(ShaderSyntaxToken token) => _hlsl.GetLiteralTypeName(token);
+    internal override string? GetLiteralTypeName(ShaderSyntaxToken token) => _hlsl.GetLiteralTypeName(token) ?? ShaderLiteral.GetSuffix(token).ToLowerInvariant() switch
+    {
+        "ll" => "int64_t",
+        "ull" or "llu" => "uint64_t",
+        _ => null,
+    };
 
     /// <inheritdoc/>
     public override bool IsConvertible(string? valueType, string? targetType, bool exact = false)
@@ -265,14 +306,35 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     /// <inheritdoc/>
     /// <remarks>
     /// Slang は成分を減らす暗黙の変換を誤り (E30019) にする (slangc 2026.19 で確かめた。float4 から float3・float4 から float・float4x4 から float3x3・行列からベクトル)。
-    /// 通すのは、形が同じもの、スカラーからの複製、1 成分の値 (float1 から float) である。
+    /// 通すのは、形が同じもの、スカラーからベクトルへの複製と、要素の型の組が決まっている行列への複製、要素の型が同じ 1 成分のベクトルである。
+    /// 行列への複製は、要素の型 12 種類のすべての組を確認した。
     /// </remarks>
     public override bool IsConvertible(ShaderNumericShape value, ShaderNumericShape target, bool exact)
         => exact
             ? _hlsl.IsConvertible(value, target, exact) && IsWritableBase(value.BaseName, target.BaseName)
-            : value.Kind == ShaderNumericKind.Scalar
-              || value.Rows * value.Columns == 1
-              || (value.Kind == target.Kind && value.Rows == target.Rows && value.Columns == target.Columns);
+            : (value.Kind == target.Kind && value.Rows == target.Rows && value.Columns == target.Columns)
+              || value.Kind switch
+              {
+                  ShaderNumericKind.Scalar => target.Kind != ShaderNumericKind.Matrix || IsReplicable(CanonicalBase(value.BaseName), CanonicalBase(target.BaseName)),
+                  ShaderNumericKind.Vector => target.Kind != ShaderNumericKind.Matrix && value.Rows * value.Columns == 1 && CanonicalBase(value.BaseName) == CanonicalBase(target.BaseName),
+                  _ => false,
+              };
+
+    /// <summary>スカラーを、要素がその型の行列の全成分に暗黙に複製できるか。</summary>
+    private static bool IsReplicable(string value, string element)
+        => value == element
+           || (value == "int" && element is ("int16_t" or "half" or "float" or "double"))
+           || (value == "float" && element is ("half" or "double"));
+
+    private static string CanonicalBase(string name) => name switch
+    {
+        "float32_t" => "float",
+        "float16_t" => "half",
+        "float64_t" => "double",
+        "int32_t" => "int",
+        "uint32_t" => "uint",
+        _ => name,
+    };
 
     /// <summary>out / inout の実引数として、要素の型が書き戻せるか。</summary>
     /// <remarks>

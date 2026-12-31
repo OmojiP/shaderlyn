@@ -19,12 +19,10 @@ namespace Shaderlyn.Unity.Rules;
 /// <summary>Unity に付属するコンパイラが対応していない機能を報告する (UN0305)。</summary>
 /// <remarks>
 /// 規則は Unity 2022.3・6.3・6.6 の実測による。測定していない 6.4・6.5 と、バージョンが不明な場合は、3 つのバージョンに共通する制限だけを検査する。
-/// Vulkan の制限は、ラスタライズのステージだけで測定した。
+/// Vulkan の制限は、ラスタライズのステージとコンピュートシェーダーで測定した。
 /// </remarks>
 internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
 {
-    private const int MaxDepth = 8;
-
     /// <summary>Vulkan 向けのコンパイルで使用できない関数。値は、6.6 でも使用できないか。</summary>
     private static readonly FrozenDictionary<string, bool> VulkanFunctions = new Dictionary<string, bool>(StringComparer.Ordinal)
     {
@@ -109,21 +107,13 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
         {
             CheckUndeclared();
 
-            if (program.Tree.Pragmas.Any(p => p.Name is "kernel" or "raytracing"))
+            if (program.Tree.Pragmas.Any(p => p.Name == "raytracing"))
             {
                 return;
             }
 
-            foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
-            {
-                CheckMatrices(declaration);
-                CheckMixedStructure(declaration);
-
-                if (declaration is ConstantBufferDeclarationSyntax buffer)
-                {
-                    CheckPackOffsets(buffer);
-                }
-            }
+            SpirvLimits limits = new(compilation, program, _types);
+            ReportLimits(limits.InDeclarations(), SymbolCondition.Always);
 
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>()];
             HlslConstantEvaluator constants = new(compilation, program, _types);
@@ -140,12 +130,19 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
                     paths.TryAdd(called.Function, called.When);
                 }
 
+                CheckFrontFace(entry, stage, compiled);
+                CheckOldConversions(reached, paths, constants, compiled);
                 HlslValueUse use = new(compilation, program, constants, _types, entry);
+                ReportLimits(limits.InEntry(entry, stage).Concat(limits.InUsedVariables(reached)), compiled);
 
                 foreach (FunctionDeclarationSyntax function in reached)
                 {
                     if (paths.TryGetValue(function, out SymbolCondition reaching))
                     {
+                        // 組み込み関数とメソッドの呼び出しは、バージョンごとに確認した DescribeCall の表を優先する。
+                        ReportLimits(
+                            limits.InFunction(function, constants).Where(l => !StageRestrictedFeatureAnalyzer.MayBeRemoved(l.Node, function.Body!, constants) && !(l.Node is InvocationExpressionSyntax call && DescribeCall(call) is not null)),
+                            reaching.And(compiled));
                         CheckFxcConversion(function, calls, use, constants, reaching.And(compiled));
                     }
 
@@ -161,6 +158,67 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
                     }
                 }
             }
+        }
+
+        /// <summary>DXC の Vulkan 向けのコンパイルで使用できない、ピクセルシェーダーの入力の <c>VFACE</c>。</summary>
+        private void CheckFrontFace(FunctionDeclarationSyntax entry, HlslShaderStage stage, SymbolCondition compiled)
+        {
+            if (stage != HlslShaderStage.Pixel)
+            {
+                return;
+            }
+
+            foreach (EntryElement element in new EntrySemantics(compilation, program).SignaturesOf(entry, stage).Where(s => !s.IsOutput).SelectMany(s => s.Elements).Where(e => e.Name == "VFACE"))
+            {
+                Report(element.Semantic, element.Semantic.NameToken.GetLocation(), "DXC で Vulkan 向けにコンパイルする場合は、VFACE を使用できません (エラーになります)。bool 型の SV_IsFrontFace を使用してください。",
+                    ShaderVariableAnalyzer.IsVulkanDxc, compiled.And(element.Condition));
+            }
+        }
+
+        /// <summary>6.3 以前に付属する DXC が SPIR-V に変換できない、<c>uint8_t4_packed</c> などから浮動小数への変換と、<c>RasterizerOrderedByteAddressBuffer</c> の読み取り。</summary>
+        private void CheckOldConversions(
+            List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, SymbolCondition> paths, HlslConstantEvaluator constants, SymbolCondition compiled)
+        {
+            if (!_isMeasuredOld)
+            {
+                return;
+            }
+
+            PackedConversions packed = new(compilation, _types, band == UnityVersionBand.Unity2022_3);
+
+            foreach (FunctionDeclarationSyntax function in reached)
+            {
+                foreach (ExpressionSyntax expression in function.Body?.DescendantNodesAndSelf().OfType<ExpressionSyntax>() ?? [])
+                {
+                    string? message = expression switch
+                    {
+                        not ParenthesizedExpressionSyntax when IsPacked(expression) && packed.IsConverted(expression, function) => PackedConversion(expression),
+                        InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } method } when OrderedOf(method.Target) is { } owner
+                            => Unavailable($"{owner} の {method.Name}"),
+                        ElementAccessExpressionSyntax element when OrderedOf(element.Target) is { } owner && !IsReadableIn2022(element, owner)
+                            => Unavailable($"{owner} の要素の読み書き"),
+                        _ => null,
+                    };
+
+                    if (message is not null && paths.TryGetValue(function, out SymbolCondition path) && !StageRestrictedFeatureAnalyzer.MayBeRemoved(expression, function.Body!, constants))
+                    {
+                        Report(expression, expression.GetLocation(), message, ShaderVariableAnalyzer.IsVulkanDxc, path.And(compiled));
+                    }
+                }
+            }
+
+            bool IsPacked(ExpressionSyntax value) => _types.TypeOf(value) is { IsArray: false, Name: "int8_t4_packed" or "uint8_t4_packed" };
+
+            string? OrderedOf(ExpressionSyntax value)
+                => _types.TypeOf(value) is { IsArray: false } type && type.Name.StartsWith("RasterizerOrdered", StringComparison.Ordinal) ? type.Name : null;
+
+            // 2022.3 は、添字が 1 つの要素の読み取りだけを変換できる。
+            bool IsReadableIn2022(ElementAccessExpressionSyntax element, string owner)
+                => band == UnityVersionBand.Unity2022_3 && owner is "RasterizerOrderedBuffer" or "RasterizerOrderedTexture1D" or "RasterizerOrderedStructuredBuffer"
+                   && !(element.Ancestors().TakeWhile(a => a is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or AssignmentExpressionSyntax).OfType<AssignmentExpressionSyntax>().FirstOrDefault() is { } assignment
+                        && assignment.Left.DescendantNodesAndSelf().Contains(element));
+
+            string PackedConversion(ExpressionSyntax value) => Unavailable($"{_types.TypeOf(value)!.Value.Name} の変換") + "uint に型変換してから使用してください。";
         }
 
         /// <summary>FXC の出力を Vulkan 向けに変換できない、結果を使用する <c>double</c> の計算と、構造体の変数の中のテクスチャの読み取り。関数ごとに最初の 1 つを報告する。</summary>
@@ -204,7 +262,7 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
         private Func<HlslCompileTarget, bool> IsRejected(InvocationExpressionSyntax call)
             => call.TargetName is "GetRenderTargetSampleCount" or "GetRenderTargetSamplePosition" ? ShaderVariableAnalyzer.IsVulkan
                 : IsLegacySampling(call) ? t => t.Dialect.Compiler == HlslCompiler.Dxc
-                : IsFeedback(call) ? t => ShaderVariableAnalyzer.IsDirect3D(t) || (_isMeasuredOld && ShaderVariableAnalyzer.IsVulkanDxc(t))
+                : IsFeedback(call) ? t => ShaderVariableAnalyzer.IsDirect3D(t) || ShaderVariableAnalyzer.IsVulkanDxc(t)
                 : ShaderVariableAnalyzer.IsVulkanDxc;
 
         /// <summary><c>sampler</c> で宣言した変数を渡す <c>tex2D</c> など。Unity が DXC 向けに用意するのは、<c>sampler2D</c> などの型の変数を受け取るものだけ。</summary>
@@ -219,6 +277,28 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
         /// <summary>公開されている DXC にあり、Unity に付属する DXC が宣言していない関数と、Vulkan でだけ宣言される関数。使用しない関数の中に書いただけでエラーになる。</summary>
         private void CheckUndeclared()
         {
+            if (_isMeasuredOld)
+            {
+                foreach (ShaderSyntaxNode node in program.Tree.Root.DescendantNodesAndSelf())
+                {
+                    foreach ((ShaderSyntaxToken token, string missing) in HlslMissingBuiltIns.NamesIn(node, program, compilation).Where(n => HlslMissingBuiltIns.Before1_9.Contains(n.Name) || HlslMissingBuiltIns.Before1_8.Contains(n.Name) || (band == UnityVersionBand.Unity2022_3 && HlslMissingBuiltIns.Before1_7.Contains(n.Name))))
+                    {
+                        Report(node, token.GetLocation(), $"{(missing == "dx" ? "dx:: で始まる名前" : missing + " ")}は、Unity に付属する DXC に存在しません。", t => t.Dialect.Compiler == HlslCompiler.Dxc, SymbolCondition.Always);
+                    }
+                }
+            }
+
+            if (band == UnityVersionBand.Unity2022_3)
+            {
+                foreach (ShaderSyntaxNode node in program.Tree.Root.DescendantNodesAndSelf())
+                {
+                    if ((node is IncompleteDeclarationSyntax declaration ? declaration.Tokens : node is IncompleteStatementSyntax statement ? statement.Tokens : []) is [{ Text: "using" } keyword, _, { Text: "=" }, ..])
+                    {
+                        Report(node, keyword.GetLocation(), "using による型の別名は、Unity に付属する DXC で使用できません。typedef を使用してください。", t => t.Dialect.Compiler == HlslCompiler.Dxc, SymbolCondition.Always);
+                    }
+                }
+            }
+
             foreach (ExpressionSyntax expression in program.Tree.Root.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
             {
                 if (expression is MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "vk" }, DotToken.Kind: ShaderSyntaxKind.ColonColonToken } name)
@@ -226,9 +306,9 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
                     Report(name, name.GetLocation(), $"vk::{name.Name} は、DXC で Vulkan 向けにコンパイルする場合だけ使用できます。#if defined(SHADER_API_VULKAN) && defined(UNITY_COMPILER_DXC) などで分けてください。",
                         t => t.Dialect.Compiler == HlslCompiler.Fxc || ShaderVariableAnalyzer.IsDirect3D(t), SymbolCondition.Always);
                 }
-                else if (expression is InvocationExpressionSyntax call && (call.TargetName == "isnormal" || (call.TargetName is "QuadAny" or "QuadAll" && band == UnityVersionBand.Unity2022_3)) && IsBuiltIn(call.TargetName!))
+                else if (band == UnityVersionBand.Unity2022_3 && expression is MemberAccessExpressionSyntax { Name: "RawBufferLoad" or "RawBufferStore", Target: IdentifierExpressionSyntax { Name: "vk" } } raw)
                 {
-                    Report(call, call.GetLocation(), $"{call.TargetName} は、Unity に付属する DXC に存在しません。", t => t.Dialect.Compiler == HlslCompiler.Dxc, SymbolCondition.Always);
+                    Report(raw, raw.GetLocation(), $"vk::{raw.Name} は、Unity に付属する DXC に存在しません。", ShaderVariableAnalyzer.IsVulkanDxc, SymbolCondition.Always);
                 }
             }
         }
@@ -297,97 +377,22 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
             => program.Tree.Pragmas.Where(p => p.Name == "require").SelectMany(p => p.Arguments).Select(a => a.Text.ToLowerInvariant())
                 .Any(v => WaveRequirements.Contains(v) || (!_isMeasuredOld && LatestWaveRequirements.Contains(v)));
 
-        /// <summary>関数の外で宣言した、整数か真偽値の行列。使用しない変数でもエラーになる。</summary>
-        private void CheckMatrices(DeclarationSyntax declaration)
+        /// <summary>DXC が SPIR-V に変換できない書き方を報告する。</summary>
+        private void ReportLimits(IEnumerable<SpirvLimits.Limit> limits, SymbolCondition path)
         {
-            IEnumerable<VariableDeclarationSyntax> variables = declaration switch
+            // 確認していないバージョンでは、確認したすべてのバージョンで誤りになるものだけを報告する。
+            SpirvVersions measured = band switch
             {
-                ConstantBufferDeclarationSyntax buffer => buffer.Fields,
-                VariableDeclarationSyntax variable when !variable.HasModifier("groupshared") => [variable],
-                _ => [],
+                UnityVersionBand.Unity2022_3 => SpirvVersions.Oldest,
+                UnityVersionBand.Unity2023_2To6_3 => SpirvVersions.Middle,
+                UnityVersionBand.Unity6_6OrLater => SpirvVersions.New,
+                _ => SpirvVersions.All,
             };
 
-            foreach (VariableDeclarationSyntax variable in variables.Where(v => !v.HasModifier("static")))
+            foreach (SpirvLimits.Limit limit in limits.Where(l => l.Versions.HasFlag(measured)))
             {
-                bool holdsElements = variable.Type.Name is "StructuredBuffer" or "RWStructuredBuffer" or "ConstantBuffer" or "AppendStructuredBuffer" or "ConsumeStructuredBuffer";
-                string? type = holdsElements
-                    ? variable.Type.TemplateArguments is [.., { Kind: ShaderSyntaxKind.IdentifierToken } element] ? element.Text : null
-                    : variable.Type.Name;
-
-                if (type is not null && FindMatrix(type, variable.HasModifier("row_major"), 0) is { } matrix)
-                {
-                    Report(variable, variable.Variables.FirstOrDefault()?.NameToken.GetLocation(),
-                        $"Vulkan では、関数の外で宣言した変数に {matrix} の行列を使用できません (Unity に付属する DXC でエラーになります)。row_major を付けるか、ベクトルの配列で宣言してください。",
-                        ShaderVariableAnalyzer.IsVulkanDxc, SymbolCondition.Always);
-                }
+                Report(limit.Node, limit.At, "Vulkan では、" + limit.Message, ShaderVariableAnalyzer.IsVulkanDxc, path);
             }
-        }
-
-        /// <summary>型か、構造体のフィールドに含まれる、列優先の整数か真偽値の行列。</summary>
-        private string? FindMatrix(string type, bool isRowMajor, int depth)
-        {
-            if (compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))
-            {
-                return !isRowMajor && shape is { Kind: ShaderNumericKind.Matrix, Rows: > 1, Columns: > 1, BaseName: "int" or "uint" or "bool" or "int64_t" or "uint64_t" } ? type : null;
-            }
-
-            return depth < MaxDepth && program.Structs.Where(s => s.Name == type).ToArray() is [{ } structure]
-                ? structure.Fields.Where(f => !f.HasModifier("static")).Select(f => FindMatrix(f.Type.Name, f.HasModifier("row_major"), depth + 1)).FirstOrDefault(m => m is not null)
-                : null;
-        }
-
-        /// <summary>リソースと数値の両方を持つ構造体の変数。使用しない変数でもエラーになる。</summary>
-        private void CheckMixedStructure(DeclarationSyntax declaration)
-        {
-            if (declaration is not VariableDeclarationSyntax variable || variable.HasModifier("static") || variable.HasModifier("groupshared")
-                || program.Structs.Where(s => s.Name == variable.Type.Name).ToArray() is not [{ } structure])
-            {
-                return;
-            }
-
-            VariableDeclarationSyntax[] fields = [.. structure.Fields.Where(f => !f.HasModifier("static"))];
-
-            if (fields.Any(f => compilation.TypeSystem.TryDescribeNumeric(f.Type.Name, out _))
-                && fields.Any(f => f.Type.Name.StartsWith("Texture", StringComparison.Ordinal) || f.Type.Name is "SamplerState" or "SamplerComparisonState"))
-            {
-                Report(variable, variable.Variables.FirstOrDefault()?.NameToken.GetLocation(),
-                    $"Vulkan では、テクスチャかサンプラーと数値の両方を持つ構造体 '{variable.Type.Name}' の変数を、関数の外で宣言できません (Unity に付属する DXC でエラーになります)。",
-                    ShaderVariableAnalyzer.IsVulkanDxc, SymbolCondition.Always);
-            }
-        }
-
-        /// <summary>宣言した順に並んでいない <c>packoffset</c>。Vulkan では、範囲が重ならなくてもエラーになる。</summary>
-        private void CheckPackOffsets(ConstantBufferDeclarationSyntax buffer)
-        {
-            int previous = -1;
-
-            foreach (VariableDeclaratorSyntax variable in buffer.Fields.Where(f => !f.HasModifier("static")).SelectMany(f => f.Variables))
-            {
-                if (variable.Semantics.LastOrDefault(s => s.HasArguments && s.Name == "packoffset") is not { } annotation
-                    || PositionOf(string.Concat(annotation.ArgumentTokens.Select(t => t.Text))) is not { } position)
-                {
-                    continue;
-                }
-
-                if (position <= previous && compilation.GetConditionMap().GetCondition(variable).IsAlways)
-                {
-                    Report(annotation, annotation.GetLocation(),
-                        "Vulkan では、packoffset を宣言した順に小さい位置から並べる必要があります (Unity に付属する DXC でエラーになります)。",
-                        ShaderVariableAnalyzer.IsVulkanDxc, SymbolCondition.Always);
-                }
-
-                previous = Math.Max(previous, position);
-            }
-        }
-
-        /// <summary><c>c1.y</c> の位置 (成分の数)。</summary>
-        private static int? PositionOf(string text)
-        {
-            string[] parts = text.Split('.');
-
-            return parts[0] is ['c', .. var number] && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int register)
-                ? (register * 4) + (parts.Length > 1 && parts[1].Length > 0 ? Math.Max(0, "xyzwrgba".IndexOf(parts[1][0], StringComparison.Ordinal)) % 4 : 0)
-                : null;
         }
 
         private void Report(ShaderSyntaxNode node, Location? location, string message, Func<HlslCompileTarget, bool> isRejected, SymbolCondition path)

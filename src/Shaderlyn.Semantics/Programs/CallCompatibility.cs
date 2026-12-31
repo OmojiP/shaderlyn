@@ -119,7 +119,19 @@ public static class CallCompatibility
         BinaryExpressionSyntax => false,
         CastExpressionSyntax cast => (castsKeepVariable || !HlslKeywords.IsKnownTypeName(cast.Type.Name)) && IsAssignable(cast.Operand, castsKeepVariable),
         ConditionalExpressionSyntax => false,
+
+        // HLSL の関数とコンストラクターが返す値の成分とメンバーは、変数を指さない。
+        MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member when castsKeepVariable => !IsCallResult(member.Target),
         _ => true,
+    };
+
+    /// <summary>関数かコンストラクターの戻り値か、その成分とメンバーか。レコードの <c>Get()</c> のようなメソッドは、変数を指す値を返す。</summary>
+    private static bool IsCallResult(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => IsCallResult(parenthesized.Expression),
+        MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member => IsCallResult(member.Target),
+        InvocationExpressionSyntax { Target: IdentifierExpressionSyntax } => true,
+        _ => false,
     };
 
     /// <summary>呼び出しの構成に、その宣言が存在しうるかを判定する。</summary>

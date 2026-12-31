@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Syntax;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
@@ -34,6 +36,10 @@ internal sealed class StringTypeAnalyzer : HlslNodeAnalyzer
                 CheckVariables(declaration, scope);
                 break;
 
+            case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax target } call when call.ArgumentExpressions.FirstOrDefault(IsLiteral) is { } text && CallsTemplate(call, target, scope):
+                scope.Report(call, text.DescendantTokens().First(), HlslCompilerSet.Dxc, $"関数のテンプレート '{target.Name}' に、文字列は渡せません");
+                break;
+
             case ConditionalExpressionSyntax conditional when IsString(conditional.WhenTrue, scope) || IsString(conditional.WhenFalse, scope):
                 scope.Report(conditional, conditional.QuestionToken, HlslCompilerSet.Dxc, "条件演算子 (?:) で文字列を選ぶことはできません");
                 break;
@@ -44,15 +50,16 @@ internal sealed class StringTypeAnalyzer : HlslNodeAnalyzer
     {
         ShaderSyntaxToken type = declaration.Type.NameToken;
 
-        if (declaration.Parent is not (CompilationUnitSyntax or NamespaceDeclarationSyntax))
+        if (declaration.Parent is not CompilationUnitSyntax)
         {
             string place = declaration.Parent switch
             {
                 StructDeclarationSyntax => "構造体のメンバー",
                 ConstantBufferDeclarationSyntax => "定数バッファの変数",
+                NamespaceDeclarationSyntax => "名前空間の中の変数",
                 _ => "局所変数",
             };
-            scope.Report(declaration, type, HlslCompilerSet.Dxc, $"{place}の型に string は使用できません。{GlobalOnly}");
+            scope.Report(declaration, type, HlslCompilerSet.Dxc, $"{place}の型に string は使用できません。{(declaration.Parent is NamespaceDeclarationSyntax ? "DXC で string を使用できるのは、名前空間の外のグローバル変数だけです" : GlobalOnly)}");
             return;
         }
 
@@ -83,6 +90,16 @@ internal sealed class StringTypeAnalyzer : HlslNodeAnalyzer
             }
         }
     }
+
+    private static bool IsLiteral(ExpressionSyntax expression)
+        => expression is ParenthesizedExpressionSyntax parenthesized ? IsLiteral(parenthesized.Expression) : expression is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken };
+
+    /// <summary>実行される関数の中で、関数のテンプレートを呼び出しているか。DXC は、実行されない呼び出しを誤りにしない。</summary>
+    private static bool CallsTemplate(InvocationExpressionSyntax call, IdentifierExpressionSyntax target, Scope scope)
+        => scope.Binder.TryGetTemplateFunctions(target.Name, out ImmutableArray<TemplateFunctionCandidate> candidates) && candidates.All(c => c.IsTemplate)
+           && scope.Compilation.GetReachableFunctions(scope.Program) is { } reachable
+           && call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } caller
+           && reachable.Contains(caller);
 
     private static bool IsString(ExpressionSyntax expression, Scope scope)
         => expression is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken } || scope.Binder.GetEvaluatorFor(expression).Evaluate(expression) == "string";

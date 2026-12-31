@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Slang;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Symbols;
 
@@ -81,6 +82,13 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             {
                 yield return (function, HlslShaderStage.Mesh);
             }
+
+            // slangc は、エントリポイントを指定しない場合に、[numthreads] だけを付けた関数もコンパイルする。
+            if (program.Tree.Language is SlangLanguageOptions && program.EntryPoints.IsEmpty && function.Body is not null
+                && function.Attributes.Any(a => a.Is("numthreads")) && seen.Add(function))
+            {
+                yield return (function, HlslShaderStage.Compute);
+            }
         }
 
         foreach (ShaderEntryPoint entryPoint in program.EntryPoints)
@@ -96,7 +104,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary><c>[shader("…")]</c> のステージの名前から、ステージを返す。レイトレーシングのステージは <see langword="null"/>。</summary>
-    private static HlslShaderStage? StageOfAttribute(string name) => name switch
+    internal static HlslShaderStage? StageOfAttribute(string name) => name switch
     {
         "vertex" => HlslShaderStage.Vertex,
         "fragment" or "pixel" => HlslShaderStage.Pixel,

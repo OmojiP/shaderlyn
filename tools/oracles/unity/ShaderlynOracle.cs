@@ -27,6 +27,12 @@ public static class ShaderlynOracle
             string[] paths = AssetDatabase.FindAssets("t:Shader", new[] { Argument("-oracleFolder") })
                 .Select(AssetDatabase.GUIDToAssetPath).Where(p => p.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToArray();
             string[] platforms = Argument("-oraclePlatforms").Split(',');
+
+            if (bool.Parse(Argument("-oracleComputeOnly")))
+            {
+                paths = Array.Empty<string>();
+            }
+
             List<string> files = new List<string>();
 
             paths = paths.Concat(AssetDatabase.FindAssets("t:ComputeShader", new[] { Argument("-oracleFolder") })

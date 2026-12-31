@@ -155,6 +155,9 @@ internal sealed class SlangResourceMemberAnalyzer : SemanticRuleAnalyzer
 
                 return SlangArguments.ExpandsPack(arguments) ? null
                     : arguments.Length < required ? $"{owner} のメソッド '{name}' に、引数を {arguments.Length} 個渡しています。{required} 個以上必要です。"
+                    : name == "Load" && !isBytes && arguments.Length > 2 ? $"{owner} のメソッド '{name}' に、引数を {arguments.Length} 個渡しています。渡せる引数の数は 1・2 個です。"
+                    : name == "Load" && (!isBytes || call.HasTypeArguments) && arguments is [_, LiteralExpressionSyntax]
+                        ? $"{owner} のメソッド '{name}' の第 2 引数は{(isBytes ? "指定できません。" : "書き込み先なので、変数を渡してください。")}{(isBytes ? "アラインメントは LoadAligned で指定してください。" : string.Empty)}"
                     : shapes.Describe(arguments[0]) is { } position
                       && (position.Kind == SlangFunctionSignatures.ArgumentKind.Enumeration ? !isBytes || name == "Store"
                           : position.Shape is not { } shape || shape.Rows * shape.Columns != 1 || (!isBytes && shape.BaseName is "float" or "half" or "double"))

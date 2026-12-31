@@ -70,6 +70,12 @@ internal sealed class PayloadAccessQualifierAnalyzer : HlslNodeAnalyzer
 
             HashSet<string> stages = isRead ? readStages : writeStages;
 
+            if (annotation.ArgumentTokens is [{ Kind: not ShaderSyntaxKind.IdentifierToken } first, ..])
+            {
+                yield return (annotation, $"ペイロードのアクセス修飾子 '{annotation.Name}' の引数を '{first.Text}' から始めることはできません。{string.Join("・", Stages)} のどれかを指定してください。");
+                yield break;
+            }
+
             foreach (ShaderSyntaxToken token in annotation.ArgumentTokens)
             {
                 if (token.Kind == ShaderSyntaxKind.CommaToken)

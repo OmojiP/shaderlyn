@@ -126,11 +126,26 @@ public sealed record HlslEnvironmentOptions
     /// <inheritdoc cref="IHlslEnvironment.SupportsLongVectors"/>
     internal bool SupportsLongVectors { get; init; } = true;
 
+    /// <inheritdoc cref="IHlslEnvironment.SupportsBooleanResources"/>
+    internal bool SupportsBooleanResources { get; init; } = true;
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsSizeOfEnumerations"/>
+    internal bool SupportsSizeOfEnumerations { get; init; } = true;
+
     /// <inheritdoc cref="IHlslEnvironment.SupportsStructuresInTypedBuffers"/>
     internal bool SupportsStructuresInTypedBuffers { get; init; }
 
     /// <inheritdoc cref="IHlslEnvironment.SupportsNonMemberOperators"/>
     internal bool SupportsNonMemberOperators { get; init; }
+
+    /// <inheritdoc cref="IHlslEnvironment.GetDxilCompilerVersion"/>
+    internal int? DxilCompilerVersion { get; init; } = 110;
+
+    /// <summary><c>TextureBuffer</c> の配列を使用するシェーダーを、環境のコンパイラが処理できるか。</summary>
+    internal bool SupportsTextureBufferArrays { get; init; } = true;
+
+    /// <summary>DXC に渡すシェーダーモデル (6.6 → 66)。不明な場合は <see langword="null"/>。</summary>
+    internal int? DxcShaderModel { get; init; }
 
     /// <summary>公開されている DXC に存在し、環境の DXC に存在しない関数・定数・名前空間の名前。</summary>
     internal ImmutableHashSet<string> MissingBuiltIns { get; init; } = ImmutableHashSet<string>.Empty;
@@ -299,10 +314,26 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
     bool IHlslEnvironment.SupportsLongVectors => Options.SupportsLongVectors;
 
     /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsBooleanResources => Options.SupportsBooleanResources;
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsSizeOfEnumerations => Options.SupportsSizeOfEnumerations;
+
+    /// <inheritdoc/>
     bool IHlslEnvironment.SupportsStructuresInTypedBuffers => Options.SupportsStructuresInTypedBuffers;
 
     /// <inheritdoc/>
     bool IHlslEnvironment.SupportsNonMemberOperators => Options.SupportsNonMemberOperators;
+
+    /// <inheritdoc/>
+    int? IHlslEnvironment.GetDxilCompilerVersion(HlslCompileTarget? target) => Options.DxilCompilerVersion;
+
+    /// <inheritdoc/>
+    /// <remarks>ワークグラフのシェーダーは、環境の設定に関係なく 6.8 でコンパイルされるため、対象にしない。</remarks>
+    IEnumerable<(int Model, SymbolCondition When)> IHlslEnvironment.GetShaderModels(AnalyzedProgram program, HlslCompileTarget target)
+        => Options.DxcShaderModel is { } model && target.Dialect.Compiler == HlslCompiler.Dxc && !program.Tree.PreprocessResult.Tokens.Any(t => t.Text == "\"node\"")
+            ? [(model, SymbolCondition.Always)]
+            : [];
 
     /// <inheritdoc/>
     bool IHlslEnvironment.LacksBuiltIn(string name) => Options.MissingBuiltIns.Contains(name);

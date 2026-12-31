@@ -151,21 +151,21 @@ T	IDefaultInitializable
 T	IDiffTensorWrapper
 T	IDifferentiable
 T	IDifferentiableArithmetic
-T	IDifferentiableDotProduct	slang/numerics
-T	IDifferentiableElementaryFunctions	slang/numerics
-T	IDifferentiableExponentialFunctions	slang/numerics
-T	IDifferentiableFloatingPoint	slang/numerics
-T	IDifferentiableFractional	slang/numerics
+T	IDifferentiableDotProduct	slang/numerics/differentiable
+T	IDifferentiableElementaryFunctions	slang/numerics/differentiable
+T	IDifferentiableExponentialFunctions	slang/numerics/differentiable
+T	IDifferentiableFloatingPoint	slang/numerics/differentiable
+T	IDifferentiableFractional	slang/numerics/differentiable
 T	IDifferentiableFunc
-T	IDifferentiableHyperbolicFunctions	slang/numerics
-T	IDifferentiableInverseTrigonometricFunctions	slang/numerics
+T	IDifferentiableHyperbolicFunctions	slang/numerics/differentiable
+T	IDifferentiableInverseTrigonometricFunctions	slang/numerics/differentiable
 T	IDifferentiableMutatingFunc
-T	IDifferentiableNumericShapedType	slang/numerics
+T	IDifferentiableNumericShapedType	slang/numerics/differentiable
 T	IDifferentiablePtrType
-T	IDifferentiableReal	slang/numerics
-T	IDifferentiableRealOrderingFunctions	slang/numerics
-T	IDifferentiableRootFunctions	slang/numerics
-T	IDifferentiableTrigonometricFunctions	slang/numerics
+T	IDifferentiableReal	slang/numerics/differentiable
+T	IDifferentiableRealOrderingFunctions	slang/numerics/differentiable
+T	IDifferentiableRootFunctions	slang/numerics/differentiable
+T	IDifferentiableTrigonometricFunctions	slang/numerics/differentiable
 T	IDotProduct	slang/numerics
 T	IElementaryFunctions	slang/numerics
 T	IEquatable	slang/numerics
@@ -197,10 +197,10 @@ T	IReal	slang/numerics
 T	IRealOrderingFunctions	slang/numerics
 T	IRootFunctions	slang/numerics
 T	IScalarAdditive	slang/numerics
-T	IScalarDifferentiableElementaryFunctions	slang/numerics
-T	IScalarDifferentiableFloatingPoint	slang/numerics
-T	IScalarDifferentiableFractional	slang/numerics
-T	IScalarDifferentiableReal	slang/numerics
+T	IScalarDifferentiableElementaryFunctions	slang/numerics/differentiable
+T	IScalarDifferentiableFloatingPoint	slang/numerics/differentiable
+T	IScalarDifferentiableFractional	slang/numerics/differentiable
+T	IScalarDifferentiableReal	slang/numerics/differentiable
 T	IScalarElementaryFunctions	slang/numerics
 T	IScalarFloatingPoint	slang/numerics
 T	IScalarFractional	slang/numerics
@@ -499,9 +499,9 @@ T	__Dynamic
 T	__DynamicResource
 T	__DynamicResourceKind
 T	__EnumType
-T	__IDifferentiableFloatingPointVectorDotProduct	slang/numerics
+T	__IDifferentiableFloatingPointVectorDotProduct	slang/numerics/differentiable
 T	__IDynamicResourceCastable
-T	__IScalarDifferentiableFloatingPointDotProduct	slang/numerics
+T	__IScalarDifferentiableFloatingPointDotProduct	slang/numerics/differentiable
 T	__IScalarNumericDotProduct	slang/numerics
 T	__ITextureShape
 T	__ITextureShape1D2D3D
@@ -897,7 +897,7 @@ F	LoadLocalRootTableConstant
 F	MATRIX_MAP_BINARY
 F	MATRIX_MAP_TRINARY
 F	MATRIX_MAP_UNARY
-F	METHOD	slang/numerics
+F	METHOD	slang/numerics/differentiable
 F	MakeHit
 F	MakeMiss
 F	MakeMotionHit
@@ -906,7 +906,7 @@ F	MakeNop
 F	MapElement
 F	Max	slang/neural
 F	MaybeReorderThread
-F	NAME	slang/numerics
+F	NAME	slang/numerics,slang/numerics/differentiable
 F	NVAPI
 F	NonUniformResourceIndex
 F	ObjectRayDirection
@@ -948,19 +948,19 @@ F	SLANG_NUMERICS_CLASSIFICATION_ADAPTER	slang/numerics
 F	SLANG_NUMERICS_COOPVEC_BINARY_REQUIREMENT	slang/numerics
 F	SLANG_NUMERICS_COOPVEC_UNARY_REQUIREMENT	slang/numerics
 F	SLANG_NUMERICS_DIFFERENTIABLE_BINARY_ADAPTER	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_BINARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_COOPVEC_BINARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_COOPVEC_CORE_BINARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_COOPVEC_UNARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_CORE_BINARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_CORE_UNARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_FLOATING_EXTREMUM	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_MATRIX_BINARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_MATRIX_UNARY_REQUIREMENT	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_SCALAR_CONFORMANCES	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_THREE_WAY_EXTREMUM	slang/numerics
+F	SLANG_NUMERICS_DIFFERENTIABLE_BINARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_COOPVEC_BINARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_COOPVEC_CORE_BINARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_COOPVEC_UNARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_CORE_BINARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_CORE_UNARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_FLOATING_EXTREMUM	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_MATRIX_BINARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_MATRIX_UNARY_REQUIREMENT	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_SCALAR_CONFORMANCES	slang/numerics/differentiable
+F	SLANG_NUMERICS_DIFFERENTIABLE_THREE_WAY_EXTREMUM	slang/numerics/differentiable
 F	SLANG_NUMERICS_DIFFERENTIABLE_UNARY_ADAPTER	slang/numerics
-F	SLANG_NUMERICS_DIFFERENTIABLE_UNARY_REQUIREMENT	slang/numerics
+F	SLANG_NUMERICS_DIFFERENTIABLE_UNARY_REQUIREMENT	slang/numerics/differentiable
 F	SLANG_NUMERICS_FRACTIONAL_SCALAR_CONFORMANCE	slang/numerics
 F	SLANG_NUMERICS_INTEGER_CONFORMANCE	slang/numerics
 F	SLANG_NUMERICS_INTEGER_SCALAR_BINARY_ADAPTER	slang/numerics
@@ -1089,7 +1089,6 @@ F	WriteSamplerFeedbackLevel
 F	_NvInterlockedAddFp16x2
 F	_WaveCountBits
 F	__
-F	__Barrier_hlsl	experimental/workgraph
 F	__ChangeMajor
 F	__EvaluateAttributeAtCentroid
 F	__EvaluateAttributeAtSample
@@ -1106,7 +1105,6 @@ F	__WaveGetActiveMask
 F	__WaveMatchBuitin
 F	__WaveReadLaneAtBuiltin
 F	__alignOf
-F	__align_attr
 F	__allocHitObjectAttributes
 F	__arithmetic_cast
 F	__assign
@@ -1133,7 +1131,6 @@ F	__atomic_reduce_xor
 F	__atomic_sub
 F	__atomic_xor
 F	__attachToNativeRef
-F	__builtin_cast
 F	__byteAddressBufferLoad
 F	__byteAddressBufferStore
 F	__byteToElemOffset
@@ -1143,17 +1140,11 @@ F	__castIntToFloat
 F	__checkMetalShaderSubgroupType
 F	__componentPackingFactor
 F	__convertTexel
-F	__coopMatMulAdd
 F	__coopVecComponentTypeStride
-F	__coopVecMatMul
-F	__coopVecMatMulAdd
-F	__coopVecOuterProductAccumulate
 F	__coopVecOuterProductAccumulateFromPointer
-F	__coopVecReduceSumAccumulate
 F	__coopVecReduceSumAccumulateFromPointer
 F	__copyObject
 F	__cudaCppGetRealtimeClock
-F	__cuda_getPackedFragmentCount
 F	__cuda_sm_version
 F	__d_atan2
 F	__d_clamp
@@ -1187,7 +1178,6 @@ F	__differentiableNumericsSinCos	slang/numerics
 F	__distance_impl
 F	__dst_impl
 F	__elemToByteOffset
-F	__emulatedCountbits64
 F	__executeCallable
 F	__extractArrayCoordFromTextureAccess
 F	__extractCoordFromTextureAccess
@@ -1198,14 +1188,12 @@ F	__forceVarIntoRayPayloadStructTemporarily
 F	__forceVarIntoStructTemporarily
 F	__fragmentRead
 F	__fragmentWrite
-F	__frem
 F	__getByteAddressBufferPtr
 F	__getComparisonSampler
 F	__getCoopVecComponentScalarType
 F	__getDynamicResourceHeap
 F	__getElement
 F	__getEquivalentStructuredBuffer
-F	__getLegalizedSPIRVGlobalParamAddr
 F	__getPackedFragmentCount
 F	__getRegisterIndex
 F	__getRegisterSpace
@@ -1263,12 +1251,9 @@ F	__hasDiffTypeInfo
 F	__hitObjectAttributes
 F	__hitObjectAttributesLocation
 F	__hlslGetAttributesFromHitObject
-F	__hlslLoadBAB
-F	__hlslLoadRWBAB
 F	__hlslMakeHitWithRecordIndex
 F	__hlslMakeHit_DXR
 F	__hlslMakeHit_NVAPI
-F	__hlslStoreBAB
 F	__hlslTraceRay
 F	__hlsl_select
 F	__imageTexelPointer
@@ -1282,7 +1267,6 @@ F	__internal_add
 F	__internal_mul
 F	__intrinsic_op
 F	__intrinsic_type
-F	__irem
 F	__isBindlessTextureNVEncodable
 F	__isBindlessTextureNVEncodable_impl
 F	__isBool
@@ -1304,16 +1288,12 @@ F	__isVector
 F	__isVector_impl
 F	__length_impl
 F	__lit_impl
-F	__llvm_ctlz
-F	__llvm_cttz
 F	__load
 F	__loadOnce_backward
 F	__loadOnce_forward
 F	__loadResourceDescriptorFromHeap
 F	__loadSamplerDescriptorFromHeap
-F	__load_aligned
 F	__load_backward
-F	__load_coherent
 F	__load_forward
 F	__lsbAsInt16
 F	__lsbAsInt32
@@ -1328,7 +1308,6 @@ F	__makeCoopVec
 F	__makeVector
 F	__managed_ptr_attach
 F	__max_impl
-F	__memoryscope_attr
 F	__metalImageStore
 F	__metalImageStoreArray
 F	__metalSetIndices
@@ -1336,8 +1315,6 @@ F	__metalSetPrimitive
 F	__metal_SampleCmp
 F	__metal_SampleCmpLevel
 F	__metal_asDepthTexture
-F	__metal_clz
-F	__metal_ctz
 F	__metal_simd_ballot
 F	__metal_simd_vote_mask_to_uint4
 F	__min_impl
@@ -1359,7 +1336,7 @@ F	__normalize_impl
 F	__numericInterfaceBuiltinAbs	slang/numerics
 F	__numericInterfaceBuiltinSinCos	slang/numerics
 F	__numericInterfaceBuiltinSplitFraction	slang/numerics
-F	__numericsBackwardDifferentiateDot	slang/numerics
+F	__numericsBackwardDifferentiateDot	slang/numerics/differentiable
 F	__numericsBuiltinAll	slang/numerics
 F	__numericsBuiltinAny	slang/numerics
 F	__numericsBuiltinBitNot	slang/numerics
@@ -1371,7 +1348,7 @@ F	__numericsBuiltinConvertVector	slang/numerics
 F	__numericsBuiltinDot	slang/numerics
 F	__numericsBuiltinShiftLeft	slang/numerics
 F	__numericsBuiltinShiftRight	slang/numerics
-F	__numericsForwardDifferentiateDot	slang/numerics
+F	__numericsForwardDifferentiateDot	slang/numerics/differentiable
 F	__offsetOf
 F	__packInt2x16
 F	__packUint2x16
@@ -1402,7 +1379,6 @@ F	__requirePrelude
 F	__requirePrelude_hlsl_cm_scale
 F	__requireQuadDerivatives
 F	__requireTargetExtension
-F	__reset
 F	__setIndices
 F	__setPrimitive
 F	__shaderSubgroupPartitionedPreamble
@@ -1415,7 +1391,6 @@ F	__smoothstep_impl
 F	__specialized_for_target
 F	__spirvExecuteShaderEXT
 F	__spirvImageGatherOffset
-F	__spirvLoadDescriptorFromHeap
 F	__spirvRecordEmptyEXT
 F	__spirvRecordFromQueryEXT
 F	__spirvRecordMissEXT
@@ -1423,8 +1398,6 @@ F	__spirvRecordMissMotionEXT
 F	__spirvReorderThreadWithHintEXT
 F	__spirvReorderThreadWithHitObjectAndHintEXT
 F	__spirvReorderThreadWithHitObjectEXT
-F	__spirvResourceHeap
-F	__spirvSamplerHeap
 F	__spirvSetShaderTableIndexEXT
 F	__spirvTraceMotionRayHitObjectEXT
 F	__spirvTraceMotionRayHitObjectNV
@@ -1434,9 +1407,7 @@ F	__spirv_version
 F	__store
 F	__storeOnce_backward
 F	__storeOnce_forward
-F	__store_aligned
 F	__store_backward
-F	__store_coherent
 F	__store_forward
 F	__structuredBufferGetDimensions
 F	__subgroupBarrier
@@ -1465,8 +1436,6 @@ F	__vectorReshape
 F	__vectorReshape2
 F	__wgsl_check_texture_type
 F	__wgsl_check_texture_type_texel_offset
-F	__wgsl_firstLeadingBit
-F	__wgsl_firstTrailingBit
 F	__wgsl_frexp
 F	__wgsl_modf
 F	_metalSetVertex
@@ -1479,7 +1448,7 @@ F	_slang_rayQueryGetCommittedLssPositionsAndRadii
 F	_slang_ray_flags_to_intersection_params
 F	abort
 F	abs
-F	absoluteValue	slang/numerics
+F	absoluteValue	slang/numerics,slang/numerics/differentiable
 F	accessUint4	slang/neural
 F	accessUint4Aligned	slang/neural
 F	acos
@@ -1533,7 +1502,7 @@ F	atomicMin
 F	atomicOr
 F	atomicXor
 F	backward	slang/neural
-F	backwardDifferentiateDotProduct	slang/numerics
+F	backwardDifferentiateDotProduct	slang/numerics/differentiable
 F	barrier
 F	baseConvertHash	slang/neural
 F	beginInvocationInterlock
@@ -1584,7 +1553,7 @@ F	coopVecMatMulPacked
 F	coopVecOuterProductAccumulate
 F	coopVecReduceSumAccumulate
 F	copyFrom
-F	copyingSignFrom	slang/numerics
+F	copyingSignFrom	slang/numerics,slang/numerics/differentiable
 F	copysign
 F	copysign_double
 F	copysign_float
@@ -1622,7 +1591,7 @@ F	dims
 F	distance
 F	div
 F	divide
-F	dividedBy	slang/numerics
+F	dividedBy	slang/numerics,slang/numerics/differentiable
 F	dot
 F	dot2add
 F	dot4add_i8packed
@@ -1643,9 +1612,9 @@ F	executeCallableEXT
 F	exp
 F	exp10
 F	exp2
-F	exponential	slang/numerics
-F	exponentialWithBase10	slang/numerics
-F	exponentialWithBase2	slang/numerics
+F	exponential	slang/numerics,slang/numerics/differentiable
+F	exponentialWithBase10	slang/numerics,slang/numerics/differentiable
+F	exponentialWithBase2	slang/numerics,slang/numerics/differentiable
 F	f16tof32
 F	f32tof16
 F	f32tof16_
@@ -1672,16 +1641,16 @@ F	fmin
 F	fmin3
 F	fmod
 F	forward	slang/neural
-F	forwardDifferentiateDotProduct	slang/numerics
+F	forwardDifferentiateDotProduct	slang/numerics/differentiable
 F	frac
 F	fract
-F	fractionalPart	slang/numerics
+F	fractionalPart	slang/numerics,slang/numerics/differentiable
 F	fragmentReadAsUint	slang/neural
 F	fragmentWriteFromUint	slang/neural
 F	frexp
 F	fromArrayPacked	slang/neural
 F	fromArrayPackedInput	slang/neural
-F	fromScalar	slang/numerics
+F	fromScalar	slang/numerics,slang/numerics/differentiable
 F	fromUInt
 F	fromVectorViaShMem	slang/neural
 F	fwd_diff
@@ -1842,9 +1811,9 @@ F	load_forward
 F	log
 F	log10
 F	log2
-F	logarithm	slang/numerics
-F	logarithmWithBase10	slang/numerics
-F	logarithmWithBase2	slang/numerics
+F	logarithm	slang/numerics,slang/numerics/differentiable
+F	logarithmWithBase10	slang/numerics,slang/numerics/differentiable
+F	logarithmWithBase2	slang/numerics,slang/numerics/differentiable
 F	logicalAnd	slang/numerics
 F	logicalNot	slang/numerics
 F	logicalOr	slang/numerics
@@ -1863,7 +1832,7 @@ F	matrix
 F	matrixCompMult
 F	max
 F	max3
-F	maximum	slang/numerics
+F	maximum	slang/numerics,slang/numerics/differentiable
 F	median3
 F	memoryBarrier
 F	memoryBarrierAtomicCounter
@@ -1872,8 +1841,8 @@ F	memoryBarrierImage
 F	memoryBarrierShared
 F	min
 F	min3
-F	minimum	slang/numerics
-F	minus	slang/numerics
+F	minimum	slang/numerics,slang/numerics/differentiable
+F	minus	slang/numerics,slang/numerics/differentiable
 F	mix
 F	mma	slang/neural
 F	mmaAccumulateMgGroup	slang/neural
@@ -1882,9 +1851,9 @@ F	mod
 F	modf
 F	msad4
 F	mul
-F	multipliedBy	slang/numerics
+F	multipliedBy	slang/numerics,slang/numerics/differentiable
 F	neg
-F	negated	slang/numerics
+F	negated	slang/numerics,slang/numerics/differentiable
 F	nextOffset	slang/neural
 F	nextUint	slang/neural
 F	nextafter
@@ -1926,7 +1895,7 @@ F	physicalWeightIndexToLogicalCoord	slang/neural
 F	physicalWeightIndexToLogicalCoordForTarget	slang/neural
 F	physicalWeightOffset	slang/neural
 F	physicalWeightOffsetForTarget	slang/neural
-F	plus	slang/numerics
+F	plus	slang/numerics,slang/numerics/differentiable
 F	pow
 F	powr
 F	prepareLevelInfo	slang/neural
@@ -1935,7 +1904,7 @@ F	printf
 F	queryFootprint
 F	quotientWhenDividedBy	slang/numerics
 F	radians
-F	raisedToThePowerOf	slang/numerics
+F	raisedToThePowerOf	slang/numerics,slang/numerics/differentiable
 F	rayQueryConfirmIntersectionEXT
 F	rayQueryGenerateIntersectionEXT
 F	rayQueryGetIntersectionBarycentricsEXT
@@ -1964,8 +1933,8 @@ F	readFeatureValue	slang/neural
 F	readFeatureValueBwd	slang/neural
 F	readOneElement	slang/neural
 F	readUint4	slang/neural
-F	reciprocal	slang/numerics
-F	reciprocalSquareRoot	slang/numerics
+F	reciprocal	slang/numerics,slang/numerics/differentiable
+F	reciprocalSquareRoot	slang/numerics,slang/numerics/differentiable
 F	reduceAdd
 F	reduceAnd
 F	reduceDec
@@ -1979,7 +1948,7 @@ F	reflect
 F	refract
 F	reinterpret
 F	reinterpret_pointer_cast
-F	remainderWhenDividedBy	slang/numerics
+F	remainderWhenDividedBy	slang/numerics,slang/numerics/differentiable
 F	reorderThreadEXT
 F	reorderThreadNV
 F	replicate
@@ -2034,7 +2003,7 @@ F	smemStoreShared32	slang/neural
 F	smemStoreViaGenericPtr	slang/neural
 F	smoothstep
 F	sqrt
-F	squareRoot	slang/numerics
+F	squareRoot	slang/numerics,slang/numerics/differentiable
 F	static_assert
 F	static_pointer_cast
 F	step
@@ -2262,7 +2231,7 @@ V	BarrierMemoryTypeFlags	experimental/workgraph
 V	BarrierSemanticFlags	experimental/workgraph
 V	BaseConvert	slang/neural
 V	Buffer
-V	C	slang/numerics
+V	C	slang/numerics,slang/numerics/differentiable
 V	CANDIDATE_NON_OPAQUE_TRIANGLE
 V	CANDIDATE_PROCEDURAL_PRIMITIVE
 V	COMMITTED_NOTHING
@@ -2320,18 +2289,18 @@ V	IBuiltinScalarTypeDispatchMarker	slang/numerics
 V	IBuiltinScalarUnsignedIntegerType	slang/numerics
 V	IComponentwiseEquatable	slang/numerics
 V	IComponentwiseOrdered	slang/numerics
-V	IDifferentiableDotProduct	slang/numerics
-V	IDifferentiableElementaryFunctions	slang/numerics
-V	IDifferentiableExponentialFunctions	slang/numerics
-V	IDifferentiableFloatingPoint	slang/numerics
-V	IDifferentiableFractional	slang/numerics
-V	IDifferentiableHyperbolicFunctions	slang/numerics
-V	IDifferentiableInverseTrigonometricFunctions	slang/numerics
-V	IDifferentiableNumericShapedType	slang/numerics
-V	IDifferentiableReal	slang/numerics
-V	IDifferentiableRealOrderingFunctions	slang/numerics
-V	IDifferentiableRootFunctions	slang/numerics
-V	IDifferentiableTrigonometricFunctions	slang/numerics
+V	IDifferentiableDotProduct	slang/numerics/differentiable
+V	IDifferentiableElementaryFunctions	slang/numerics/differentiable
+V	IDifferentiableExponentialFunctions	slang/numerics/differentiable
+V	IDifferentiableFloatingPoint	slang/numerics/differentiable
+V	IDifferentiableFractional	slang/numerics/differentiable
+V	IDifferentiableHyperbolicFunctions	slang/numerics/differentiable
+V	IDifferentiableInverseTrigonometricFunctions	slang/numerics/differentiable
+V	IDifferentiableNumericShapedType	slang/numerics/differentiable
+V	IDifferentiableReal	slang/numerics/differentiable
+V	IDifferentiableRealOrderingFunctions	slang/numerics/differentiable
+V	IDifferentiableRootFunctions	slang/numerics/differentiable
+V	IDifferentiableTrigonometricFunctions	slang/numerics/differentiable
 V	IDotProduct	slang/numerics
 V	IElementaryFunctions	slang/numerics
 V	IFloatingPoint	slang/numerics
@@ -2341,10 +2310,10 @@ V	INumeric	slang/numerics
 V	IPartiallyOrdered	slang/numerics
 V	IReal	slang/numerics
 V	IScalarAdditive	slang/numerics
-V	IScalarDifferentiableElementaryFunctions	slang/numerics
-V	IScalarDifferentiableFloatingPoint	slang/numerics
-V	IScalarDifferentiableFractional	slang/numerics
-V	IScalarDifferentiableReal	slang/numerics
+V	IScalarDifferentiableElementaryFunctions	slang/numerics/differentiable
+V	IScalarDifferentiableFloatingPoint	slang/numerics/differentiable
+V	IScalarDifferentiableFractional	slang/numerics/differentiable
+V	IScalarDifferentiableReal	slang/numerics/differentiable
 V	IScalarElementaryFunctions	slang/numerics
 V	IScalarFloatingPoint	slang/numerics
 V	IScalarFractional	slang/numerics
@@ -2364,7 +2333,7 @@ V	Inference	slang/neural
 V	InferencingOptimal
 V	Invocation
 V	K
-V	L	slang/numerics
+V	L	slang/numerics,slang/numerics/differentiable
 V	LayoutType	slang/neural
 V	Linear	slang/neural
 V	LinearLayout	slang/neural
@@ -2437,14 +2406,14 @@ V	StorageImage
 V	StorageTexelBuffer
 V	Struct
 V	Subgroup
-V	T	slang/neural,slang/numerics
+V	T	slang/neural,slang/numerics,slang/numerics/differentiable
 V	TDestination	slang/numerics
 V	TRAVERSABLE_TRANSFORM_TYPE_INSTANCE
 V	TRAVERSABLE_TRANSFORM_TYPE_MATRIX_MOTION
 V	TRAVERSABLE_TRANSFORM_TYPE_NONE
 V	TRAVERSABLE_TRANSFORM_TYPE_SRT_MOTION
 V	TRAVERSABLE_TRANSFORM_TYPE_STATIC
-V	TYPE	slang/numerics
+V	TYPE	slang/numerics,slang/numerics/differentiable
 V	TargetEnum	slang/neural
 V	Texture
 V	Training	slang/neural
@@ -2694,6 +2663,215 @@ M	slang/numerics/floating_point_conformances
 M	slang/numerics/interfaces
 M	slang/numerics/numerics
 M	slang/numerics/wrappers
+R	allInvocations	glsl_hlsl_spirv
+R	allInvocationsEqual	glsl_hlsl_spirv
+R	anyInvocation	glsl_hlsl_spirv
+R	atomicCompSwap	glsl_spirv
+R	atomicCounter	glsl_spirv
+R	atomicCounterAdd	glsl_spirv
+R	atomicCounterAnd	glsl_spirv
+R	atomicCounterCompSwap	glsl_spirv
+R	atomicCounterDecrement	glsl_spirv
+R	atomicCounterExchange	glsl_spirv
+R	atomicCounterIncrement	glsl_spirv
+R	atomicCounterMax	glsl_spirv
+R	atomicCounterMin	glsl_spirv
+R	atomicCounterOr	glsl_spirv
+R	atomicCounterSubtract	glsl_spirv
+R	atomicCounterXor	glsl_spirv
+R	atomicExchange	glsl_spirv
+R	barrier	glsl_hlsl_spirv
+R	bitCount	cpp_cuda_glsl_hlsl_spirv
+R	dFdx	glsl_hlsl_spirv
+R	dFdxCoarse	glsl_hlsl_spirv
+R	dFdxFine	glsl_hlsl_spirv
+R	dFdy	glsl_hlsl_spirv
+R	dFdyCoarse	glsl_hlsl_spirv
+R	dFdyFine	glsl_hlsl_spirv
+R	executeCallableEXT	glsl_spirv
+R	findLSB	cpp_cuda_glsl_hlsl_spirv
+R	findMSB	cpp_cuda_glsl_hlsl_spirv
+R	floatBitsToInt	cpp_cuda_glsl_hlsl_spirv
+R	floatBitsToUint	cpp_cuda_glsl_hlsl_spirv
+R	groupMemoryBarrier	glsl_hlsl_spirv
+R	half2float	cpp_cuda_glsl_hlsl_spirv
+R	hitObjectExecuteShaderEXT	glsl_spirv
+R	hitObjectExecuteShaderNV	glsl_spirv
+R	hitObjectRecordEmptyEXT	glsl_spirv
+R	hitObjectRecordEmptyNV	glsl_spirv
+R	hitObjectRecordFromQueryEXT	glsl_spirv
+R	hitObjectRecordHitMotionNV	glsl_spirv
+R	hitObjectRecordHitWithIndexMotionNV	glsl_spirv
+R	hitObjectRecordMissNV	glsl_spirv
+R	hitObjectReorderExecuteEXT	glsl_spirv
+R	hitObjectTraceMotionReorderExecuteEXT	glsl_spirv
+R	hitObjectTraceRayEXT	glsl_spirv
+R	hitObjectTraceRayMotionEXT	glsl_spirv
+R	hitObjectTraceRayMotionNV	glsl_spirv
+R	hitObjectTraceRayNV	glsl_spirv
+R	hitObjectTraceReorderExecuteEXT	glsl_spirv
+R	imulExtended	cpp_cuda_glsl_hlsl_spirv
+R	intBitsToFloat	cpp_cuda_glsl_hlsl_spirv
+R	interpolateAtCentroid	glsl_spirv
+R	interpolateAtOffset	glsl_spirv
+R	interpolateAtSample	glsl_spirv
+R	inverse	glsl_spirv
+R	memoryBarrierAtomicCounter	glsl_hlsl_spirv
+R	memoryBarrierBuffer	glsl_hlsl_spirv
+R	memoryBarrierImage	glsl_hlsl_spirv
+R	memoryBarrierShared	glsl_hlsl_spirv
+R	mix	cpp_cuda_glsl_hlsl_spirv
+R	nonuniformEXT	cpp_cuda_glsl_hlsl_spirv
+R	outerProduct	cpp_cuda_glsl_hlsl_spirv
+R	pack32	cpp_cuda_glsl_hlsl_spirv
+R	rayQueryConfirmIntersectionEXT	glsl_spirv
+R	rayQueryGenerateIntersectionEXT	glsl_spirv
+R	rayQueryGetRayFlagsEXT	glsl_spirv
+R	rayQueryGetRayTMinEXT	glsl_spirv
+R	rayQueryGetWorldRayDirectionEXT	glsl_spirv
+R	rayQueryGetWorldRayOriginEXT	glsl_spirv
+R	rayQueryProceedEXT	glsl_spirv
+R	rayQueryTerminateEXT	glsl_spirv
+R	reorderThreadEXT	glsl_spirv
+R	reorderThreadNV	glsl_spirv
+R	reportIntersectionEXT	glsl_spirv
+R	roundEven	cpp_cuda_glsl_hlsl_metal_spirv
+R	shadow1D	glsl_spirv
+R	shadow1DLod	glsl_spirv
+R	shadow1DProj	glsl_spirv
+R	shadow1DProjLod	glsl_spirv
+R	shadow2D	glsl_spirv
+R	shadow2DLod	glsl_spirv
+R	shadow2DProj	glsl_spirv
+R	shadow2DProjLod	glsl_spirv
+R	subgroupAdd	cuda_glsl_hlsl_metal_spirv_wgsl
+R	subgroupAnd	glsl_metal_spirv_wgsl
+R	subgroupBallotBitCount	glsl_spirv
+R	subgroupBallotBitExtract	cuda_glsl_hlsl_spirv
+R	subgroupBallotFindLSB	glsl_spirv
+R	subgroupBallotFindMSB	glsl_spirv
+R	subgroupBallotInclusiveBitCount	glsl_spirv
+R	subgroupClusteredAdd	glsl_spirv
+R	subgroupClusteredAnd	glsl_spirv
+R	subgroupClusteredMax	glsl_spirv
+R	subgroupClusteredMin	glsl_spirv
+R	subgroupClusteredMul	glsl_spirv
+R	subgroupClusteredOr	glsl_spirv
+R	subgroupClusteredRotate	glsl_spirv
+R	subgroupClusteredXor	glsl_spirv
+R	subgroupInclusiveAdd	glsl_metal_spirv_wgsl
+R	subgroupInclusiveAnd	glsl_spirv
+R	subgroupInclusiveMax	glsl_spirv
+R	subgroupInclusiveMin	glsl_spirv
+R	subgroupInclusiveMul	glsl_metal_spirv_wgsl
+R	subgroupInclusiveOr	glsl_spirv
+R	subgroupInclusiveXor	glsl_spirv
+R	subgroupInverseBallot	cuda_glsl_hlsl_spirv
+R	subgroupMax	cuda_glsl_hlsl_metal_spirv_wgsl
+R	subgroupMemoryBarrier	cuda_glsl_hlsl_metal_spirv
+R	subgroupMemoryBarrierBuffer	cuda_glsl_hlsl_metal_spirv
+R	subgroupMemoryBarrierImage	cuda_glsl_hlsl_metal_spirv
+R	subgroupMemoryBarrierShared	cuda_glsl_hlsl_metal_spirv
+R	subgroupMin	cuda_glsl_hlsl_metal_spirv_wgsl
+R	subgroupMul	cuda_glsl_hlsl_metal_spirv_wgsl
+R	subgroupOr	glsl_metal_spirv_wgsl
+R	subgroupPartitionedAddNV	cuda_glsl_spirv
+R	subgroupPartitionedAndNV	cuda_glsl_spirv
+R	subgroupPartitionedExclusiveAddNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedExclusiveAndNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedExclusiveMaxNV	glsl_spirv
+R	subgroupPartitionedExclusiveMinNV	glsl_spirv
+R	subgroupPartitionedExclusiveMulNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedExclusiveOrNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedExclusiveXorNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedInclusiveAddNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedInclusiveAndNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedInclusiveMaxNV	glsl_spirv
+R	subgroupPartitionedInclusiveMinNV	glsl_spirv
+R	subgroupPartitionedInclusiveMulNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedInclusiveOrNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedInclusiveXorNV	cuda_glsl_hlsl_spirv
+R	subgroupPartitionedMaxNV	cuda_glsl_spirv
+R	subgroupPartitionedMinNV	cuda_glsl_spirv
+R	subgroupPartitionedMulNV	cuda_glsl_spirv
+R	subgroupPartitionedOrNV	cuda_glsl_spirv
+R	subgroupPartitionedXorNV	cuda_glsl_spirv
+R	subgroupRotate	glsl_metal_spirv
+R	subgroupShuffleDown	glsl_metal_spirv_wgsl
+R	subgroupShuffleUp	glsl_metal_spirv_wgsl
+R	subgroupShuffleXor	glsl_metal_spirv_wgsl
+R	subgroupXor	glsl_metal_spirv_wgsl
+R	texture1D	cpp_glsl_hlsl_spirv
+R	texture1DLod	cpp_glsl_hlsl_spirv
+R	texture1DProj	glsl_hlsl_spirv
+R	texture1DProjLod	cpp_glsl_hlsl_spirv
+R	texture2D	cpp_glsl_hlsl_spirv
+R	texture2DLod	cpp_glsl_hlsl_spirv
+R	texture2DProj	glsl_hlsl_spirv
+R	texture2DProjLod	cpp_glsl_hlsl_spirv
+R	texture3D	cpp_glsl_hlsl_spirv
+R	texture3DLod	cpp_glsl_hlsl_spirv
+R	texture3DProj	glsl_hlsl_spirv
+R	texture3DProjLod	cpp_glsl_hlsl_spirv
+R	textureCube	cpp_glsl_hlsl_spirv
+R	textureCubeLod	cpp_glsl_hlsl_spirv
+R	textureGrad	glsl_spirv
+R	textureGradOffset	glsl_spirv
+R	textureProj	glsl_hlsl_spirv
+R	textureProjGrad	glsl_spirv
+R	textureProjGradOffset	glsl_spirv
+R	textureProjLod	glsl_hlsl_spirv
+R	textureProjLodOffset	glsl_hlsl_spirv
+R	textureProjOffset	glsl_hlsl_spirv
+R	textureQueryLevels	cpp_glsl_hlsl_metal_spirv
+R	textureSamples	glsl_hlsl_spirv
+R	textureSize	glsl_hlsl_spirv
+R	traceRayEXT	glsl_spirv
+R	traceRayMotionNV	glsl_spirv
+R	uaddCarry	cpp_cuda_glsl_hlsl_spirv
+R	uintBitsToFloat	cpp_cuda_glsl_hlsl_spirv
+R	umulExtended	cpp_cuda_glsl_hlsl_spirv
+R	unpack16	cpp_cuda_glsl_hlsl_spirv
+R	unpack8	cpp_cuda_glsl_hlsl_spirv
+R	unpackSnorm2x16	cpp_cuda_glsl_hlsl_metal_spirv_wgsl
+R	unpackSnorm4x8	cpp_cuda_glsl_hlsl_metal_spirv_wgsl
+R	unpackUnorm2x16	cpp_cuda_glsl_hlsl_metal_spirv_wgsl
+R	unpackUnorm4x8	cpp_cuda_glsl_hlsl_metal_spirv_wgsl
+R	usubBorrow	cpp_cuda_glsl_hlsl_spirv
+N	__Barrier_hlsl	experimental/workgraph
+N	__MapElement
+N	__align_attr
+N	__builtin_cast
+N	__coopMatMulAdd
+N	__coopVecMatMul
+N	__coopVecMatMulAdd
+N	__coopVecOuterProductAccumulate
+N	__coopVecReduceSumAccumulate
+N	__cuda_getPackedFragmentCount
+N	__emulatedCountbits64
+N	__frem
+N	__getLegalizedSPIRVGlobalParamAddr	glsl
+N	__hlslLoadBAB
+N	__hlslLoadRWBAB
+N	__hlslStoreBAB
+N	__init	slang/neural
+N	__irem
+N	__llvm_ctlz
+N	__llvm_cttz
+N	__load_aligned
+N	__load_coherent
+N	__memoryscope_attr
+N	__metal_clz
+N	__metal_ctz
+N	__reset
+N	__spirvLoadDescriptorFromHeap
+N	__spirvResourceHeap
+N	__spirvSamplerHeap
+N	__store_aligned
+N	__store_coherent
+N	__subscript	slang/neural
+N	__wgsl_firstLeadingBit
+N	__wgsl_firstTrailingBit
 P	DepthTexture
 P	Gather
 P	Interlocked

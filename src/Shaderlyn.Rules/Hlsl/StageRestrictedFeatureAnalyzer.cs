@@ -91,14 +91,17 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
                     foreach (ShaderSyntaxNode node in function.Body.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
                     {
+                        bool isDeclared = false;
+
                         if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program), compilation.GetConditionMap()) is not { } feature
                             || !compilation.IsReportable(node)
                             // このステージのコンパイルに無いコード (#ifdef SHADER_STAGE_FRAGMENT の中など) は届かない。
                             || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(node, program).And(compiled)))
-                            || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program))
+                            || (!(isDeclared = !compilation.IsSlang && ComparesLevelOfDetail(node, () => binder ??= compilation.GetExpressionTypeBinder(program)))
+                                && IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program)))
                             // DXC は、ライブラリの中のラスタライザー順序付きビューを検査しない。
                             || (isLibrary && feature.Kind == Feature.RasterizerOrdered)
-                            || (!compilation.IsSlang && IsRemoved(node, feature.Kind, function.Body)))
+                            || (!compilation.IsSlang && !isDeclared && IsRemoved(node, feature.Kind, function.Body)))
                         {
                             continue;
                         }
@@ -121,7 +124,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                                 => (binder ??= compilation.GetExpressionTypeBinder(program)).GetEvaluatorFor(argument).Evaluate(argument) is { } type
                                    && compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) && shape.BaseName is "uint" or "bool";
 
-                            ReportHlsl(reports, program, entry, stage, node, PathCondition(function, callSites, compilation, program, paths), feature, rejecting);
+                            ReportHlsl(reports, program, entry, isDeclared && LaunchesCoalescing(entry, stage) ? "node-coalescing" : stage, node, PathCondition(function, callSites, compilation, program, paths), feature, rejecting);
                         }
 
                         // コンパイラは、結果を使用しない微分とサンプリングを、検査の前に取り除く。
@@ -687,6 +690,15 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                                && type.StartsWith("Texture", StringComparison.Ordinal));
     }
 
+    /// <summary>比較サンプラーを渡した <c>CalculateLevelOfDetail</c> か。DXC は、実行されない分岐の中でも検査する。</summary>
+    private static bool ComparesLevelOfDetail(ShaderSyntaxNode node, Func<ExpressionTypeBinder> binder)
+        => node is InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "CalculateLevelOfDetail" or "CalculateLevelOfDetailUnclamped" } } call
+           && call.ArgumentExpressions.FirstOrDefault() is { } sampler
+           && binder().GetEvaluatorFor(sampler).Evaluate(sampler) == "SamplerComparisonState";
+
+    private static bool LaunchesCoalescing(FunctionDeclarationSyntax entry, string stage)
+        => stage == "node" && entry.Attributes.Any(a => a.Is("NodeLaunch") && a.ArgumentTokens.Any(t => string.Equals(t.Text, "\"coalescing\"", StringComparison.OrdinalIgnoreCase)));
+
     /// <summary>ステージの名前 (<see cref="Entries"/>) に当たるステージ。</summary>
     internal static HlslShaderStage? StageOf(string stage) => stage switch
     {
@@ -762,7 +774,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         {
             Feature.Discard or Feature.RasterizerOrdered or Feature.AttributeEvaluation when stage != "pixel" => [.. compilers.Select(NameOf)],
             Feature.Derivative or Feature.ImplicitLod when stage is "vertex" or "geometry" or "hull" or "domain"
-                or "raygeneration" or "intersection" or "anyhit" or "closesthit" or "miss" or "callable" or "node-thread" => [.. compilers.Select(NameOf)],
+                or "raygeneration" or "intersection" or "anyhit" or "closesthit" or "miss" or "callable" or "node-thread" or "node-coalescing" => [.. compilers.Select(NameOf)],
             Feature.ImplicitLod when stage == "compute" => [.. compilers.Where(c => c == SystemValueCompiler.Fxc).Select(NameOf)],
             _ => [],
         };

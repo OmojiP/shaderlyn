@@ -526,6 +526,12 @@ public readonly record struct PreprocessResult(
     /// <remarks>エディタで、効いていないコードを薄く表示するために使う。既定値 (<c>default</c>) のままのこともあるので、<c>IsDefaultOrEmpty</c> で確かめること。</remarks>
     public ImmutableArray<InactiveRegion> InactiveRegions { get; init; }
 
+    /// <summary>利用者が書いたヘッダの中で、条件が外れて読み飛ばした分岐。</summary>
+    internal ImmutableArray<InactiveRegion> UserHeaderInactiveRegions { get; init; } = [];
+
+    /// <summary>定義が存在せず、代替の定義 (<see cref="PreprocessorOptions.FallbackMacros"/>) で展開した名前。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> FallbackMacroUses { get; init; } = [];
+
     /// <summary>
     /// 取り込みの指令が伝えないので、コンパイルで使われない <c>#pragma</c> (<see cref="PreprocessorOptions.PragmaIncludeDirectives"/>)。
     /// </summary>

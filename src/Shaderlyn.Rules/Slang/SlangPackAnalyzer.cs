@@ -175,6 +175,18 @@ internal sealed partial class SlangPackAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            // expand vector<int, each __trimLast(S)> の、値の並び (let each S) を短くしたもの。型引数の中では、定数として扱われない。
+            for (int i = 2; i + 4 < tokens.Length; i++)
+            {
+                if (tokens[i].Text == "each" && (tokens[i - 1].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.LessThanToken || tokens[i - 1].Text == "expand")
+                    && tokens[i + 1].Text is "__trimFirst" or "__trimLast" && tokens[i + 2].Kind == ShaderSyntaxKind.OpenParenToken
+                    && functions.LastOrDefault(f => i > f.Start && i < f.End) is { Start: var start } owner && owner.Packs is not null
+                    && Enumerable.Range(Math.Max(0, start - 80), Math.Min(80, start)).Any(j => tokens[j].Text == "let" && tokens[j + 1].Text == "each" && tokens[j + 2].Text == tokens[i + 3].Text))
+                {
+                    Report(tokens[i], $"値の並び '{tokens[i + 3].Text}' に {tokens[i + 1].Text} を適用した結果は、expand の型引数に使用できません。");
+                }
+            }
+
             // __first(makeTuple()) (空のタプル)。どの関数の中でも同じ。
             for (int i = 0; i + 4 < tokens.Length; i++)
             {

@@ -17,7 +17,7 @@ internal sealed class SlangAtomicTargetAnalyzer : SemanticRuleAnalyzer
     protected override bool AnalyzesSlang => true;
 
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.InvalidAtomicTarget];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.InvalidAtomicTarget, SlangRuleDescriptors.NotWritable];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -36,6 +36,15 @@ internal sealed class SlangAtomicTargetAnalyzer : SemanticRuleAnalyzer
 
             foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
+                // Interlocked の関数の対象は、出力の引数として別に検査する。
+                if (isGlsl && call.Target is IdentifierExpressionSyntax { Name: var atomic } && IsGlslAtomic(atomic) && call.ArgumentExpressions.FirstOrDefault() is { } written
+                    && PrivateRoot(binder, written, isGlsl) is null && SlangWriteTarget.Describe(binder, written) is { } reason && compilation.GetFunctionDeclarations(atomic, program).IsEmpty
+                    && compilation.IsReportable(written) && written.GetLocation() is { } writtenAt)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotWritable, writtenAt, $"{reason}ため、{atomic} で書き換えられません。"));
+                    continue;
+                }
+
                 if (call.Target is not IdentifierExpressionSyntax { Name: var name }
                     || !(IsInterlocked(name) || (isGlsl && IsGlslAtomic(name)))
                     || call.ArgumentExpressions.FirstOrDefault() is not { } target

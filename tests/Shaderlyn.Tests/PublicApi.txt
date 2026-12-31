@@ -1416,11 +1416,14 @@ Shaderlyn.Semantics.Environments.HlslShaderTarget :: virtual System.String ToStr
 Shaderlyn.Semantics.Environments.IHlslEnvironment : interface (Shaderlyn.Semantics.Environments.IShaderEnvironment)
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean KnowsAllMacros(Shaderlyn.Semantics.AnalyzedProgram)
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean LacksBuiltIn(System.String)
+Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsBooleanResources { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsLongVectors { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsNodeShaders { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsNonMemberOperators { get; }
+Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsSizeOfEnumerations { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsStructuresInTypedBuffers { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Collections.Generic.IEnumerable`1[System.ValueTuple`2[System.Int32,Shaderlyn.Core.Syntax.SymbolCondition]] GetShaderModels(Shaderlyn.Semantics.AnalyzedProgram, Shaderlyn.Hlsl.Parsing.HlslCompileTarget)
+Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Nullable`1[System.Int32] GetDxilCompilerVersion(Shaderlyn.Hlsl.Parsing.HlslCompileTarget)
 Shaderlyn.Semantics.Environments.IShaderEnvironment : interface
 Shaderlyn.Semantics.Environments.IShaderEnvironment :: abstract Shaderlyn.CFamily.Preprocessing.PreprocessorOptions ConfigurePreprocessor(Shaderlyn.CFamily.Preprocessing.PreprocessorOptions, Shaderlyn.Semantics.SemanticsOptions)
 Shaderlyn.Semantics.Environments.IShaderEnvironment :: abstract Shaderlyn.CFamily.Preprocessing.PreprocessorOptions PrepareUnit(Shaderlyn.Semantics.Environments.ShaderCompilationUnit, System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], Shaderlyn.CFamily.Preprocessing.PreprocessorOptions, System.String)

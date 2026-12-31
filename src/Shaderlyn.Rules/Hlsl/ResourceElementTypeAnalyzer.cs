@@ -104,7 +104,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
                 || !(type.QualifierTokens.IsDefaultOrEmpty || (type.QualifierTokens is [{ Text: "vk" }, _] && IsSampledTexture(type.NameToken.Text)))
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !compilation.IsReportable(node)
-                || (Describe(compilation, compilation.GetExpressionTypeBinder(program), type) ?? DescribeAlias(compilation, program, conditions, type) ?? DescribeContained(compilation, program, conditions, type)) is not { } problem)
+                || (Describe(compilation, compilation.GetExpressionTypeBinder(program), type) ?? DescribeAlias(compilation, program, conditions, type) ?? DescribeContained(compilation, program, conditions, type) ?? DescribeBoolean(compilation, program, type)) is not { } problem)
             {
                 continue;
             }
@@ -198,7 +198,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
 
             if (shape.Kind == ShaderNumericKind.Matrix)
             {
-                return ($"{resource} の要素に行列 ({element}) は使用できません。{scalarOrVector}行列には StructuredBuffer を使用してください。", bytes > 16 ? HlslCompilerSet.Both : RejectingSmallAggregates());
+                return ($"{resource} の要素に行列 ({element}) は使用できません。{scalarOrVector}行列には StructuredBuffer を使用してください。", bytes > 16 ? HlslCompilerSet.Both : AcceptsSmallAggregates() ? HlslCompilerSet.None : HlslCompilerSet.Dxc);
             }
 
             return bytes > 16
@@ -207,36 +207,65 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         }
 
         return binder.IsStructType(element) && !binder.IsTemplateStruct(element)
-            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", FitsInFourValues(compilation, binder, element) ? RejectingSmallAggregates() : HlslCompilerSet.Both)
+            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", RejectingStructure(compilation, binder, element, AcceptsSmallAggregates()))
             : null;
 
-        HlslCompilerSet RejectingSmallAggregates()
-            => resource is "Buffer" or "RWBuffer" && compilation.Environment is IHlslEnvironment { SupportsStructuresInTypedBuffers: true } ? HlslCompilerSet.None : HlslCompilerSet.Dxc;
+        bool AcceptsSmallAggregates()
+            => resource is "Buffer" or "RWBuffer" && compilation.Environment is IHlslEnvironment { SupportsStructuresInTypedBuffers: true };
     }
 
-    /// <summary>構造体のフィールドが、同じ型の 4 つ以下の値か。FXC は、この構造体を要素として受け付ける。特定できない場合も受け付けるものとする。</summary>
-    private static bool FitsInFourValues(ShaderCompilation compilation, ExpressionTypeBinder binder, string element)
+    /// <summary>環境の DXC が読み書きできない、<c>bool</c> を要素にするグローバル変数を関数が使用している場合、その内容を返す。</summary>
+    private static (string Message, HlslCompilerSet Rejecting)? DescribeBoolean(ShaderCompilation compilation, AnalyzedProgram program, TypeSyntax type)
     {
-        if (binder.Program.Structs.Where(s => s.Name == element).ToArray() is not [{ BaseType: null } structure])
+        if (compilation.Environment is not IHlslEnvironment { SupportsBooleanResources: false }
+            || !TypedResources.Contains(type.NameToken.Text)
+            || type.TemplateArguments is not [{ } element, ..]
+            || !(compilation.TypeSystem.TryDescribeNumeric(element.Text, out ShaderNumericShape shape) && shape.BaseName == "bool")
+            || type.Parent is not VariableDeclarationSyntax { Parent: CompilationUnitSyntax } declaration
+            || compilation.GetReachableFunctions(program) is not { } reachable)
         {
-            return true;
+            return null;
         }
 
-        int count = 0;
-        HashSet<string> names = new(StringComparer.Ordinal);
+        ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
 
-        foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
+        return reachable.SelectMany(f => f.DescendantNodesAndSelf()).OfType<IdentifierExpressionSyntax>()
+            .Any(i => declaration.Variables.Any(v => v.Name == i.Name && binder.ResolveName(i).Candidates is [{ Declarator: { } declarator }] && declarator == v))
+                ? ($"{type.NameToken.Text} の要素に {element.Text} は使用できません。uint を使用してください。", HlslCompilerSet.Dxc)
+                : null;
+    }
+
+    /// <summary>構造体を要素として受け付けないコンパイラ。フィールドを特定できない場合は、受け付けることのあるコンパイラを除く。</summary>
+    /// <remarks>
+    /// FXC と 1.8 以前の DXC は、同じ型の 1 つから 4 つの値を持つ構造体を受け付ける。FXC は 64 ビットの値を 2 つと数える。1.8 以前の DXC は基底のフィールドを数えない。
+    /// </remarks>
+    private static HlslCompilerSet RejectingStructure(ShaderCompilation compilation, ExpressionTypeBinder binder, string element, bool acceptsInDxc)
+    {
+        HlslCompilerSet dxc = acceptsInDxc ? HlslCompilerSet.None : HlslCompilerSet.Dxc;
+
+        if (binder.Program.Structs.Where(s => s.Name == element).ToArray() is not [{ } structure])
         {
-            if (!compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out ShaderNumericShape shape) || field.Variables.Any(v => v.IsArray))
-            {
-                return true;
-            }
-
-            names.Add(shape.BaseName);
-            count += shape.Rows * shape.Columns * field.Variables.Count() * (Is64Bit(shape.BaseName) ? 2 : 1);
+            return dxc;
         }
 
-        return count <= 4 && names.Count <= 1;
+        if (structure.Fields.Any(f => !f.HasModifier("static") && IsContainedObject(f.Type.Name)))
+        {
+            return HlslCompilerSet.Both;
+        }
+
+        if (new HlslAggregateTypes(compilation, binder.Program).ComponentsOf(structure) is not { } parts)
+        {
+            return dxc;
+        }
+
+        bool mixed = parts.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != 1;
+
+        if (mixed || parts.Sum(p => p.Count * (Is64Bit(p.Name) ? 2 : 1)) > 4)
+        {
+            return structure.BaseType is null && (mixed || parts.Sum(p => p.Count) > 4) ? HlslCompilerSet.Both : HlslCompilerSet.Fxc | dxc;
+        }
+
+        return dxc;
     }
 
     /// <summary><c>ConstantBuffer</c> と <c>TextureBuffer</c> の要素が構造体でない場合、その内容を返す。</summary>
@@ -393,6 +422,12 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         if (NodeRecords.Contains(resource) && FindResource(name, throughBase: true) is { } record)
         {
             return ($"{resource} のレコードに {Contained(element.Text, record)}", HlslCompilerSet.Dxc);
+        }
+
+        if (NodeRecords.Contains(resource) && HlslTemplates.For(compilation, program)?.FieldsOf(type, ofElement: true) is { } fields
+            && fields.FirstOrDefault(f => f.Type.Declaration is null && IsContainedObject(f.Type.Name)) is { Variable: { } inner } nested)
+        {
+            return ($"{resource} のレコードに {Contained(element.Text, (nested.Type.Name, inner.Name))}", HlslCompilerSet.Dxc);
         }
 
         if (NodeRecords.Contains(resource) && DescribeRecord(compilation, program, conditions, type, name) is { } invalid)

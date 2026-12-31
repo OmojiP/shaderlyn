@@ -283,7 +283,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
     /// <summary>?: の 2 つの枝の型が合わなければ、その 2 つの型。合うか分からなければ <see langword="null"/>。</summary>
     /// <remarks>
     /// slangc 2026.19 で確かめた: 形の違うベクトル・行列 (float3 と float4)、違う構造体どうし、構造体と数、
-    /// 列挙型と、その基になる型でも int でもない値 (int の列挙型なら uint・float、別の列挙型) は合わない (int は基になる型へ変換される)。
+    /// 列挙型と、その基になる型でも int でも bool でもない値 (int の列挙型なら uint・float、別の列挙型) は合わない (int と bool は基になる型へ変換される)。
     /// </remarks>
     private static string? DescribeBranchMismatch(
         ExpressionTypeBinder binder,
@@ -328,7 +328,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
         // 列挙型と、基になる型でない値。
         bool Mismatch(string enumName, string other, bool otherNumeric, ShaderNumericShape otherShape)
             => enums.TryGetValue(enumName, out string? baseType) && baseType is not null
-               && ((otherNumeric && (otherShape.Kind != ShaderNumericKind.Scalar || (otherShape.BaseName != baseType && otherShape.BaseName != "int")))
+               && ((otherNumeric && (otherShape.Kind != ShaderNumericKind.Scalar || (otherShape.BaseName != baseType && otherShape.BaseName is not ("int" or "bool"))))
                    || (enums.ContainsKey(other) && other != enumName));
 
         return Mismatch(whenTrue, whenFalse, falseNumeric, falseShape) || Mismatch(whenFalse, whenTrue, trueNumeric, trueShape)

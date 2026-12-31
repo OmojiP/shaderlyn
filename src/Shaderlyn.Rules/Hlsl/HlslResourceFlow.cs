@@ -17,14 +17,17 @@ namespace Shaderlyn.Rules;
 /// 条件が実行時に決まることと、使用した結果が出力に影響することを確認できる場合だけ、使用を見つけたものとする。
 /// 同じシンボルに依存する条件どうしは、同時に成り立たない場合があるため判定しない。
 /// </remarks>
-internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedProgram program)
+/// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+/// <param name="program">対象の木。</param>
+/// <param name="compilers">判定するコンパイラ。ループを展開する条件が異なるため、1 つずつ判定する。</param>
+internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedProgram program, HlslCompilerSet compilers)
 {
     private const int MaxDepth = 24;
 
     /// <summary>1 つのエントリポイントでたどる関数の数の上限。超えた場合は残りを判定しない。</summary>
     private const int MaxCalls = 4000;
 
-    /// <summary>取りうる値の範囲がコンパイル時に決まるシステム値。</summary>
+    /// <summary>取りうる値の範囲がコンパイル時に決まるシステム値。DXC は、範囲から条件の結果を決めない。</summary>
     private static readonly FrozenSet<string> BoundedSemantics = new[]
     {
         "SV_GroupThreadID", "SV_GroupIndex", "SV_SampleIndex", "SV_OutputControlPointID", "SV_GSInstanceID", "SV_RenderTargetArrayIndex", "SV_ViewportArrayIndex",
@@ -44,16 +47,16 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     private readonly Dictionary<string, bool> _holdsResource = new(StringComparer.Ordinal);
     private readonly Dictionary<FunctionDeclarationSyntax, bool> _selects = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FunctionDeclarationSyntax, HashSet<string>> _written = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<ShaderSyntaxNode> _unrolledForOffset = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> _done = new(StringComparer.Ordinal);
     private readonly List<Finding> _findings = [];
-    private readonly bool _usesFxc = program.Tree.Language is not HlslLanguageOptions language || HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Fxc);
+    private readonly bool _usesFxc = compilers.HasFlag(HlslCompilerSet.Fxc);
 
     /// <summary>FXC のシェーダーモデル 5.0 以前で、リソースの配列の添字がコンパイル時に決まる必要があるか。</summary>
-    private readonly bool _requiresLiteralIndex = program.Tree.Language is HlslLanguageOptions dialects
-        && HlslCompilerSets.Of(dialects).HasFlag(HlslCompilerSet.Fxc)
+    private readonly bool _requiresLiteralIndex = compilers.HasFlag(HlslCompilerSet.Fxc)
         && program.Unit.Target is null or { Major: < 5 } or { Major: 5, Minor: 0 };
 
-    private readonly bool _usesDxc = program.Tree.Language is HlslLanguageOptions options && HlslCompilerSets.Of(options).HasFlag(HlslCompilerSet.Dxc);
+    private readonly bool _usesDxc = compilers.HasFlag(HlslCompilerSet.Dxc);
 
     private readonly Dictionary<FunctionDeclarationSyntax, HashSet<string>> _changed = new(ReferenceEqualityComparer.Instance);
     private ImmutableHashSet<ShaderSyntaxNode> _selectedBy = [];
@@ -220,7 +223,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         foreach (ParameterSyntax parameter in entry.ParameterList)
         {
-            if (!parameter.Semantics.Any(s => BoundedSemantics.Contains(s.Name)) && !IsResourceHolder(parameter.Type.Name))
+            if (!(_usesFxc && parameter.Semantics.Any(s => BoundedSemantics.Contains(s.Name))) && !IsResourceHolder(parameter.Type.Name))
             {
                 frame.Parameters[parameter] = [parameter];
             }
@@ -356,7 +359,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return known ? Execute(branch.ThenStatement, state, frame) : branch.ElseStatement is { } other ? Execute(other, state, frame) : state;
         }
 
-        ImmutableHashSet<ShaderSyntaxNode>? dependencies = Undecided(branch.Condition, Runtime(branch.Condition, frame), state);
+        ImmutableHashSet<ShaderSyntaxNode>? dependencies = Undecided(branch.Condition, Runtime(branch.Condition, frame) ?? ComparedCounter(branch.Condition, frame), state);
         State then = Enter(state, dependencies);
         State otherwise = Enter(state, dependencies);
         State? afterThen = ExecuteBranch(branch, branch.ThenStatement, then, frame);
@@ -375,7 +378,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     private static ImmutableHashSet<ShaderSyntaxNode>? Undecided(ExpressionSyntax condition, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State state)
         => dependencies is not null
             && dependencies.Overlaps(state.Path)
-            && Unwrap(condition) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "==" or "!=", Left: IdentifierExpressionSyntax, Right: IdentifierExpressionSyntax }
+            && Unwrap(condition) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "==" or "!=", Left: IdentifierExpressionSyntax or MemberAccessExpressionSyntax, Right: IdentifierExpressionSyntax or MemberAccessExpressionSyntax }
             && dependencies.Except(state.Path) is { IsEmpty: false } free
                 ? free
                 : dependencies;
@@ -482,10 +485,19 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return first with { Dependencies = before };
         }
 
-        return first.Roots is null || second.Roots is null || dependencies is null || before.Overlaps(dependencies)
+        // 同じ変数に依存する条件どうしでは、共通する候補だけが残る場合がある。どちらの値も条件で選んでいない場合は、配列の添字が同じ変数に依存するだけなので、候補は減らない。
+        return first.Roots is null || second.Roots is null || dependencies is null
+            || ((first.Origin ?? second.Origin) is not null && before.Overlaps(dependencies) && !IsIndependent(first.Origin ?? second.Origin, origin) && (first.Roots.Overlaps(second.Roots) || first.Roots.Contains(Unassigned) || second.Roots.Contains(Unassigned)))
             ? Unknown
             : new Value(first.Roots.Union(second.Roots), before.Union(dependencies), origin ?? first.Origin ?? second.Origin);
     }
+
+    /// <summary>同じ変数を、異なるリテラルと比較する条件どうしか。片方の結果からもう片方の結果が決まる場合も、コンパイラは候補を減らさない。</summary>
+    private static bool IsIndependent(ShaderSyntaxNode? first, ShaderSyntaxNode? second)
+        => LimitOf(first) is { } left && LimitOf(second) is { } right && left != right;
+
+    private static string? LimitOf(ShaderSyntaxNode? condition)
+        => condition is ExpressionSyntax expression && Unwrap(expression) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "==" or "!=", Right: LiteralExpressionSyntax limit } ? limit.Token.Text : null;
 
     private State? Loop(
         ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes, ExpressionSyntax? condition, StatementSyntax body, bool runsFirst, State state, Frame frame)
@@ -495,7 +507,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         ImmutableHashSet<ShaderSyntaxNode>? dependencies = condition is null || isUnrolled
             ? null
             : stepped is not null ? Runtime(((BinaryExpressionSyntax)Unwrap(condition)).Right, frame)
-            : Runtime(condition, frame, loop) ?? (IsKeptAsLoop(loop, attributes) ? [] : null);
+            : Runtime(condition, frame, loop) ?? (IsKeptAsLoop(loop, attributes, condition, body) ? [] : null);
 
         if (dependencies is null)
         {
@@ -522,6 +534,16 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         ImmutableHashSet<ShaderSyntaxNode> repetition = [loop];
         State first = Enter(state, dependencies);
 
+        if (dependencies.IsEmpty && !Has(attributes, "loop") && IsKeptAsLoop(loop, attributes, condition, body))
+        {
+            _unrolledForOffset.Add(loop);
+
+            if (CounterOf(loop as ForStatementSyntax) is { } offsetCounter)
+            {
+                _unrolledForOffset.Add(offsetCounter);
+            }
+        }
+
         // FXC は、配列の長さから回数を決めて展開する場合がある。
         if (!_usesFxc && !Leaves(body) && CounterOf(loop as ForStatementSyntax) is { } counter)
         {
@@ -538,11 +560,9 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             frame.KeptCounters.Add(kept);
         }
 
-        // 1 回目で変数の値の変化を求め、2 回目で、前の繰り返しの値も含めて使用を判定する。
-        Finding[] found = [.. _findings];
+        // 1 回目で、最初の繰り返しの使用と変数の値の変化を求め、2 回目で、前の繰り返しの値も含めて使用を判定する。
         (State? next, _) = RunBody(first.Copy());
-        _findings.Clear();
-        _findings.AddRange(found);
+        State? once = next;
         State head = next is null ? first : Join(first, next, repetition, first, null);
         (next, List<State> exits) = RunBody(head.Copy());
 
@@ -566,6 +586,29 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         foreach (State other in exits.Skip(1))
         {
             exit = JoinCases(exit, other, repetition.Union(dependencies).Union(other.Path.Union(exit.Path).Except(state.Path)), state, condition);
+        }
+
+        // 繰り返しの後の値がすでに 1 つに決まらない場合は、ループを実行するかによらず決まらない。
+        foreach (ShaderSyntaxNode variable in once is null || dependencies.IsEmpty ? [] : exit.Variables.Keys.ToArray())
+        {
+            if (once!.Variables.TryGetValue(variable, out Contents? repeated) && state.Variables.TryGetValue(variable, out Contents? initial))
+            {
+                foreach ((string path, Value value) in repeated.Where(p => p.Value.Roots is { Count: > 1 } roots && !roots.Contains(Unassigned)).ToArray())
+                {
+                    if (exit.Variables[variable].At(path).Roots is null && initial.At(path) is { Roots: { } roots } && !roots.Contains(Unassigned))
+                    {
+                        Contents replaced = [];
+
+                        foreach ((string key, Value old) in exit.Variables[variable])
+                        {
+                            replaced[key] = old;
+                        }
+
+                        replaced[path] = value with { Roots = value.Roots!.Union(roots) };
+                        exit.Variables[variable] = replaced;
+                    }
+                }
+            }
         }
 
         // 前から条件に依存していた値は、ループの条件と打ち消し合う場合がある。
@@ -617,15 +660,25 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     {
         if (condition is null
             || Unwrap(condition) is not BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=", Left: IdentifierExpressionSyntax counter } limit
-            || body is not BlockStatementSyntax block
-            || _binder.ResolveName(counter) is not { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Initializer: LiteralExpressionSyntax } variable }] }
-            || ChangedIn(frame.Function).Contains(counter.Name)
             || Runtime(limit.Right, frame) is null)
         {
             return null;
         }
 
-        ShaderSyntaxNode[] steps = [.. frame.Function.Body!.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(n => n switch
+        return StepOf(counter, body, frame.Function);
+    }
+
+    /// <summary>ループの本体の 1 か所だけで値を増やす、リテラルで初期化した変数。</summary>
+    private VariableDeclaratorSyntax? StepOf(IdentifierExpressionSyntax counter, StatementSyntax body, FunctionDeclarationSyntax function)
+    {
+        if (body is not BlockStatementSyntax block
+            || _binder.ResolveName(counter) is not { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Initializer: LiteralExpressionSyntax } variable }] }
+            || ChangedIn(function).Contains(counter.Name))
+        {
+            return null;
+        }
+
+        ShaderSyntaxNode[] steps = [.. function.Body!.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(n => n switch
         {
             PostfixUnaryExpressionSyntax postfix => RootOf(postfix.Operand)?.Name == counter.Name,
             PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } prefix => RootOf(prefix.Operand)?.Name == counter.Name,
@@ -644,10 +697,33 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     private bool Has(ImmutableArray<AttributeSyntax> attributes, string name) => attributes.Any(a => _usesFxc ? a.Name == name : a.Is(name));
 
     /// <summary>回数が決まっていても、展開されないループか。<c>[loop]</c> を付けた場合と、回数が多い場合。</summary>
-    private bool IsKeptAsLoop(ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes)
-        => loop is ForStatementSyntax { Incrementors: [{ Node: PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" } or PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" } }] } counted
-            && CountOf(counted) is { } count
-            && count >= (Has(attributes, "loop") ? 2 : 100);
+    /// <remarks>DXC は、リソースを使用するか途中で抜けるループを 4 回以上繰り返す場合に、リソースを決めた後で展開する。</remarks>
+    private bool IsKeptAsLoop(ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes, ExpressionSyntax? condition, StatementSyntax body)
+    {
+        int limit = Has(attributes, "loop") ? 2 : _usesFxc || !body.DescendantNodesAndSelf().Any(IsAccessOrExit) ? 100 : 4;
+        return (loop is ForStatementSyntax counted ? IndexRangeAnalyzer.ValuesOf(counted, _constants, limit)?.Count : CountOfSteps(condition, body, limit)) >= limit;
+
+        bool IsAccessOrExit(SyntaxNode node) => node switch
+        {
+            JumpStatementSyntax or ReturnStatementSyntax => true,
+            ElementAccessExpressionSyntax element => IsResource(element.Target),
+            InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax method } => IsResource(method.Target),
+            InvocationExpressionSyntax { TargetName: { } name } => !compilation.GetFunctionDeclarations(name, program).IsEmpty,
+            _ => false,
+        };
+    }
+
+    /// <summary><c>uint i = 0; while (i &lt; 4) { …; i++; }</c> の形のループの、繰り返しの回数。</summary>
+    /// <returns>回数。<paramref name="limit"/> を超える場合は <paramref name="limit"/>、形が異なる場合は <see langword="null"/>。</returns>
+    private long? CountOfSteps(ExpressionSyntax? condition, StatementSyntax body, int limit)
+        => condition is not null
+            && Unwrap(condition) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=", Left: IdentifierExpressionSyntax counter } comparison
+            && HlslConstantEvaluator.FunctionOf(body) is { } function
+            && StepOf(counter, body, function) is { Initializer: { } initializer }
+            && _constants.Evaluate(initializer) is { IsInteger: true } first
+            && _constants.Evaluate(comparison.Right) is { IsInteger: true } last
+                ? Math.Clamp((long)(last.Value - first.Value) + (comparison.OperatorToken.Text == "<=" ? 1 : 0), 0, limit)
+                : null;
 
     private State? Switch(SwitchStatementSyntax body, State state, Frame frame)
     {
@@ -1072,8 +1148,11 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return;
         }
 
+        // DXC は、実行時の添字で参照する配列の要素が候補に含まれる場合に、条件ではなく使用する位置で報告する。
+        bool isAtAccess = !_usesFxc && roots.Any(r => r.EndsWith(']') && r[r.IndexOf('[')..].Any(c => c is not ('[' or ']') && !char.IsAsciiDigit(c)));
+
         Add(
-            value.Origin is { } origin && compilation.IsReportable(origin) ? origin : access,
+            !isAtAccess && value.Origin is { } origin && compilation.IsReportable(origin) ? origin : access,
             access,
             [.. roots.Where(r => r != Unassigned)],
             rejecting,
@@ -1100,12 +1179,13 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return HlslCompilerSet.None;
         }
 
-        return (program.Unit.Target is { Major: < 6 } or { Major: 6, Minor: < 6 } ? HlslCompilerSet.Dxc : HlslCompilerSet.None)
+        return (HlslShaderModels.OfDxc(compilation, program) is < 66 ? HlslCompilerSet.Dxc : HlslCompilerSet.None)
             | (named == 0 ? HlslCompilerSet.Fxc : HlslCompilerSet.None);
     }
 
     private void Add(ShaderSyntaxNode node, ShaderSyntaxNode access, ImmutableArray<string> resources, HlslCompilerSet rejecting, FindingKind kind, Frame frame)
     {
+        rejecting = compilation.IsSlang ? rejecting : rejecting & compilers;
         ShaderSyntaxNode? place = node;
 
         for (Frame? current = frame; place is not null && !compilation.IsReportable(place); current = current.Caller)
@@ -1118,7 +1198,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             }
         }
 
-        if (place is not null && !_findings.Any(f => ReferenceEquals(f.Node, place)))
+        if (place is not null && rejecting != HlslCompilerSet.None && !_findings.Any(f => ReferenceEquals(f.Node, place)))
         {
             _findings.Add(new Finding(place, access, resources, rejecting, kind));
         }
@@ -1356,10 +1436,26 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     /// <summary>実行時に決まる添字の要素へ代入した後の、配列の値。特定できない場合は <see langword="null"/>。</summary>
     private Contents? AssignAnyElement(ExpressionSyntax target, Contents? value, Contents before, Frame frame)
     {
-        if (target is not ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax } element
-            || (CounterIndex(element.Index, frame) ?? Runtime(element.Index, frame)) is not { } indexed
-            || value is null
-            || !value.TryGetValue(string.Empty, out Value? assigned))
+        if (value is null || !value.TryGetValue(string.Empty, out Value? assigned))
+        {
+            return null;
+        }
+
+        ImmutableHashSet<ShaderSyntaxNode> indexed = [];
+        ExpressionSyntax array = target;
+
+        while (array is ElementAccessExpressionSyntax element)
+        {
+            if ((CounterIndex(element.Index, frame) ?? Runtime(element.Index, frame)) is not { } index)
+            {
+                return null;
+            }
+
+            indexed = indexed.Union(index);
+            array = element.Target;
+        }
+
+        if (array is not IdentifierExpressionSyntax)
         {
             return null;
         }
@@ -1397,7 +1493,87 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     }
 
     private long? IndexOf(ElementAccessExpressionSyntax element)
-        => Unwrap(element.Index) is LiteralExpressionSyntax literal && _binder.GetLiteralValues(literal.Token, element) is [{ } only] ? only.Value : null;
+        => Unwrap(element.Index) is LiteralExpressionSyntax literal && _binder.GetLiteralValues(literal.Token, element) is [{ } only] ? only.Value
+            : _constants.Evaluate(element.Index) is { IsInteger: true } constant ? (long)constant.Value
+            : Unwrap(element.Index) is InvocationExpressionSyntax call && ReturnedConstant(call) is { } returned ? (long)returned
+            : null;
+
+    /// <summary>定数だけを渡した呼び出しの、戻り値。条件で分岐して値を返すだけの関数を対象とする。</summary>
+    private double? ReturnedConstant(InvocationExpressionSyntax call)
+    {
+        ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
+
+        if (call.TargetName is not { } name || _binder.CallsNonGlobalFunction(call, name)
+            || compilation.GetFunctionDeclarations(name, program).Where(d => d.Body is not null).ToArray() is not [{ Parent: not TemplateDeclarationSyntax } function]
+            || function.ParameterList.ToArray() is not { } parameters || parameters.Length != arguments.Length
+            || parameters.Any(p => IsOutput(p) || WrittenIn(function).Contains(p.Name)))
+        {
+            return null;
+        }
+
+        List<ParameterSyntax> assumed = [];
+
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (_constants.Evaluate(arguments[i]) is { } passed && _constants.Convert(passed, parameters[i].Type.Name, literal: false) is { } converted && _constants.Assumed.TryAdd(parameters[i], converted.Value))
+            {
+                assumed.Add(parameters[i]);
+            }
+        }
+
+        (bool isKnown, double? result) = Run(function.Body!.Statements);
+
+        foreach (ParameterSyntax parameter in assumed)
+        {
+            _constants.Assumed.Remove(parameter);
+        }
+
+        return isKnown ? result : null;
+
+        // 値を返した場合は値を、次の文に進む場合は null を返す。
+        (bool IsKnown, double? Returned) Run(IEnumerable<StatementSyntax> statements)
+        {
+            foreach (StatementSyntax statement in statements)
+            {
+                (bool isKnown, double? value) = statement switch
+                {
+                    BlockStatementSyntax block => Run(block.Statements),
+                    LocalDeclarationStatementSyntax or EmptyStatementSyntax or SwitchLabelStatementSyntax => (true, null),
+                    ReturnStatementSyntax { Expression: { } expression } => _constants.Evaluate(expression) is { } constant && _constants.Convert(constant, function.ReturnType.Name, literal: false) is { } converted ? (true, converted.Value) : (false, null),
+                    IfStatementSyntax branch => Constant(branch.Condition) is not { } chosen ? (false, null) : chosen ? Run([branch.ThenStatement]) : branch.ElseStatement is { } other ? Run([other]) : (true, null),
+                    SwitchStatementSyntax body => Choose(body),
+                    _ => (false, (double?)null),
+                };
+
+                if (!isKnown || value is not null)
+                {
+                    return (isKnown, value);
+                }
+            }
+
+            return (true, null);
+        }
+
+        (bool IsKnown, double? Returned) Choose(SwitchStatementSyntax body)
+        {
+            if (_constants.Evaluate(body.Expression) is not { } selected)
+            {
+                return (false, null);
+            }
+
+            StatementSyntax[] statements = [.. body.Statements];
+            double?[] labels = [.. statements.Select(s => s is SwitchLabelStatementSyntax { Value: { } value } ? _constants.Evaluate(value)?.Value : null)];
+
+            if (statements.Where((s, i) => s is SwitchLabelStatementSyntax { Value: not null } && labels[i] is null).Any())
+            {
+                return (false, null);
+            }
+
+            int start = Array.IndexOf(labels, selected.Value);
+            start = start >= 0 ? start : Array.FindIndex(statements, s => s is SwitchLabelStatementSyntax { Value: null });
+            return start < 0 ? (true, null) : Run(statements.Skip(start).TakeWhile(s => s is not JumpStatementSyntax { Keyword.Text: "break" }));
+        }
+    }
 
     private static ExpressionSyntax Unwrap(ExpressionSyntax expression)
         => expression is ParenthesizedExpressionSyntax parenthesized ? Unwrap(parenthesized.Expression) : expression;
@@ -1452,7 +1628,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 }
 
                 return Resolve(conditional.WhenTrue, state, frame) is { } whenTrue && Resolve(conditional.WhenFalse, state, frame) is { } whenFalse
-                    ? Join(whenTrue, whenFalse, Runtime(conditional.Condition, frame), conditional.Condition)
+                    ? Join(whenTrue, whenFalse, Runtime(conditional.Condition, frame) ?? ComparedCounter(conditional.Condition, frame), conditional.Condition)
                     : null;
 
             case InitializerListExpressionSyntax list when list.Parent is VariableDeclaratorSyntax { AllArrayRanks.IsEmpty: false }:
@@ -1596,7 +1772,16 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             }
         }
 
+        // 呼び出しごとに渡した定数で、呼び出す関数の中の条件を判定する。
+        ParameterSyntax[] constant = [.. parameters.Where((p, i) => !IsOutput(p) && p.AllArrayRanks.IsEmpty && !WrittenIn(function).Contains(p.Name) && !_constants.Assumed.ContainsKey(p)
+            && _constants.Evaluate(arguments[i]) is { } passed && _constants.Convert(passed, p.Type.Name, literal: false) is { } converted && _constants.Assumed.TryAdd(p, converted.Value))];
         State? end = Execute(function.Body!, inner, called);
+
+        foreach (ParameterSyntax parameter in constant)
+        {
+            _constants.Assumed.Remove(parameter);
+        }
+
         List<(State State, Contents? Value, ShaderSyntaxNode? Statement)> exits = [.. called.Returns];
 
         if (end is not null)
@@ -1771,13 +1956,21 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return;
         }
 
-        HlslCompilerSet rejecting = HlslCompilerSet.Fxc | (HlslShaderModels.Of(program) is < 67 ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
+        HlslCompilerSet rejecting = HlslCompilerSet.Fxc | (HlslShaderModels.OfDxc(compilation, program) is < 67 ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
 
         // 1 次元のテクスチャでは、2 つ目以降の成分は使用されない。
         bool truncated = TypeOf(((MemberAccessExpressionSyntax)invocation.Target).Target) is { Name: "Texture1D" or "Texture1DArray" }
             && !(TypeOf(offset) is { IsArray: false } type && compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar);
 
-        if ((truncated ? Runtime(offset, frame) : RuntimeOffset(offset, frame)) is { } dependencies)
+        ImmutableHashSet<ShaderSyntaxNode>? dependencies = truncated ? Runtime(offset, frame) : RuntimeOffset(offset, frame);
+
+        // 回数が決まるループは、オフセットを決めるために展開される。
+        if (dependencies?.Overlaps(_unrolledForOffset) == true)
+        {
+            dependencies = dependencies.Except(_unrolledForOffset) is { IsEmpty: false } remaining ? remaining : null;
+        }
+
+        if (dependencies is not null)
         {
             _selectedBy = dependencies;
 
@@ -1811,7 +2004,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 return RuntimeOffset(cast.Operand, frame);
 
             case InvocationExpressionSyntax { TargetName: { } name } constructor when compilation.TypeSystem.TryDescribeNumeric(name, out _):
-                return constructor.ArgumentExpressions.Select(a => RuntimeOffset(a, frame)).FirstOrDefault(d => d is not null);
+                return constructor.ArgumentExpressions.Select(a => RuntimeOffset(a, frame)).Where(d => d is not null).OrderBy(d => d!.Overlaps(_unrolledForOffset)).FirstOrDefault();
 
             // リソースから読み取った値。
             case ElementAccessExpressionSyntax element when IsResource(element.Target):
@@ -1871,14 +2064,53 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
     /// <summary>展開されないループの変数と、最初の値より後の定数の比較か。結果は繰り返しごとに異なる。</summary>
     private ImmutableHashSet<ShaderSyntaxNode>? ComparedCounter(ExpressionSyntax condition, Frame frame)
-        => Unwrap(condition) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "==" or "!=", Left: IdentifierExpressionSyntax identifier, Right: LiteralExpressionSyntax limit } comparison
+        => VaryingCounter(condition, frame) ?? (Unwrap(condition) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "==" or "!=", Left: IdentifierExpressionSyntax identifier, Right: LiteralExpressionSyntax limit } comparison
             && _binder.ResolveName(identifier) is { Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: LiteralExpressionSyntax start } counter }] }
             && frame.KeptCounters.Contains(counter)
             && _binder.GetLiteralValues(start.Token, counter) is [{ } first]
             && _binder.GetLiteralValues(limit.Token, comparison) is [{ } last]
             && (last.Value > first.Value || (last.Value == first.Value && comparison.OperatorToken.Text is "==" or "!="))
                 ? [counter]
-                : null;
+                : null);
+
+    /// <summary>回数の決まった展開されないループで、条件の結果が繰り返しごとに異なる場合の、ループの変数。</summary>
+    private ImmutableHashSet<ShaderSyntaxNode>? VaryingCounter(ExpressionSyntax condition, Frame frame)
+    {
+        if (condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Select(i => _binder.ResolveName(i)).Select(r => r.Candidates is [{ } only] ? only.Declarator : null).FirstOrDefault(d => d is not null && frame.KeptCounters.Contains(d))
+                is not VariableDeclaratorSyntax { Parent.Parent: ForStatementSyntax loop } counter
+            || IndexRangeAnalyzer.ValuesOf(loop, _constants, stopAt: 64) is not { } values)
+        {
+            return null;
+        }
+
+        bool? first = null;
+
+        try
+        {
+            foreach (double value in values)
+            {
+                _constants.Assumed[counter] = value;
+
+                if (Constant(condition) is not { } result)
+                {
+                    return null;
+                }
+
+                if (first is not null && first != result)
+                {
+                    return [counter];
+                }
+
+                first = result;
+            }
+
+            return null;
+        }
+        finally
+        {
+            _constants.Assumed.Remove(counter);
+        }
+    }
 
     /// <summary>局所変数の値が、使用する前の <c>if</c> の条件によって異なるリテラルになる場合の、その <c>if</c>。</summary>
     private IfStatementSyntax? BranchOf(IdentifierExpressionSyntax identifier, FunctionDeclarationSyntax function)
@@ -2231,12 +2463,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     }
 
     /// <summary>条件が定数の場合の値。</summary>
-    private static bool? Constant(ExpressionSyntax condition) => Unwrap(condition) switch
-    {
-        LiteralExpressionSyntax { Token.Text: "true" } or IdentifierExpressionSyntax { Name: "true" } => true,
-        LiteralExpressionSyntax { Token.Text: "false" } or IdentifierExpressionSyntax { Name: "false" } => false,
-        _ => null,
-    };
+    private bool? Constant(ExpressionSyntax condition) => _constants.Evaluate(condition) is { } value ? value.Value != 0 : null;
 
     /// <summary><c>for</c> で宣言した、ただ 1 つの変数。</summary>
     private static VariableDeclaratorSyntax? CounterOf(ForStatementSyntax? loop)
@@ -2301,9 +2528,9 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         if (resolved.Kind == DeclaredNameKind.Global)
         {
-            return candidate.Declarator is VariableDeclaratorSyntax { Initializer: null, Parent: VariableDeclarationSyntax global }
+            // static でないグローバル変数は、const と初期値を書いても定数バッファーの変数である。
+            return candidate.Declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax global }
                 && !global.HasModifier("static")
-                && !global.HasModifier("const")
                     ? [candidate.Declarator]
                     : null;
         }
@@ -2390,6 +2617,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return Constant(other) == (symbol == "&&") ? dependencies : null;
         }
 
+        // 展開されないループの変数との比較は、繰り返しごとに結果が異なる。
+        if (symbol is "==" or "!=" or "<" or ">" or "<=" or ">="
+            && other is IdentifierExpressionSyntax kept
+            && _binder.ResolveName(kept) is { Candidates: [{ } keptVariable] }
+            && frame.KeptCounters.Contains(keptVariable.Declarator))
+        {
+            return dependencies;
+        }
+
         if (symbol is "==" or "!=" or "<" or ">" or "<=" or ">="
             && CountedVariable(other, frame) is { } repeated
             && (symbol is "==" or "!=" || frame.Counters.ContainsKey(repeated)))
@@ -2410,6 +2646,9 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             case "*" or "/" or "&" or "|":
                 return IsNonZero(literal) ? dependencies : null;
 
+            case "%":
+                return left is not null && IsNonZero(literal) && literal.Token.Text.TrimEnd('u', 'U') != "1" ? dependencies : null;
+
             case "==" or "!=" or "<" or ">" or "<=" or ">=":
                 bool zero = !IsNonZero(literal);
 
@@ -2424,7 +2663,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                     return null;
                 }
 
-                if (Unwrap(dynamic) is BinaryExpressionSyntax { OperatorToken.Text: "&" or "|" or "/" or "*" } && !(zero && symbol is "==" or "!="))
+                if (Unwrap(dynamic) is BinaryExpressionSyntax { OperatorToken.Text: "&" or "|" or "/" or "*" or "%" } && !(zero && symbol is "==" or "!="))
                 {
                     return null;
                 }

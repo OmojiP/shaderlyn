@@ -298,7 +298,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>資源の型の名前 (テクスチャ・バッファー・サンプラー)。</summary>
-    private static bool IsResourceName(string name)
+    internal static bool IsResourceName(string name)
         => name.StartsWith("Texture", StringComparison.Ordinal) || name.StartsWith("RWTexture", StringComparison.Ordinal)
            || name.EndsWith("StructuredBuffer", StringComparison.Ordinal) || name.EndsWith("ByteAddressBuffer", StringComparison.Ordinal)
            || name is "Buffer" or "RWBuffer" or "SamplerState" or "SamplerComparisonState" or "RaytracingAccelerationStructure";

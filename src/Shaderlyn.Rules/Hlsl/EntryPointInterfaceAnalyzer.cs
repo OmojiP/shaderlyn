@@ -77,7 +77,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             {
                 if (program.Unit.Target is { Stage: HlslShaderStage.Library, IsOfflineLibrary: false })
                 {
-                    foreach (FunctionDeclarationSyntax function in functions.Where(f => HlslExports.IsExported(program, f)))
+                    foreach (FunctionDeclarationSyntax function in functions.Where(f => HlslLibrary.IsExported(program, f)))
                     {
                         CheckExportedResources(compilation, program, function, "外部へ公開する関数", reported);
                     }
@@ -85,6 +85,14 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                     foreach (FunctionDeclarationSyntax function in UndefinedCallees(compilation, program, functions))
                     {
                         CheckExportedResources(compilation, program, function, "定義が存在しない関数", reported);
+                    }
+                }
+
+                if (program.Unit.Target is { Stage: not HlslShaderStage.Library })
+                {
+                    foreach (FunctionDeclarationSyntax function in functions.Where(f => !entries.Contains(f)))
+                    {
+                        CheckDeclaredStage(compilation, program, function, reported);
                     }
                 }
 
@@ -153,6 +161,41 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         {
             string text = $"値を返さない関数 '{function.Name}' には、セマンティクス '{semantic.Name}' を付けられません。" + rejecting.Suffix(compilers);
             reported.AddConditional(program, function, SymbolCondition.Always, HlslRuleDescriptors.InvalidEntryPointSignature, location, text, when => [ConditionalReports.Describe(when) + text]);
+        }
+    }
+
+    /// <summary>1 つのステージを指定したコンパイルで、エントリポイントでない関数の、<c>[shader]</c> のステージに必要な属性を検査する。</summary>
+    /// <remarks>DXC 1.8 以降が検査する。<c>[outputcontrolpoints]</c> は 1.10 から検査する。</remarks>
+    private static void CheckDeclaredStage(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function, ReportedLocations reported)
+    {
+        if (function.Attributes.FirstOrDefault(a => a.Is("shader")) is not { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
+            || SystemValueSemanticAnalyzer.StageOfAttribute(literal.Text.Trim('"')) is not { } stage)
+        {
+            return;
+        }
+
+        IHlslEnvironment? environment = compilation.Environment as IHlslEnvironment;
+        int?[] versions = program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty
+            ? [environment is null ? int.MaxValue : environment.GetDxilCompilerVersion(null)]
+            : [.. CompileTargets.Reaching(compilation, function, program).Where(t => t.Dialect.Compiler == HlslCompiler.Dxc).Select(t => environment?.GetDxilCompilerVersion(t))];
+
+        if (versions.Min() is not { } version || version < 108)
+        {
+            return;
+        }
+
+        (string Name, string Example)[] required = stage switch
+        {
+            HlslShaderStage.Hull => [("patchconstantfunc", "patchconstantfunc(\"関数の名前\")"), ("outputtopology", "outputtopology(\"triangle_cw\")"), .. version >= 110 ? [("outputcontrolpoints", "outputcontrolpoints(n)")] : Array.Empty<(string, string)>()],
+            HlslShaderStage.Geometry => [("maxvertexcount", "maxvertexcount(n)")],
+            HlslShaderStage.Mesh => [("numthreads", "numthreads(x, y, z)"), ("outputtopology", "outputtopology(\"triangle\")")],
+            HlslShaderStage.Amplification => [("numthreads", "numthreads(x, y, z)")],
+            _ => [],
+        };
+
+        foreach ((string name, string example) in required.Where(r => !function.Attributes.Any(a => a.Is(r.Name))))
+        {
+            ReportDxc(compilation, program, function, function.NameToken, $"[shader({literal.Text})] を付けた関数 '{function.Name}' に [{example}] の属性がありません。エントリポイントでない場合も必要です。", reported);
         }
     }
 
@@ -306,6 +349,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             }
             else if (parameter.IsArray
                 || compilation.TypeSystem.TryDescribeNumeric(parameter.Type.Name, out _)
+                || (parameter.Type.AliasOf ?? parameter.Type.NameToken.Text).Split('<')[0].Trim() is "PointStream" or "LineStream" or "TriangleStream" or "InputPatch" or "OutputPatch"
                 || ResourceElementTypeAnalyzer.FindResource(compilation, program, parameter, parameter.Type.NameToken.Text) is not null)
             {
                 ReportDxc(compilation, program, parameter, parameter.NameToken, $"{expected[i]}の仮引数 '{parameter.Name}' の型は、数値のフィールドだけを持つ構造体にしてください。", reported);
@@ -321,7 +365,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 
         foreach (IGrouping<string, AttributeSyntax> attributes in function.Attributes.GroupBy(a => a.Name.ToLowerInvariant()).Where(g => g.Key is "shader" or "wavesize"))
         {
-            AttributeSyntax? first = null;
+            List<AttributeSyntax> valid = [];
 
             foreach (AttributeSyntax attribute in attributes)
             {
@@ -357,12 +401,13 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                     Report(attribute, $"{compiled} としてコンパイルするエントリポイント '{function.Name}' に、[shader({named.Text})] を付けることはできません。");
                 }
 
-                first ??= attribute;
+                valid.Add(attribute);
+            }
 
-                if (Text(first) != Text(attribute))
-                {
-                    Report(first, $"[{Text(first)}] と [{Text(attribute)}] を、同じ関数に付けることはできません。");
-                }
+            // DXC は、最後に書いた属性と値の異なるものを、それぞれ誤りにする。
+            foreach (AttributeSyntax attribute in valid.Where(a => Text(a) != Text(valid[^1])))
+            {
+                Report(attribute, $"[{Text(attribute)}] と [{Text(valid[^1])}] を、同じ関数に付けることはできません。");
             }
         }
 
@@ -433,6 +478,12 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 CheckSignatures(function);
             }
 
+            if (stage is not (HlslShaderStage.Hull or HlslShaderStage.Geometry) && function.ParameterList.FirstOrDefault(p => p.Type.Name == "InputPatch") is { } patch)
+            {
+                Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, patch.NameToken, HlslCompilerSet.Fxc,
+                    "InputPatch を入力に使用できるのは、ハルシェーダーとジオメトリシェーダーだけです。");
+            }
+
             switch (stage)
             {
                 case HlslShaderStage.Mesh:
@@ -471,6 +522,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 case HlslShaderStage.Domain:
                     CheckChoice(function, "domain", "ドメインシェーダー", "tri", "quad", "isoline");
                     CheckTessellationFactors(function, Find(function, "domain"), isOutput: false);
+                    CheckPatchDirections(function);
                     break;
             }
         }
@@ -947,6 +999,16 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                     CheckValueTypes(target, isPatchConstant: true);
                     CheckTessellationFactors(target, Find(function, "domain"), isOutput: true);
                     patchConstant = target;
+                }
+                else
+                {
+                    patchConstant = null;
+                }
+
+                // DXC は、多重定義のうち使用しない関数のパッチの仮引数も検査する。
+                foreach (FunctionDeclarationSyntax overload in targets.Where(t => !ReferenceEquals(t, patchConstant)))
+                {
+                    CheckPatchDirections(overload);
                 }
             }
 

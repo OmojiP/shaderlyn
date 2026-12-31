@@ -71,6 +71,22 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
                     $"'{variable.Name}' の型に含まれる vector の要素に {element} は使用できません。要素にはスカラーの型を使用してください。"));
             }
 
+            // 仮引数の値を読み取る場合は、仮引数の宣言に誤りを出力する (E55200)。
+            foreach (FunctionDeclarationSyntax function in functions)
+            {
+                foreach (ParameterSyntax parameter in function.ParameterList.Where(p => ElementOf(p.Type) is { } nested && !char.IsAsciiDigit(nested[0])))
+                {
+                    if (parameter.NameToken is { } name && compilation.IsReportable(name) && name.GetLocation() is { } at
+                        && function.Body!.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == parameter.Name && outputs.IsOutput(program, Whole(i)))
+                        && !IsConstantOnly(program, function, parameter)
+                        && reported.Add(at))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.InvalidDeclarationType, at,
+                            $"'{parameter.Name}' の型に含まれる vector の要素に {ElementOf(parameter.Type)} は使用できません。要素にはスカラーの型を使用してください。"));
+                    }
+                }
+            }
+
             string? ElementOf(TypeSyntax type)
             {
                 if (!elements.TryGetValue(type, out string? element))
@@ -82,6 +98,23 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
                 return element;
             }
         }
+
+        static ExpressionSyntax Whole(IdentifierExpressionSyntax identifier)
+        {
+            ExpressionSyntax read = identifier;
+
+            while (read.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax && read.Parent.ChildNodes().First() == read)
+            {
+                read = (ExpressionSyntax)read.Parent;
+            }
+
+            return read;
+        }
+
+        // どの呼び出しも、同じ名前の関数が複数あるなど、呼び出しを特定できないか。
+        bool IsConstantOnly(AnalyzedProgram program, FunctionDeclarationSyntax function, ParameterSyntax parameter)
+            => program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Count(f => f.Name == function.Name) != 1
+               || !program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => c.TargetName == function.Name);
 
         // static const の変数は、値に置き換わる。
         bool IsGlobalUse(VariableDeclarationSyntax declaration, AnalyzedProgram program, IdentifierExpressionSyntax identifier)

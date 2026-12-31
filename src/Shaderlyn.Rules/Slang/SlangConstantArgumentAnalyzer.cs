@@ -62,6 +62,11 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
                 CheckForceUnroll(context, compilation, binder, loop);
             }
 
+            foreach (WhileStatementSyntax loop in program.Tree.Root.DescendantNodesAndSelf().OfType<WhileStatementSyntax>())
+            {
+                CheckForceUnroll(context, compilation, binder, loop);
+            }
+
             foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
                 // __floatAsInt(1.5) の実引数は、浮動小数のリテラル (と、その符号を変えたもの) でなければならない (E30084・E30085)。
@@ -179,6 +184,37 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
 
         context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.LoopNeedsIterationCount, location,
             $"[ForceUnroll] のループの回数が決まらないので、展開できません (条件で比較する値に{nonConstant.What}を使用しています)。回数が決まらない場合は [ForceUnroll] を外してください。"));
+    }
+
+    /// <summary>while のループが、[ForceUnroll] の回数で終わるかを検査する。</summary>
+    private static void CheckForceUnroll(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, ExpressionTypeBinder binder, WhileStatementSyntax loop)
+    {
+        if (loop.Attributes.IsDefaultOrEmpty
+            || loop.Attributes.FirstOrDefault(a => a.Name == "ForceUnroll") is not { } attribute
+            || loop.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function
+            || !compilation.IsReportable(loop.WhileKeyword)
+            || loop.WhileKeyword.GetLocation() is not { } location)
+        {
+            return;
+        }
+
+        int? iterations = null;
+
+        if (!attribute.ArgumentTokens.IsDefaultOrEmpty)
+        {
+            if (attribute.ArgumentTokens is not [{ Kind: ShaderSyntaxKind.NumericLiteralToken } count] || !int.TryParse(count.Text, out int given) || given > 4096)
+            {
+                return;
+            }
+
+            iterations = given;
+        }
+
+        if (SlangUnrolledLoop.Exceeds(loop, iterations, function, name => FindNonConstant(binder, function, name, 0) is not null))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.LoopNeedsIterationCount, location,
+                $"[ForceUnroll] のループが{(iterations is { } times ? $" {times} 回の繰り返しで終わらない" : "終わる回数が決まらない")}ので、展開できません。回数が決まらない場合は [ForceUnroll] を外してください。"));
+        }
     }
 
     /// <summary>constexpr の仮引数への実引数を検査する。</summary>

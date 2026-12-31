@@ -96,6 +96,13 @@ internal sealed partial class HlslTemplates
             }
         }
 
+        if (function == "__builtin_LinAlg_Convert" && arguments is [var converted, var source, var from, var to])
+        {
+            return Evaluate([.. from.DescendantTokens()], call, bindings) is { } input && Evaluate([.. to.DescendantTokens()], call, bindings) is { } output
+                ? DescribeConvert(TypeOf(converted, bindings), TypeOf(source, bindings), input.Number, output.Number)
+                : null;
+        }
+
         return arguments is [var handle, var target, ..] && LinAlgMatrix.From(TypeOf(handle, bindings)) is { } first
             ? function[MatrixFunctionPrefix.Length..] switch
             {
@@ -104,6 +111,60 @@ internal sealed partial class HlslTemplates
                 _ => null,
             }
             : null;
+    }
+
+    /// <summary>要素の型の番号を指定してベクトルを変換する <c>Convert</c> の誤り。</summary>
+    /// <remarks>HLSL に対応する型のない要素は、32 ビットの整数に詰める。整数の符号は区別しない。</remarks>
+    private (FindingKind, string)? DescribeConvert(HlslTemplateType? result, HlslTemplateType? source, double input, double output)
+    {
+        foreach ((double number, string side) in new[] { (input, "変換元"), (output, "変換先") })
+        {
+            if (!(number >= 0 && number < MatrixComponents.Length) || MatrixComponents[(int)number].Size == 0)
+            {
+                string name = number >= 0 && number < MatrixComponents.Length ? $" ({MatrixComponents[(int)number].Name}) " : string.Empty;
+                return (FindingKind.LoadType, $"{side}の要素の型に {number}{name}は指定できません");
+            }
+        }
+
+        if (source is null || result is null || VectorOf(source) is not { } given || VectorOf(result) is not { } written)
+        {
+            return null;
+        }
+
+        foreach ((int number, string element, string side) in new[] { ((int)input, given.Element, "変換元"), ((int)output, written.Element, "変換先") })
+        {
+            string component = MatrixComponents[number].Name;
+            string required = IsPacked(number) ? "I32" : component.Replace('U', 'I');
+
+            if (ComponentOf(element) is { } actual && actual != required)
+            {
+                return (FindingKind.LoadType, $"{side}のベクトルの要素の型 {element} は、指定した {component} と一致しません。{(IsPacked(number) ? "int か uint のベクトルを使用してください" : "同じ型のベクトルを使用してください")}");
+            }
+        }
+
+        int count = IsPacked((int)input) ? given.Count * 4 / MatrixComponents[(int)input].Size : given.Count;
+        int expected = IsPacked((int)output) ? ((count * MatrixComponents[(int)output].Size) + 3) / 4 : count;
+
+        return expected != written.Count
+            ? (FindingKind.LoadType, $"変換先のベクトルの成分は {written.Count} 個ですが、{expected} 個必要です")
+            : null;
+
+        static bool IsPacked(int component) => component >= 19;
+
+        static (string Element, int Count)? VectorOf(HlslTemplateType type) => type is { IsArray: false, Declaration: null, Name: not "matrix" } && Components(type) is { } count
+            ? (type.Name == "vector" ? type.Arguments[0].Type!.Name : type.Name, count)
+            : null;
+
+        string? ComponentOf(string element) => element switch
+        {
+            "int" or "uint" => "I32",
+            "int16_t" or "uint16_t" => "I16",
+            "int64_t" or "uint64_t" => "I64",
+            "float" => "F32",
+            "half" => IntrinsicArgumentTypeAnalyzer.SixteenBitTypes((HlslLanguageOptions)_program.Tree.Language) switch { true => "F16", false => "F32", null => null },
+            "double" => "F64",
+            _ => null,
+        };
     }
 
     /// <summary>行列を読み書きする <c>groupshared</c> の配列の、要素の型と大きさの誤り。</summary>

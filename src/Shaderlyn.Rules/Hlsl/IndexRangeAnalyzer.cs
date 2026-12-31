@@ -36,7 +36,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
         ConditionMap conditions = compilation.GetConditionMap();
         FxcReachability fxc = new(compilation);
         HlslOutputUse outputs = new(compilation);
-        Dictionary<AnalyzedProgram, (HlslAggregateTypes Types, HlslConstantEvaluator Constants)> modelOf = [];
+        Dictionary<AnalyzedProgram, (HlslAggregateTypes Types, HlslConstantEvaluator Constants, HlslConstantEvaluator Components, HlslNodeAnalyzer.Scope Scope)> modelOf = [];
         HashSet<(string File, int Start)> warnings = [];
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
@@ -52,12 +52,16 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
             if (!modelOf.TryGetValue(program, out var model))
             {
                 HlslAggregateTypes types = new(compilation, program);
-                modelOf.Add(program, model = (types, new HlslConstantEvaluator(compilation, program, types)));
+                modelOf.Add(program, model = (
+                    types,
+                    new HlslConstantEvaluator(compilation, program, types),
+                    new HlslConstantEvaluator(compilation, program, types) { ResolvesComponents = true },
+                    new HlslNodeAnalyzer.Scope(HlslRuleDescriptors.ArrayIndexOutOfBounds, compilation, program, HlslCompilerSets.Of(language), reported)));
             }
 
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
-            foreach ((SymbolCondition assumed, Violation found) in model.Types.Find(access, () => Find(program, language, compilers, model.Types, model.Constants, fxc, outputs, access)))
+            foreach ((SymbolCondition assumed, Violation found) in model.Types.Find(access, () => Find(program, language, compilers, model.Types, model.Constants, model.Components, model.Scope, fxc, outputs, access)))
             {
                 if (assumed.IsAlways && reported.Contains(location))
                 {
@@ -106,14 +110,18 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
         HlslCompilerSet compilers,
         HlslAggregateTypes types,
         HlslConstantEvaluator constants,
+        HlslConstantEvaluator components,
+        HlslNodeAnalyzer.Scope scope,
         FxcReachability fxc,
         HlslOutputUse outputs,
         ElementAccessExpressionSyntax access)
     {
-        HlslConstant? constant = constants.Evaluate(access.Index);
+        HlslConstant? constant = constants.Evaluate(access.Index) ?? components.Evaluate(access.Index);
+        bool isDxc2016 = language.Dialects is { IsDefaultOrEmpty: false } dialects
+            && dialects.All(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion == HlslLanguageVersion.Hlsl2016);
 
-        // 値が決まらない添字も、FXC はループの変数をたどって調べる。
-        if (constant is null && (!compilers.HasFlag(HlslCompilerSet.Fxc) || !access.Index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any()))
+        // 値が決まらない添字も、ループの変数をたどって調べる。DXC が調べるのは、リソースの配列だけである。
+        if (constant is null && (!(compilers.HasFlag(HlslCompilerSet.Fxc) || IsLocalResourceArray(outputs.BinderOf(program), access.Target)) || !access.Index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any()))
         {
             return [];
         }
@@ -125,8 +133,15 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
 
         if (constant is null)
         {
-            return fxc.IsCompiled(program, access) && !IsDead(access, constants, HlslConstantForm.Propagated) && FindInLoop(constants, access, length) is { } outside
-                ? [new Violation(Describe(access.Target), length, outside, HlslCompilerSet.Fxc, IsWarning: false)]
+            if (!fxc.IsCompiled(program, access))
+            {
+                return [];
+            }
+
+            long? inFxc = compilers.HasFlag(HlslCompilerSet.Fxc) && !IsDead(access, constants, HlslConstantForm.Propagated) ? FindInLoop(constants, access, length) : null;
+            long? inDxc = compilers.HasFlag(HlslCompilerSet.Dxc) && IsLocalResourceArray(outputs.BinderOf(program), access.Target) ? FindInUnrolledLoop(program, constants, access, length, isDxc2016) : null;
+            return (inFxc ?? inDxc) is { } outside
+                ? [new Violation(Describe(access.Target), length, outside, (inFxc is null ? HlslCompilerSet.None : HlslCompilerSet.Fxc) | (inDxc is null ? HlslCompilerSet.None : HlslCompilerSet.Dxc), IsWarning: false)]
                 : [];
         }
 
@@ -160,6 +175,17 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
             rejecting |= HlslCompilerSet.Dxc;
         }
 
+        // 範囲外の要素の値は不定になる。DXC は、不定の値を使用する演算を誤りにする。
+        if (compilers.HasFlag(HlslCompilerSet.Dxc)
+            && rejecting == HlslCompilerSet.None
+            && constant.Value.IsInteger
+            && !(HlslWrite.RootOf(access.Target) is { } root && IsConstantBufferValue(outputs.BinderOf(program), root))
+            && !IsDead(access, constants, HlslConstantForm.Propagated)
+            && UninitializedOperandAnalyzer.IsUndefinedOperand(access, scope))
+        {
+            rejecting |= HlslCompilerSet.Dxc;
+        }
+
         if (compilers.HasFlag(HlslCompilerSet.Fxc)
             && fxc.IsCompiled(program, access)
             && !IsDead(access, constants, HlslConstantForm.Propagated))
@@ -174,8 +200,63 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
                 length,
                 index,
                 rejecting,
-                target.IsArray && language.Dialects is { IsDefaultOrEmpty: false } dialects
-                    && dialects.All(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion == HlslLanguageVersion.Hlsl2016))];
+                target.IsArray && isDxc2016)];
+    }
+
+    /// <summary>リソースの、局所変数か仮引数の配列か。</summary>
+    private static bool IsLocalResourceArray(ExpressionTypeBinder binder, ExpressionSyntax target)
+        => target is IdentifierExpressionSyntax identifier
+           && binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ } candidate] }
+           && ResourceElementTypeAnalyzer.IsResource(candidate.Type.TypeName);
+
+    /// <summary>DXC が展開するループで、リソースの配列の範囲を超える添字の値。</summary>
+    /// <remarks>
+    /// <c>[unroll]</c> を付けたループでは、<c>if</c> で範囲を確認していても誤りになる。
+    /// 付けていないループは、繰り返しが 3 回以下の場合に展開され、実行される添字だけが誤りになる。
+    /// </remarks>
+    private static long? FindInUnrolledLoop(AnalyzedProgram program, HlslConstantEvaluator constants, ElementAccessExpressionSyntax access, int length, bool isDxc2016)
+    {
+        ForStatementSyntax? loop = access.Ancestors().TakeWhile(a => a is not FunctionDeclarationSyntax).OfType<ForStatementSyntax>()
+            .FirstOrDefault(l => l.Body.Span.Start <= access.Span.Start && CounterOf(l) is { } own && access.Index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == own.Name));
+
+        if (loop is null || CounterOf(loop) is not { } counter || ValuesOf(loop, constants) is not { } values
+            || HlslConstantEvaluator.FunctionOf(access)?.Body is not { } body || new HlslUnusedValue(constants, program).IsUnused(access, body))
+        {
+            return null;
+        }
+
+        bool isUnrolled = loop.Attributes.Any(a => a.Is("unroll"));
+
+        // HLSL 2016 では、範囲を超える添字がある場合に、[unroll] を無視してコンパイルする。
+        if (isUnrolled && isDxc2016)
+        {
+            return null;
+        }
+
+        if (!isUnrolled && (values.Count > 3 || HasJump(loop.Body) || !loop.Attributes.IsEmpty))
+        {
+            return null;
+        }
+
+        try
+        {
+            foreach (double value in values)
+            {
+                constants.Assumed[counter] = value;
+
+                if (constants.Evaluate(access.Index) is { IsInteger: true } index && (index.Value < 0 || index.Value >= length)
+                    && (isUnrolled || !IsDead(access, constants, HlslConstantForm.Propagated)))
+                {
+                    return (long)index.Value;
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            constants.Assumed.Remove(counter);
+        }
     }
 
     /// <summary>構造体を含まない、定数バッファの変数か。</summary>
@@ -427,7 +508,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
     internal static bool HasJump(StatementSyntax body)
         => body.DescendantNodesAndSelf().Any(n => n is ReturnStatementSyntax or JumpStatementSyntax);
 
-    private static VariableDeclaratorSyntax? CounterOf(ForStatementSyntax loop)
+    internal static VariableDeclaratorSyntax? CounterOf(ForStatementSyntax loop)
         => loop.Initializer is VariableDeclarationSyntax declaration && declaration.Variables.ToArray() is [{ IsArray: false } only] ? only : null;
 
     /// <summary><c>for (int i = 0; i &lt; 4; i++)</c> の形のループで、変数がとる値を順に求める。</summary>

@@ -7,6 +7,7 @@ using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Rules;
 using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Unreal;
@@ -1031,14 +1032,6 @@ public sealed partial record UnrealOptions
         }
     }
 
-    /// <summary>公開されている DXC に存在し、UE 5.5 に付属する DXC に存在しない関数・定数・型・名前空間 (5.5.4 で確認)。</summary>
-    private static readonly ImmutableHashSet<string> MissingIn5_5 = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
-        "isnormal", "DebugBreak", "GetGroupWaveIndex", "GetGroupWaveCount", "TriangleObjectPositions", "ClusterID", "dx", "auto",
-        "REORDER_SCOPE", "CLUSTER_ID_INVALID", "RAY_FLAG_FORCE_OMM_2_STATE",
-        "RAYQUERY_FLAG_NONE", "RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS", "RAYQUERY_FLAG_ALLOW_CLUSTERED_GEOMETRY",
-        "RAYTRACING_PIPELINE_FLAG_ALLOW_OPACITY_MICROMAPS", "RAYTRACING_PIPELINE_FLAG_ALLOW_CLUSTERED_GEOMETRY");
-
     /// <summary>この設定の、意味解析に渡す環境を作る。</summary>
     /// <param name="variants">どの単位にも共通する構成の空間 (パーミュテーション)。</param>
     /// <returns>環境。</returns>
@@ -1046,7 +1039,7 @@ public sealed partial record UnrealOptions
     {
         int? engineDefault = EngineHlsl2021Default;
         UnrealUniformBufferSelection? uniformBuffers = UnrealUniformBufferSelection.Create(GeneratedDirectory);
-        ImmutableHashSet<string> missing = EngineVersion is (5, 5) ? MissingIn5_5 : ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+        ImmutableHashSet<string> missing = EngineVersion is (5, 5) ? HlslMissingBuiltIns.Before1_9 : ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
         return new(new HlslEnvironmentOptions
         {
@@ -1081,8 +1074,14 @@ public sealed partial record UnrealOptions
 
             // 付属する DXC の制限は、確認した 5.5 だけで検査する。受け付けるものは、ほかのバージョンでも受け付けるものとして扱う。
             SupportsLongVectors = EngineVersion is not (5, 5),
+            SupportsBooleanResources = EngineVersion is not (5, 5),
+            SupportsSizeOfEnumerations = EngineVersion is not (5, 5),
             SupportsStructuresInTypedBuffers = true,
-            SupportsNonMemberOperators = true,
+            SupportsNonMemberOperators = EngineVersion is not (5, 5),
+
+            DxilCompilerVersion = !ShaderPlatform.StartsWith("PCD3D", StringComparison.Ordinal) ? null : EngineVersion is (5, 5) ? 108 : 110,
+            SupportsTextureBufferArrays = EngineVersion is not (5, 5) || !ShaderPlatform.StartsWith("PCD3D", StringComparison.Ordinal),
+            DxcShaderModel = ShaderPlatform == "PCD3D_SM6" ? 66 : null,
 
             // vk:: は、SPIR-V を出力する場合だけ宣言される。
             MissingBuiltIns = Compiler == HlslCompiler.Dxc && ShaderPlatform.StartsWith("PCD3D", StringComparison.Ordinal) ? missing.Add("vk") : missing,

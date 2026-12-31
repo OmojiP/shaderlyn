@@ -79,6 +79,9 @@ internal sealed class HlslNamespaces
             ? VisibleNamespaces(position.Index, position.Scope, []).Contains(name)
             : _usings.Any(u => u.IsNamespace && u.Name == name);
 
+    /// <summary>名前を <c>using</c> で取り込んでいるか。</summary>
+    public bool IsImported(string name) => _usings.Any(u => !u.IsNamespace && u.Name == name);
+
     /// <summary>識別子の宣言がすべて、参照できない名前空間の中にあるか。</summary>
     public bool Hides(IdentifierExpressionSyntax identifier)
     {
@@ -210,15 +213,22 @@ internal sealed class HlslNamespaces
             && !_compilation.UnanalyzedIdentifiers.Contains(access.Name)
             && !_program.Tree.PreprocessResult.Macros.ContainsKey(access.Name)
             && !(_owners.TryGetValue(access.Name, out HashSet<string>? owners) && owners.Contains(space))
-            && !(IsFxcOnly && IsBufferMember(space, access.Name));
+            && !IsBufferMember(space, access);
     }
 
-    /// <summary>FXC だけが、名前空間の中の <c>cbuffer</c> のメンバーを <c>N::x</c> で参照できる。</summary>
+    /// <summary>FXC だけでコンパイルするか。</summary>
     private bool IsFxcOnly => _program.Tree.Language is HlslLanguageOptions options && HlslCompilerSets.Of(options) == HlslCompilerSet.Fxc;
 
-    private bool IsBufferMember(string space, string name)
-        => _program.Tree.Root.DescendantNodesAndSelf().OfType<ConstantBufferDeclarationSyntax>()
-            .Any(b => b.Ancestors().OfType<NamespaceDeclarationSyntax>().Any(n => n.Name == space) && b.Fields.Any(f => f.Variables.Any(v => v.Name == name)));
+    /// <summary>名前空間の中の <c>cbuffer</c> のメンバーで、<c>N::x</c> で参照できるものか。</summary>
+    /// <remarks>DXC は、名前空間の最初の (<c>cbuffer</c> 以外の) 宣言より前にある <c>cbuffer</c> だけを参照できる。</remarks>
+    private bool IsBufferMember(string space, MemberAccessExpressionSyntax access)
+    {
+        NamespaceDeclarationSyntax[] spaces = [.. _program.Tree.Root.DescendantNodesAndSelf().OfType<NamespaceDeclarationSyntax>().Where(n => n.Name == space)];
+
+        return spaces.SelectMany(n => n.Members).OfType<ConstantBufferDeclarationSyntax>()
+            .Any(b => b.Fields.Any(f => f.Variables.Any(v => v.Name == access.Name))
+                && (IsFxcOnly || (spaces.SelectMany(n => n.Members).FirstOrDefault(d => d is not ConstantBufferDeclarationSyntax) is { } first && b.Span.Start < first.Span.Start && first.Span.Start < access.Span.Start)));
+    }
 
     /// <summary>宣言しなくても参照できる名前か、宣言の位置を特定できない名前か。</summary>
     private bool IsPredefined(string name)

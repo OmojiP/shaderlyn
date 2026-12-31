@@ -87,18 +87,61 @@ internal static class SlangCapabilityNames
         texturefootprintclamp vertex vk_mem_model wgsl
         """.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>一覧に存在する名前か。</summary>
-    public static bool IsKnown(string name) => Known.Contains(name) || Known.Contains("_" + name);
+    /// <summary>ステージの名前のうち、<c>__stage_switch</c> の <c>case</c> に書けるもの。</summary>
+    private static readonly FrozenSet<string> Stages = """
+        amplification anyhit callable closesthit compute dispatch domain fragment geometry hull intersection mesh miss raygen vertex _amplification _anyhit
+        _callable _closesthit _intersection _mesh _miss _node _raygen
+        """.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary><see cref="IsTargetCase"/> の先頭の文字で判定できない名前のうち、<c>__target_switch</c> の <c>case</c> に書けるもの。</summary>
+    private static readonly FrozenSet<string> TargetCases = """
+        GL_ARB_gpu_shader_int64 GL_NV_linear_swept_spheres GLSL_latest atomic_bfloat16 atomic_hlsl atomic_hlsl_nvapi atomic_hlsl_sm_6_6 c cooperative_matrix_2
+        cooperative_matrix_block_load cooperative_matrix_map_element cooperative_matrix_reduction cooperative_matrix_spirv
+        cooperative_matrix_tensor_addressing cpp cuda cuda_sm_1_0 dxil_lib glsl hlsl hlsl_2018 hlsl_nvapi llvm metal node nvapi optix_coopvec
+        optix_multilevel_traversal ser_dxr ser_dxr_raygen ser_dxr_raygen_closesthit_miss ser_hlsl_native ser_nvapi slangvm sm_latest spirv tensor_addressing
+        vk_mem_model wgsl
+        """.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>slangc が受け付ける名前か。</summary>
+    public static bool IsKnown(string name) => Known.Contains(name) || Known.Contains("_" + name) || (name.StartsWith('_') && Known.Contains(name[1..]) && HasInternalName(name[1..]));
+
+    /// <summary>先頭に <c>_</c> を付けた名前も存在するか。</summary>
+    private static bool HasInternalName(string name)
+        => (name.StartsWith("GL_", StringComparison.Ordinal) && !name.StartsWith("GL_EXT_ray_tracing_position_fetch_", StringComparison.Ordinal))
+           || ((name.StartsWith("sm_", StringComparison.Ordinal) || name.StartsWith("spirv_", StringComparison.Ordinal) || name.StartsWith("cuda_sm_", StringComparison.Ordinal))
+               && !name.EndsWith("_version", StringComparison.Ordinal))
+           || name is "meshshading" or "raygeneration" || Stages.Contains("_" + name);
+
+    /// <summary>存在しない名前の説明。</summary>
+    /// <returns>存在する名前か、数字だけが異なる名前が存在する場合は <see langword="null"/>。後者は、新しいバージョンで追加された可能性がある。</returns>
+    public static string? DescribeUnknown(string name)
+        => IsKnown(name) || Known.Any(k => WithoutDigits(k) == WithoutDigits(name))
+            ? null
+            : FindIntended(name) is { } intended
+                ? $"能力 '{name}' は存在しません。'{intended}' の書き間違いではありませんか。"
+                : $"能力 '{name}' は存在しません。";
+
+    /// <summary><c>__target_switch</c>・<c>__stage_switch</c> の <c>case</c> に書けない名前の説明 (E29110・E29115・E31100・E36109)。</summary>
+    /// <returns>書ける名前の場合は <see langword="null"/>。</returns>
+    public static string? DescribeCase(string name, bool isStage)
+        => !IsKnown(name)
+            ? DescribeUnknown(name)
+            : isStage
+                ? Stages.Contains(name) ? null : $"'{name}' は、__stage_switch の case に書けるステージの名前ではありません。"
+                : Stages.Contains(name)
+                    ? $"'{name}' はステージの名前です。__target_switch ではなく、__stage_switch の case に書いてください。"
+                    : IsTargetCase(name) ? null : $"'{name}' は、1 つのコンパイル先に決まらないため、__target_switch の case に書けません。";
+
+    private static bool IsTargetCase(string name)
+        => TargetCases.Contains(name) || name.StartsWith("SPV_", StringComparison.Ordinal) || name.StartsWith("spv", StringComparison.Ordinal)
+           || name.StartsWith("spirv_", StringComparison.Ordinal) || name.StartsWith("glsl_spirv_1_", StringComparison.Ordinal)
+           || name.StartsWith("metallib_", StringComparison.Ordinal) || (name.StartsWith('_') && name is not ("_meshshading" or "_raygeneration"));
 
     /// <summary>存在しない名前の、書き間違いと考えられる元の名前。</summary>
-    /// <param name="name"><c>[require(…)]</c> に書いた名前。</param>
-    /// <returns>元の名前。存在する名前か、似た名前が存在しない場合は <see langword="null"/>。</returns>
-    /// <remarks>新しいバージョンで追加された名前を報告しないように、数字だけが異なる名前は対象外にする。</remarks>
-    public static string? FindIntended(string name)
-        => Known.Contains(name) || Known.Contains(name.TrimStart('_')) || Known.Any(k => WithoutDigits(k) == WithoutDigits(name))
-            ? null
-            : Known.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase))
-              ?? (name.Length < 5 ? null : Known.Where(k => Math.Abs(k.Length - name.Length) <= 1 && IsWithinOneEdit(k, name)).Order(StringComparer.Ordinal).FirstOrDefault());
+    /// <returns>元の名前。似た名前が存在しない場合は <see langword="null"/>。</returns>
+    private static string? FindIntended(string name)
+        => Known.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase))
+           ?? (name.Length < 5 ? null : Known.Where(k => Math.Abs(k.Length - name.Length) <= 1 && IsWithinOneEdit(k, name)).Order(StringComparer.Ordinal).FirstOrDefault());
 
     private static string WithoutDigits(string name) => string.Concat(name.Where(c => !char.IsAsciiDigit(c)));
 

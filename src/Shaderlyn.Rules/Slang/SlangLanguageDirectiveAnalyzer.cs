@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+using Shaderlyn.CFamily;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
@@ -12,15 +14,15 @@ namespace Shaderlyn.Rules.Slang;
 /// <remarks>
 /// slangc 2026.19 のバージョン指定と別名に基づく。202c の <c>import glsl;</c> も報告する。
 /// <c>#include</c> を含む翻訳単位内で、Slang と GLSL の指令の混在や異なるバージョン指定を報告する。
-/// <c>__include</c> の別ファイル間の不一致は対象外。
+/// <c>__include</c> で取り込むファイルは、<c>#version</c> の有無だけを検査する。
 /// </remarks>
-internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.LanguageDirective];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.LanguageDirective, ShaderDescriptors.RecoverableSyntaxError];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -31,6 +33,19 @@ internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
         }
 
         HashSet<ShaderSyntaxToken> reported = new(ReferenceEqualityComparer.Instance);
+        HashSet<Location> reportedIncludes = [];
+
+        // 行の継続の後ろに、次の行が存在しない (E10011) か、空白が続く (E10000)。
+        string source = compilation.Text.ToString();
+
+        foreach (Match match in source.Contains('\\') ? BrokenContinuation().Matches(source) : Enumerable.Empty<Match>())
+        {
+            if (match.Groups["mark"] is { Success: true } mark)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(ShaderDescriptors.RecoverableSyntaxError, Location.Create(compilation.Text, new Core.Text.TextSpan(mark.Index, 1)),
+                    match.Groups["space"].Success ? "行を続ける '\\' の後ろに、空白は書けません。" : "ファイルの最後の行に、行を続ける '\\' を書けません。"));
+            }
+        }
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
@@ -92,6 +107,22 @@ internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            // __include で取り込むファイルは、取り込む側と同じ言語として解析される (E00121・E00123)。
+            if (firstLanguage is null || firstIsSlang)
+            {
+                foreach (IncludeReference part in program.Tree.PreprocessResult.Includes.Where(r => r.ResolvedFilePath is not null
+                    && program.Tree.PreprocessResult.Tokens.Any(t => t.Text == "__include" && t.Span == r.Location.Span && ReferenceEquals(t.Source, r.Location.Source))))
+                {
+                    ShaderSyntaxToken? inside = program.Tree.PreprocessResult.Tokens.FirstOrDefault(t => t.Source.FilePath is { } path && string.Equals(Path.GetFullPath(path), Path.GetFullPath(part.ResolvedFilePath!), StringComparison.OrdinalIgnoreCase));
+
+                    if (inside is not null && VersionDirective().IsMatch(inside.Source.ToString()) && reportedIncludes.Add(part.Location))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.LanguageDirective, part.Location,
+                            $"{Path.GetFileName(part.ResolvedFilePath)} は #version で GLSL を選んでいるため、Slang のファイルに取り込めません。#version を削除してください。"));
+                    }
+                }
+            }
+
             // 202c では、組み込みのモジュール glsl を取り込めない (E00124)。
             if (firstVersion is { Version: "202c" })
             {
@@ -115,6 +146,14 @@ internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary>コメントと文字列の外の、次の行へ続かない <c>\</c> (<c>mark</c>)。</summary>
+    [GeneratedRegex(@"//(?:\\\r?\n|[^\n])*|/\*.*?\*/|""(?:\\.|[^""\\\n])*""|(?<mark>\\)(?:(?<space>[ \t]+)(?=\r?\n)|\r?\n\z)", RegexOptions.Singleline)]
+    private static partial Regex BrokenContinuation();
+
+    /// <summary>コメントより後ろの、最初の指令が <c>#version</c> か。</summary>
+    [GeneratedRegex(@"\A(?:\s|//[^\n]*\n|/\*.*?\*/)*#[ \t]*version\b", RegexOptions.Singleline)]
+    private static partial Regex VersionDirective();
 
     /// <summary>指令の位置の説明 (「3 行目の #language」)。</summary>
     private static string Describe(RecordedDirective directive)

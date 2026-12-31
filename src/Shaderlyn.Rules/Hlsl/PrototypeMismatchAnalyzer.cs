@@ -71,10 +71,10 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
 
             bool isStatic = IsStatic(later);
 
-            // 構造体の外の定義には、static を付けない。
-            if (IsStatic(earlier) != isStatic && !later.IsMethodDefinition)
+            // DXC は、構造体の外の定義に static を付けたかを区別しない。
+            if (IsStatic(earlier) != isStatic)
             {
-                scope.Report(later, later.NameToken, fxc | (isStatic ? HlslCompilerSet.Dxc : HlslCompilerSet.None), $"関数 '{later.Name}' の static の有無が、{place}の宣言と一致しません", when);
+                scope.Report(later, later.NameToken, fxc | (isStatic && !later.IsMethodDefinition ? HlslCompilerSet.Dxc : HlslCompilerSet.None), $"関数 '{later.Name}' の static の有無が、{place}の宣言と一致しません", when);
                 return;
             }
 

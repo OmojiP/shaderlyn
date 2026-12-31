@@ -157,12 +157,12 @@ public sealed class ArrayValueTests
         }
     }
 
-    /// <summary>#if の選択肢ごとに異なる長さで定義した typedef は、長さを特定しない。</summary>
+    /// <summary>異なる長さで再定義した typedef は、再定義だけを報告し、長さを特定しない。</summary>
     [Fact]
-    public void 異なる内容で再定義したtypedefは報告しない()
+    public void 異なる内容で再定義したtypedefの長さは特定しない()
     {
         string code = "typedef float A[2]; typedef float A[3]; RWBuffer<float> o; [numthreads(1, 1, 1)] void main() { A a; a[2] = 1; o[0] = a[2]; }";
-        Assert.DoesNotContain(HlslFileAnalysis.Analyze(code, "cs", fxc: false), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(["CF0314"], HlslFileAnalysis.Analyze(code, "cs", fxc: false).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
     }
 
     /// <summary>中身の並びが一致する配列は、形が違っても仮引数へ渡せる。</summary>

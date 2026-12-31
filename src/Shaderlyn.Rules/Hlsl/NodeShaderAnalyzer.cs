@@ -63,9 +63,12 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            foreach (FunctionDeclarationSyntax function in EntryPointAnalyzer.EnumerateFunctions(program))
+            // 仮引数の属性の誤りは、メソッドでも検査される。
+            foreach (FunctionDeclarationSyntax function in EntryPointAnalyzer.EnumerateFunctions(program)
+                .Concat(program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Parent is StructDeclarationSyntax && f.ParameterList.Any(p => !p.Attributes.IsEmpty))))
             {
-                if (function.IsDefinition && !function.Attributes.IsEmpty && compilation.IsReportable(function.NameToken))
+                if (compilation.IsReportable(function.NameToken)
+                    && ((function.IsDefinition && !function.Attributes.IsEmpty) || function.ParameterList.Any(p => !p.Attributes.IsEmpty)))
                 {
                     new Checker(compilation, program, function, HlslCompilerSets.Of(language), reported).Check();
                 }
@@ -88,6 +91,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
     {
         private readonly ConditionMap _conditions = compilation.GetConditionMap();
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
+        private readonly Lazy<HlslConstantEvaluator> _constants = new(() => new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)));
 
         public void Check()
         {
@@ -102,7 +106,20 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
-            CheckValues();
+            if (function.IsDefinition)
+            {
+                CheckValues();
+            }
+
+            foreach (ParameterSyntax parameter in function.ParameterList)
+            {
+                CheckRecordCounts(parameter);
+            }
+
+            if (!function.IsDefinition)
+            {
+                return;
+            }
 
             if (Find("shader") is not [{ ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } stage] } shader])
             {
@@ -187,28 +204,19 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
         {
             [{ Text: "-" }, { Kind: ShaderSyntaxKind.NumericLiteralToken } literal] => -LiteralValue(literal, function),
             [{ Kind: ShaderSyntaxKind.NumericLiteralToken } literal] => LiteralValue(literal, function),
-            [{ Kind: ShaderSyntaxKind.IdentifierToken } name] => ConstantValue(name.Text),
-            _ => null,
+            _ => HlslTokenExpression.Create([.. tokens], function, name => compilation.TypeSystem.TryDescribeNumeric(name, out _)) is { } expression
+                 && _constants.Value.Evaluate(expression) is { IsInteger: true, Form: not HlslConstantForm.Propagated } value
+                    ? (long)value.Value
+                    : null,
         };
 
         private long? LiteralValue(ShaderSyntaxToken token, ShaderSyntaxNode at)
             => _binder.GetLiteralValues(token, at) is [{ Condition.IsAlways: true, Value: var value }] ? value : null;
 
-        /// <summary>数値で初期化した、<c>static const</c> のグローバル変数の値。</summary>
-        private long? ConstantValue(string name)
-        {
-            VariableDeclaratorSyntax[] variables = [.. program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>()
-                .Where(d => d.HasModifier("static") && d.HasModifier("const") && _conditions.GetCondition(d).IsAlways)
-                .SelectMany(d => d.Variables)
-                .Where(v => v.Name == name)];
-
-            return variables is [{ Initializer: LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.NumericLiteralToken } literal } variable]
-                ? LiteralValue(literal.Token, variable)
-                : null;
-        }
-
         private void CheckNode()
         {
+            CheckCompletedRecords();
+
             if (function.ReturnType.Name != "void")
             {
                 Report(function.NameToken, "ノードシェーダーは値を返せません。戻り値の型を void にしてください。");
@@ -217,6 +225,11 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
             foreach (ParameterSyntax parameter in function.ParameterList)
             {
                 CheckParameterAttributes(parameter);
+
+                if (IsNodeObject(parameter) && !parameter.IsArray && UnusedArgumentOf(function, parameter, 0) is { } passed)
+                {
+                    Report(passed.FirstToken!, $"'{parameter.Name}' を渡した関数が、その仮引数を使用していません。呼び出しを最適化で取り除けず、コンパイルに失敗します。引数を渡さないか、仮引数を使用してください。");
+                }
 
                 if (Inputs.ContainsKey(parameter.Type.Name) && parameter.Type.Name != "RWDispatchNodeInputRecord"
                     && parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } record]
@@ -334,38 +347,67 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 
             foreach (ParameterSyntax parameter in function.ParameterList.Where(p => IsNodeObject(p) && !p.IsArray))
             {
-                if (parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } record])
+                if (parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } record] && GridsOf(record.Text) is { } grids)
                 {
-                    CheckDispatchGrids(record.Text);
+                    CheckDispatchGrids(record.Text, grids);
+                }
+                else if (FieldsOf(parameter) is { } fields)
+                {
+                    CheckDispatchGrids(string.Concat(parameter.Type.TemplateArguments.Select(t => t.Text)), fields);
                 }
             }
 
             if (launch == Broadcasting
                 && Find("nodemaxdispatchgrid") is [{ } maximum]
                 && (inputs.Length == 0
-                    || (inputs[0].Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } input] && GridsOf(input.Text) is [])))
+                    || (inputs[0].Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } input] ? GridsOf(input.Text)?.Count ?? FieldsOf(inputs[0])?.Length : FieldsOf(inputs[0])?.Length) == 0))
             {
                 Report(function.NameToken, $"[{maximum.Name}] を使用するノードシェーダー '{function.Name}' には、SV_DispatchGrid を付けたフィールドを持つ入力のレコードが必要です。");
             }
         }
 
         /// <summary>レコードの、<c>SV_DispatchGrid</c> を付けたフィールドの型と数を検査する。</summary>
-        private void CheckDispatchGrids(string record)
+        private void CheckDispatchGrids(string record, List<VariableDeclaratorSyntax> grids)
         {
-            if (GridsOf(record) is not { } grids)
-            {
-                return;
-            }
-
             if (grids.FirstOrDefault(g => !IsGridType(g)) is { } invalid)
             {
-                Report(invalid.NameToken, $"SV_DispatchGrid を付けるフィールド '{invalid.Name}' の型は、uint か uint16_t の、スカラー・3 成分までのベクトル・要素が 3 つまでの配列にしてください。");
+                ReportGridType(invalid);
             }
             else if (grids.Count > 1)
             {
                 Report(grids[1].NameToken, $"レコード '{record}' に、SV_DispatchGrid を付けたフィールドが 2 つ以上あります。");
             }
         }
+
+        /// <summary>テンプレートの引数を当てはめたレコードの、<c>SV_DispatchGrid</c> を付けたフィールドを検査する。</summary>
+        private void CheckDispatchGrids(string record, ImmutableArray<HlslTemplates.ResolvedField> grids)
+        {
+            foreach (HlslTemplates.ResolvedField grid in grids)
+            {
+                HlslTemplateType element = grid.Type is { Name: "vector", Arguments: [{ Type: { } component }, _] } ? component : grid.Type;
+                double count = grid.Type is { IsArray: true, Dimensions: [{ } length] } ? length : grid.Type is { Name: "vector", Arguments: [_, { Value: { } size }] } ? size.Number : 1;
+
+                if (element.Declaration is not null || element.Name is not ("uint" or "uint16_t") || count > 3 || grid.Type.Dimensions.Length > (grid.Type.Name == "vector" ? 0 : 1))
+                {
+                    ReportGridType(grid.Variable);
+                    return;
+                }
+            }
+
+            if (grids.Length > 1)
+            {
+                Report(grids[1].Variable.NameToken, $"レコード '{record}' に、SV_DispatchGrid を付けたフィールドが 2 つ以上あります。");
+            }
+        }
+
+        private void ReportGridType(VariableDeclaratorSyntax field)
+            => Report(field.NameToken, $"SV_DispatchGrid を付けるフィールド '{field.Name}' の型は、uint か uint16_t の、スカラー・3 成分までのベクトル・要素が 3 つまでの配列にしてください。");
+
+        /// <summary>テンプレートを使用したレコードの、<c>SV_DispatchGrid</c> を付けたフィールド。特定できない場合は <see langword="null"/>。</summary>
+        private ImmutableArray<HlslTemplates.ResolvedField>? FieldsOf(ParameterSyntax parameter)
+            => HlslTemplates.For(compilation, program)?.FieldsOf(parameter.Type, ofElement: true) is { } fields
+                ? [.. fields.Where(f => f.Variable.Semantics.Any(s => s.Name == "SV_DispatchGrid"))]
+                : null;
 
         private bool IsGridType(VariableDeclaratorSyntax field)
         {
@@ -468,23 +510,6 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
-            // DXC は、同じ値の重複を受け付ける。
-            foreach (AttributeSyntax first in new[] { maximum, shared }.OfType<AttributeSyntax>())
-            {
-                if (parameter.Attributes.FirstOrDefault(a => a != first && a.Name.Equals(first.Name, StringComparison.OrdinalIgnoreCase)
-                    && (first == maximum
-                        ? ValueOf([.. a.ArgumentTokens]) is { } value && ValueOf([.. first.ArgumentTokens]) is { } known && value != known
-                        : a.ArgumentTokens is [{ } other] && first.ArgumentTokens is [{ } name] && other.Text != name.Text)) is { } conflicting)
-                {
-                    Report(conflicting.NameToken, $"同じ仮引数に、値の異なる [{first.Name}] を付けることはできません。");
-                }
-            }
-
-            if (maximum is not null && shared is not null)
-            {
-                Report(shared.NameToken, "[MaxRecords] と [MaxRecordsSharedWith] を、同じ仮引数に付けることはできません。");
-            }
-
             if (maximum is not null && !output && parameter.Type.Name is not ("GroupNodeInputRecords" or "RWGroupNodeInputRecords" or "EmptyNodeInput"))
             {
                 Report(maximum.NameToken, $"[{maximum.Name}] を付けられるのは、ノードの出力と、[NodeLaunch(\"{Coalescing}\")] の入力だけです。");
@@ -507,20 +532,90 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 Report(size.NameToken, "[UnboundedSparseNodes] を付けた仮引数の [NodeArraySize(n)] に指定できるのは、-1 だけです。");
             }
 
-            if (output && maximum is null && shared?.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } target])
+            if (output && maximum is null && shared?.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } target] && target.Text != parameter.Name
+                && !function.ParameterList.Any(p => p.Name == target.Text && !compilation.TypeSystem.TryDescribeNumeric(p.Type.Name, out _) && !Inputs.ContainsKey(p.Type.Name)))
             {
-                if (target.Text == parameter.Name)
+                Report(target, $"[MaxRecordsSharedWith] に指定した '{target.Text}' は、ノードの出力の仮引数ではありません。");
+            }
+        }
+
+        /// <summary>レコードの数を指定する属性の、重複と組み合わせを検査する。DXC は、ノードシェーダーでない関数の仮引数でも誤りにする。</summary>
+        private void CheckRecordCounts(ParameterSyntax parameter)
+        {
+            AttributeSyntax? maximum = Find(parameter, "maxrecords");
+            AttributeSyntax? shared = Find(parameter, "maxrecordssharedwith");
+
+            // DXC は、同じ値の重複を受け付ける。
+            foreach (AttributeSyntax first in new[] { maximum, shared }.OfType<AttributeSyntax>())
+            {
+                if (parameter.Attributes.FirstOrDefault(a => a != first && a.Name.Equals(first.Name, StringComparison.OrdinalIgnoreCase)
+                    && (first == maximum
+                        ? ValueOf([.. a.ArgumentTokens]) is { } value && ValueOf([.. first.ArgumentTokens]) is { } known && value != known
+                        : a.ArgumentTokens is [{ } other] && first.ArgumentTokens is [{ } name] && other.Text != name.Text)) is { } conflicting)
                 {
-                    Report(target, "[MaxRecordsSharedWith] に、属性を付けた仮引数自身は指定できません。");
+                    Report(conflicting.NameToken, $"同じ仮引数に、値の異なる [{first.Name}] を付けることはできません。");
                 }
-                else if (!function.ParameterList.Any(p => p.Name == target.Text && !compilation.TypeSystem.TryDescribeNumeric(p.Type.Name, out _) && !Inputs.ContainsKey(p.Type.Name)))
-                {
-                    Report(target, $"[MaxRecordsSharedWith] に指定した '{target.Text}' は、ノードの出力の仮引数ではありません。");
-                }
+            }
+
+            if (maximum is not null && shared is not null)
+            {
+                Report(shared.NameToken, "[MaxRecords] と [MaxRecordsSharedWith] を、同じ仮引数に付けることはできません。");
+            }
+
+            if (maximum is null && shared?.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } target] && target.Text == parameter.Name)
+            {
+                Report(target, "[MaxRecordsSharedWith] に、属性を付けた仮引数自身は指定できません。");
             }
         }
 
         private static bool IsNodeObject(ParameterSyntax parameter) => Inputs.ContainsKey(parameter.Type.Name) || Outputs.Contains(parameter.Type.Name);
+
+        /// <summary>ノードの仮引数を、それを使用しない関数の引数だけに使用する場合の、最初の引数。</summary>
+        private ExpressionSyntax? UnusedArgumentOf(FunctionDeclarationSyntax owner, ParameterSyntax parameter, int depth)
+        {
+            ExpressionSyntax[] uses = owner.Body is { } body && depth <= 8
+                ? [.. body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>()
+                    .Where(i => i.Name == parameter.Name && !StageRestrictedFeatureAnalyzer.MayBeRemoved(i, body, _constants.Value))]
+                : [];
+
+            return uses.Length > 0 && uses.All(IsUnused) ? uses[0] : null;
+
+            bool IsUnused(ExpressionSyntax use)
+                => use.Parent is InvocationExpressionSyntax call && !ReferenceEquals(call.Target, use)
+                   && CalleesOf(call) is { Length: > 0 } callees
+                   && callees.All(c => IsUnusedIn(c, call.ArgumentExpressions.TakeWhile(a => !ReferenceEquals(a, use)).Count()));
+
+            // テンプレートの関数は、同じ名前と仮引数の個数の関数をすべて調べる。
+            FunctionDeclarationSyntax[] CalleesOf(InvocationExpressionSyntax call)
+                => compilation.ResolveCallee(call, program) is { } resolved
+                    ? [resolved]
+                    : call.TargetName is { } name
+                        ? [.. compilation.GetFunctionDeclarations(name, program)
+                            .Concat(program.Tree.Root.Declarations.OfType<TemplateDeclarationSyntax>().Select(t => t.Declaration).OfType<FunctionDeclarationSyntax>().Where(f => f.Name == name))
+                            .Distinct()
+                            .Where(f => f.ParameterList.Count() == call.ArgumentExpressions.Count())]
+                        : [];
+
+            bool IsUnusedIn(FunctionDeclarationSyntax callee, int index)
+                => callee.Body is { } inner
+                   && callee.ParameterList.ElementAtOrDefault(index) is { } received
+                   && (!inner.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == received.Name && !StageRestrictedFeatureAnalyzer.MayBeRemoved(i, inner, _constants.Value))
+                       || UnusedArgumentOf(callee, received, depth + 1) is not null);
+        }
+
+        /// <summary><c>OutputComplete</c> で出力を終えた後に、同じレコードを使用する場合に報告する。</summary>
+        private void CheckCompletedRecords()
+        {
+            if (function.Body?.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any() != true)
+            {
+                return;
+            }
+
+            foreach ((ShaderSyntaxToken used, string records) in new HlslCompletedRecords(compilation, program, _constants.Value).Find(function))
+            {
+                Report(used, $"'{records}' は OutputComplete で出力を終えているため、使用できません。レコードへの書き込みを OutputComplete より前に移動してください。");
+            }
+        }
 
         private void Report(ShaderSyntaxToken place, string message)
         {

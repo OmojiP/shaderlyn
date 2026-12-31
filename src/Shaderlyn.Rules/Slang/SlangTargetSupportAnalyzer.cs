@@ -108,12 +108,34 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                 everywhere = false;
                 stage = stages.GetValueOrDefault(entry) ?? (entry.Attributes.Any(a => a.Is("numthreads")) ? "compute" : null);
 
-                if (FindMissing(entry) is { } feature && compilation.IsReportable(entry.NameToken) && entry.NameToken.GetLocation() is { } location)
+                if ((ExcludedModule() ?? FindMissing(entry)) is { } feature && compilation.IsReportable(entry.NameToken) && entry.NameToken.GetLocation() is { } location)
                 {
                     context.ReportDiagnostic(everywhere || name is null
                         ? Diagnostic.Create(SlangRuleDescriptors.StageRestrictedFeature, location, $"エントリポイント '{entry.Name}' から到達する{feature}は、このステージでは使用できません。")
                         : Diagnostic.Create(SlangRuleDescriptors.UnsupportedOnTarget, location, $"エントリポイント '{entry.Name}' から到達する{feature}は、コンパイル先 {name} では使用できません。"));
                 }
+            }
+
+            // [require(glsl)] module m; の、コンパイル先を許さないモジュールの宣言。
+            string? ExcludedModule()
+            {
+                List<SlangSupport> supports = [];
+                int i = 0;
+
+                while (i + 2 < tokens.Length && tokens[i].Kind == ShaderSyntaxKind.OpenBracketToken && tokens[i + 1].Text == "require" && tokens[i + 2].Kind == ShaderSyntaxKind.OpenParenToken)
+                {
+                    ShaderSyntaxToken[] names = [.. tokens.Skip(i + 3).TakeWhile(t => t.Kind != ShaderSyntaxKind.CloseParenToken)];
+
+                    if (SlangSupport.Read(names) is not { } support)
+                    {
+                        return null;
+                    }
+
+                    supports.Add(support);
+                    i += names.Length + 5;
+                }
+
+                return supports.Count > 0 && name is not null && i + 1 < tokens.Length && tokens[i].Text == "module" && supports.All(s => (s.Targets & target) == 0) ? $"モジュール '{tokens[i + 1].Text}' " : null;
             }
 
             // エントリポイントを指定したレイトレーシングのファイルでは、ほかのエントリポイントをコンパイルしない。
@@ -384,6 +406,50 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
         }
 
         return false;
+    }
+
+    /// <summary><c>__target_switch</c> の、コンパイル先で選択される <c>case</c> の中のトークン。機能の名前の <c>case</c> がある場合と、選択される部分が存在しない場合は空。</summary>
+    internal static ShaderSyntaxToken[] SelectedCase(ImmutableArray<ShaderSyntaxToken> tokens, int target)
+    {
+        List<(List<int> Labels, List<ShaderSyntaxToken> Body)> sections = [];
+        int depth = 0;
+
+        for (int i = 1; i < tokens.Length; i++)
+        {
+            depth += tokens[i].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+
+            if (depth == 1 && tokens[i].Text is "case" or "default")
+            {
+                // case hlsl: case glsl: のように続けて書いた場合は、同じ部分を指す。
+                if (sections.Count == 0 || sections[^1].Body.Count > 0)
+                {
+                    sections.Add(([], []));
+                }
+
+                int colon = tokens[i].Text == "case" ? i + 2 : i + 1;
+
+                if (colon >= tokens.Length || tokens[colon].Kind != ShaderSyntaxKind.ColonToken)
+                {
+                    return [];
+                }
+
+                sections[^1].Labels.Add(tokens[i].Text == "default" ? -1 : SlangSupport.TargetBit(tokens[i + 1].Text));
+                i = colon;
+            }
+            else if (sections.Count > 0 && depth > 0)
+            {
+                sections[^1].Body.Add(tokens[i]);
+            }
+        }
+
+        if (target == 0 || sections.Any(s => s.Labels.Contains(0)))
+        {
+            return [];
+        }
+
+        int selected = sections.FindIndex(s => s.Labels.Any(l => l > 0 && (l & target) != 0));
+        selected = selected >= 0 ? selected : sections.FindIndex(s => s.Labels.Contains(-1));
+        return selected < 0 ? [] : [.. sections[selected].Body];
     }
 
     private static bool IsCoopMat(string? type) => type?.Split('<')[0] == "CoopMat";

@@ -743,6 +743,16 @@ internal static class HlslRuleDescriptors
             + "関数の中で宣言された名前は、名前の範囲を追っていないため対象にしません。",
         helpLinkUri: DocumentationLinks.For("CF0314"));
 
+    /// <summary>CF0314: DXC が <c>std</c> に用意する型を宣言している。</summary>
+    internal static DiagnosticDescriptor BuiltInRedeclaration { get; } = new(
+        id: "CF0314",
+        title: Redeclaration.Title,
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: Redeclaration.Description,
+        helpLinkUri: DocumentationLinks.For("CF0314"));
+
     /// <summary>数値型コンストラクタの引数の個数が合わない。</summary>
     /// <remarks> <c>float3(1, 2)</c> のように、成分の数と書いた値の数が合わない形。1 つだけ渡す形はスカラーの複製と切り捨てが許されるので別に扱う。</remarks>
     public static DiagnosticDescriptor ConstructorArgumentMismatch { get; } = new(
@@ -1087,6 +1097,16 @@ internal static class HlslRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "T::type や G<T>::type のように、テンプレートの引数によって決まる型の中の型には、前に typename を付ける必要があります。付けない場合、DXC は値の名前とみなします。",
         helpLinkUri: DocumentationLinks.For("HL0423"));
+
+    /// <summary>HL0424: FXC か DXC が、異常終了するか、命令に変換できずに失敗する書き方。</summary>
+    public static DiagnosticDescriptor CompilerFailure { get; } = new(
+        id: "HL0424",
+        title: "コンパイラがコンパイルに失敗する書き方です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "HLSL の規則には反していませんが、FXC か DXC が、異常終了するか、命令に変換できずに失敗する書き方です。Unity と Unreal Engine では、エンジンに付属する DXC のバージョンに合わせて検査します。",
+        helpLinkUri: DocumentationLinks.For("HL0424"));
 
     /// <summary>HL0613: すべてのスレッドによる、同じ位置への異なる値の書き込み。</summary>
     public static DiagnosticDescriptor SharedWriteRace { get; } = new(

@@ -29,7 +29,9 @@ internal sealed class SlangBufferQualifierAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            if (!program.Tree.PreprocessResult.Tokens.Any(t => t.Text is "readonly" or "writeonly"))
+            bool isGlsl = SlangBufferBlocks.IsGlslFile(program);
+
+            if (!program.Tree.PreprocessResult.Tokens.Any(t => t.Text is "readonly" or "writeonly" || (isGlsl && t.Text == "uniform")))
             {
                 continue;
             }
@@ -69,7 +71,9 @@ internal sealed class SlangBufferQualifierAnalyzer : SemanticRuleAnalyzer
                 if (written is not null && blocks.Find(binder, written, allowElements: true) is { Member.IsReadOnly: true } target
                     && compilation.IsReportable(written) && written.GetLocation() is { } writing)
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotWritable, writing, $"バッファのメンバー '{target.Name}' は readonly なので、書き込めません。"));
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotWritable, writing, target.Member.IsUniform
+                        ? $"'{target.Name}' は uniform のブロックのメンバーなので、書き込めません。"
+                        : $"バッファのメンバー '{target.Name}' は readonly なので、書き込めません。"));
                 }
 
                 if (read is not null && blocks.Find(binder, read, allowElements: false) is { Member.IsWriteOnly: true } source && !IsSwizzle(binder, read)

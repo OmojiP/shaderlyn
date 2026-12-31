@@ -119,10 +119,10 @@ internal sealed class SlangAttributeArgumentAnalyzer : SemanticRuleAnalyzer
                 {
                     foreach (ShaderSyntaxToken name in tokens.Skip(i + 2).TakeWhile(t => t.Kind != ShaderSyntaxKind.CloseParenToken).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken))
                     {
-                        if (SlangCapabilityNames.FindIntended(name.Text) is { } intended && name.GetLocation() is { } location)
+                        if (SlangCapabilityNames.DescribeUnknown(name.Text) is { } unknown && name.GetLocation() is { } location)
                         {
                             context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.InvalidAttributeValue, location,
-                                $"__requireCapability の能力 '{name.Text}' は存在しません。'{intended}' の書き間違いではありませんか。"));
+                                $"__requireCapability の{unknown}"));
                         }
                     }
                 }
@@ -205,8 +205,8 @@ internal sealed class SlangAttributeArgumentAnalyzer : SemanticRuleAnalyzer
             ? argument[0].Kind == ShaderSyntaxKind.IdentifierToken
                 ? (argument[1], "の引数に、能力の名前を組み合わせた式は書けません。',' で区切ってください。")
                 : (argument[0], "の引数には、能力の名前を \"\" を付けずに書いてください (spirv_1_5・sm_6_6 など)。")
-            : SlangCapabilityNames.FindIntended(name.Text) is { } intended
-                ? (name, $"の能力 '{name.Text}' は存在しません。'{intended}' の書き間違いではありませんか。")
+            : SlangCapabilityNames.DescribeUnknown(name.Text) is { } unknown
+                ? (name, "の" + unknown)
                 : null;
 
     private static (ShaderSyntaxToken At, string Message)? CheckInteger(ShaderCompilation compilation, AnalyzedProgram program, ShaderSyntaxNode parent, ShaderSyntaxToken[] argument)

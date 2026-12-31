@@ -99,7 +99,13 @@ internal sealed class ArrayValueAnalyzer : SemanticRuleAnalyzer
                     .Select(e => ((ShaderSyntaxNode)e, $"条件演算子 (?:) に配列 ({types.TypeOf(e)}) は使用できません。要素を指定してください。"));
 
             // .Length は、FXC と HLSL 2016 以前の DXC が受け付ける。
-            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Name: not ("Length" or "length") } member
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Name: "Length" } count when types.TypeOf(count.Target) is { IsArray: true }:
+                return compilers.HasFlag(HlslCompilerSet.Dxc)
+                       && !((HlslLanguageOptions)program.Tree.Language).Dialects.Any(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion == HlslLanguageVersion.Hlsl2016)
+                    ? [(count.Target, $"配列の .Length は、HLSL 2017 以降では使用できません。要素の数を定数で書いてください。{HlslCompilerSet.Dxc.Suffix(compilers)}")]
+                    : [];
+
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member
                 when types.TypeOf(member.Target) is { IsArray: true } array && types.IsAggregate(array):
                 return [(member.Target, $"配列 ({array}) にメンバー '{member.Name}' は存在しません。[ ] で要素を指定してください。")];
 

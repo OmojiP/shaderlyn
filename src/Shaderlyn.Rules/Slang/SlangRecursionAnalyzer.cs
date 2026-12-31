@@ -35,6 +35,23 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
             Dictionary<FunctionDeclarationSyntax, (ExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> calls = all.Where(f => f.Body is not null)
                 .ToDictionary(f => f, f => executed.UsesIn(f).Where(c => IsSameInstance(c.Use, f, c.Callee, generics)).ToArray());
 
+            foreach (FunctionDeclarationSyntax function in all.Where(f => f.Body is not null && !f.GenericParameterTokens.IsDefaultOrEmpty))
+            {
+                // 条件で終わる可能性がある再帰は、型引数の値によって終わる。
+                if (function.Body!.DescendantNodesAndSelf().Any(n => n is IfStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax or SwitchStatementSyntax or ConditionalExpressionSyntax
+                        or BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken })
+                    || executed.UsesIn(function).FirstOrDefault(c => c.Callee == function && c.Use is InvocationExpressionSyntax && !IsSameInstance(c.Use, function, function, generics)).Use is not { } growing
+                    || !HasWrittenArguments((InvocationExpressionSyntax)growing)
+                    || !executed.IsCalled(function, caller => caller != function)
+                    || !compilation.IsReportable(growing) || growing.GetLocation() is not { } at)
+                {
+                    continue;
+                }
+
+                context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.Recursion, at,
+                    $"{Describe(function)}が、型引数を変えながら自分自身を呼び出し続けます。特殊化が終わらないため、コンパイルできません。"));
+            }
+
             // 循環に含まれない関数を取り除く。
             while (calls.Where(c => !c.Value.Any(v => calls.ContainsKey(v.Callee))).Select(c => c.Key).ToArray() is { Length: > 0 } leaves)
             {
@@ -113,6 +130,8 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
             && positions.All(p => p >= 0)
             && positions.Zip(positions.Skip(1)).All(p => p.First < p.Second);
     }
+
+    private static bool HasWrittenArguments(InvocationExpressionSyntax call) => call.HasTypeArguments || call.Target is GenericNameExpressionSyntax;
 
     private static string Describe(FunctionDeclarationSyntax function)
         => !function.Name.EndsWith(".get", StringComparison.Ordinal) && !function.Name.EndsWith(".set", StringComparison.Ordinal) ? $"関数 '{function.Name}' "

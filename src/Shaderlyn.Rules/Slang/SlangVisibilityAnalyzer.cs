@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -38,6 +39,8 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         {
             AnalyzeModules(context, compilation, program);
             AnalyzeDeclaredVisibility(context, compilation, program);
+            AnalyzeDerivatives(context, compilation, program);
+            AnalyzeStandardInternals(context, compilation, program);
         }
 
         Dictionary<AnalyzedProgram, Dictionary<string, HashSet<string>>> privatesByProgram = [];
@@ -95,6 +98,52 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
 
             context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotAccessible, location,
                 $"'{access.Name}' は {type} の private のメンバーなので、{type} の外からは使用できません。"));
+        }
+    }
+
+    /// <summary>標準ライブラリの internal の関数の呼び出し (E30600)。</summary>
+    private static void AnalyzeStandardInternals(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
+    {
+        if (compilation.TypeSystem is not SlangTypeSystem || !program.Tree.PreprocessResult.Tokens.Any(t => SlangTypeSystem.InternalFunctions.Contains(t.Text)))
+        {
+            return;
+        }
+
+        foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+        {
+            if (SlangExecutedCode.CalleeName(call) is { } name && SlangTypeSystem.InternalFunctions.Contains(name) && call.Target is not MemberAccessExpressionSyntax
+                && !compilation.AllDeclaredNames.Contains(name) && ((SlangTypeSystem)SlangTypeSystem.Instance.ForTree(program.Tree)).DeclaresInternal(name)
+                && call.Target.FirstToken is { } at && compilation.IsReportable(at) && at.GetLocation() is { } location)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotAccessible, location, $"'{name}' は標準ライブラリの中だけで使用する関数 (internal) なので、呼び出せません。"));
+            }
+        }
+    }
+
+    /// <summary>参照できない微分の関数を <c>[ForwardDerivative]</c>・<c>[BackwardDerivative]</c> に指定したメソッドの、微分 (E30600)。</summary>
+    private static void AnalyzeDerivatives(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
+    {
+        foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+        {
+            if (call is not { Target: IdentifierExpressionSyntax { Name: "fwd_diff" or "bwd_diff" } kind } || call.ArgumentExpressions.ToArray() is not [MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax owner } function]
+                || program.Structs.Where(s => s.Name == owner.Name).ToArray() is not [{ } structure] || call.Ancestors().Contains(structure)
+                || structure.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == function.Name).ToArray() is not [{ } method]
+                || method.Attributes.FirstOrDefault(a => a.Name == (kind.Name == "fwd_diff" ? "ForwardDerivative" : "BackwardDerivative")) is not { ArgumentTokens: [var name] }
+                || structure.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == name.Text).ToArray() is not [{ } derivative])
+            {
+                continue;
+            }
+
+            bool isForeign = !string.Equals(structure.Keyword.Source.FilePath, compilation.Text.FilePath, StringComparison.OrdinalIgnoreCase);
+
+            if (derivative.ModifierTokens.Any(t => t.Text == "private" || (isForeign && t.Text == "internal"))
+                // 参照できない関数そのものの微分は、名前の位置で報告する。
+                && !method.ModifierTokens.Any(t => t.Text == "private" || (isForeign && t.Text == "internal"))
+                && compilation.IsReportable(kind) && kind.GetLocation() is { } location)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotAccessible, location,
+                    $"'{owner.Name}.{function.Name}' の微分の関数 '{name.Text}' は {(isForeign ? "public でない" : "private の")}メンバーなので、{kind.Name} を使用できません。"));
+            }
         }
     }
 

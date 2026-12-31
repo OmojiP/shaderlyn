@@ -100,6 +100,15 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            if (node is StructDeclarationSyntax { Declarators.IsEmpty: false } owner && owner.Ancestors().Any(a => a is FunctionDeclarationSyntax) && owner.Parent is not StructDeclarationSyntax
+                && FindSemantic(owner, Place.Local) is { } attached && (attached.Compilers & compilers) != 0
+                && attached.Token.GetLocation() is { } attachedAt && !reported.Contains(attachedAt))
+            {
+                reported.Add(attachedAt);
+                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ModifierNotAllowed, attachedAt,
+                    $"{NameOf(Place.Local)}に ': {attached.Token.Text}' を付けることはできません。{attached.Compilers.Suffix(compilers)}"));
+            }
+
             if (node is StructDeclarationSyntax { Modifiers.IsEmpty: false } structure)
             {
                 foreach ((ShaderSyntaxToken token, string message) in CheckStruct(compilation, structure, compilers))
@@ -163,6 +172,16 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                 : [];
         }
 
+        // FXC は、名前のない class と、構造体と同じ名前の別名だけを受け付けない。
+        if (!structure.AliasTokens.IsEmpty)
+        {
+            string? mistake = structure.Keyword.Text == "class" && structure.AliasTokens.Contains(structure.NameToken!) ? "名前のない class に、typedef で別名を付けることはできません。"
+                : structure.AliasTokens.Any(a => a.Text == structure.NameToken?.Text && !ReferenceEquals(a, structure.NameToken)) ? $"構造体と同じ名前の別名 '{structure.NameToken!.Text}' は宣言できません。"
+                : null;
+
+            return mistake is not null && compilers.HasFlag(HlslCompilerSet.Fxc) ? [(structure.Modifiers[0], mistake + HlslCompilerSet.Fxc.Suffix(compilers))] : [];
+        }
+
         // DXC は、変数を宣言しない構造体の修飾子の多くを無視する。
         HlslCompilerSet rejecting = HlslCompilerSet.Fxc | (structure.Modifiers.Any(m => m.Text is "inline" or "volatile") ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
 
@@ -185,8 +204,9 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
     {
         switch (node)
         {
-            case VariableDeclarationSyntax variable when place == Place.Local:
-                return variable.Variables.SelectMany(v => v.Semantics).FirstOrDefault(s => !s.NameToken.IsMissing) is { } semantic
+            case VariableDeclarationSyntax or StructDeclarationSyntax when place == Place.Local:
+                IEnumerable<VariableDeclaratorSyntax> variables = node is StructDeclarationSyntax structure ? structure.Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>() : ((VariableDeclarationSyntax)node).Variables;
+                return variables.SelectMany(v => v.Semantics).FirstOrDefault(s => !s.NameToken.IsMissing) is { } semantic
                     ? (semantic.NameToken, semantic.HasArguments ? HlslCompilerSet.Fxc : HlslCompilerSet.Both)
                     : null;
 
@@ -332,7 +352,7 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                 => ($"'{modifier}' は行列の型にだけ使用できます。", HlslCompilerSet.Both),
             "snorm" or "unorm" when (numeric ? shape.BaseName is not ("half" or "float" or "double" or "min16float" or "min10float" or "float16_t" or "float32_t" or "float64_t") : IsNotNumeric(compilation, typeName))
                 => ($"'{modifier}' は浮動小数の型にだけ使用できます。", HlslCompilerSet.Both),
-            "globallycoherent" or "reordercoherent" when (numeric || ReadOnlyResources.Contains(typeName)) && place is not (Place.Field or Place.Typedef)
+            "globallycoherent" or "reordercoherent" when (numeric || ReadOnlyResources.Contains(typeName) || (modifier == "reordercoherent" && HlslNodeObjects.Find(typeName) is not null)) && place is not (Place.Field or Place.Typedef)
                 => ($"'{modifier}' は書き込みのできるバッファーとテクスチャ (RWBuffer など) にだけ使用できます。",
                     modifier == "globallycoherent" && place is Place.Global or Place.ConstantBuffer ? HlslCompilerSet.Both : HlslCompilerSet.Dxc),
             _ => null,

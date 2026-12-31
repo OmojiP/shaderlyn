@@ -53,6 +53,9 @@ internal sealed partial class MacroExpander(
     /// <summary>構成によって値だけが変わるリテラルとして残したマクロを通知する。</summary>
     public Action<string>? OnConstantMacro { get; set; }
 
+    /// <summary>代替の定義 (<see cref="PreprocessorOptions.FallbackMacros"/>) を使用した名前を受け取る。</summary>
+    public Action<ShaderSyntaxToken>? OnFallbackMacro { get; set; }
+
     /// <summary>値を持つシンボルをリテラルとして残したことを通知する。</summary>
     public Action<string>? OnValueSymbol { get; set; }
 
@@ -351,7 +354,13 @@ internal sealed partial class MacroExpander(
 
         if (choices.Length == 1)
         {
-            macro = choices[0].Definition ?? FallbackMacros.GetValueOrDefault(token.Text);
+            macro = choices[0].Definition;
+
+            if (macro is null && FallbackMacros.TryGetValue(token.Text, out macro))
+            {
+                OnFallbackMacro?.Invoke(token);
+            }
+
             return true;
         }
 

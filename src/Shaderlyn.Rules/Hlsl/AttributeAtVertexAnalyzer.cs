@@ -206,6 +206,9 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
             case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when !IsNeutral(binary.Left) && !IsNeutral(binary.Right):
                 return "計算した値を渡しています";
 
+            case InvocationExpressionSyntax { TargetName: { } numeric } constructor when !members.IsEmpty && compilation.TypeSystem.TryDescribeNumeric(numeric, out _):
+                return constructor.ArgumentExpressions.All(a => constants.Evaluate(a) is not null) ? ConstantValue : null;
+
             case InvocationExpressionSyntax { TargetName: { } name } call when members.IsEmpty:
                 if (Computations.Contains(name) && compilation.GetFunctionDeclarations(name).IsEmpty)
                 {
@@ -229,7 +232,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                         return frame.ArgumentsOf(parameter).Select(a => Next(a, members)).FirstOrDefault(p => p is not null);
 
                     case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax }, IsArray: false, Initializer: { } initializer } variable
-                        when !constants.IsWritten(variable, HlslConstantEvaluator.FunctionOf(variable)?.Body):
+                        when !constants.IsWritten(variable, HlslConstantEvaluator.FunctionOf(variable)?.Body) || IsWrittenOnlyAfter(identifier, variable):
                         return Next(initializer, members);
 
                     case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax }, IsArray: false, Initializer: { } first } variable
@@ -263,6 +266,14 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                     ? frame.Entry.ParameterList.Contains(parameter) && !constants.IsWritten(parameter.Name, frame.Entry.Body)
                     : source.Declarator is VariableDeclaratorSyntax { Initializer: null, Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } shared }
                         && !shared.HasModifier("static") && !shared.HasModifier("groupshared"));
+
+        // 変数への書き込みが、どれも使用より後にあるか。ループの中でも、最初の繰り返しでは初期値を使用する。
+        bool IsWrittenOnlyAfter(IdentifierExpressionSyntax used, VariableDeclaratorSyntax variable)
+            => (HlslConstantEvaluator.FunctionOf(variable)?.Body?.DescendantNodesAndSelf() ?? []).OfType<IdentifierExpressionSyntax>()
+                .Where(i => i.Name == variable.Name && !IsReadOnly(i))
+                .All(i => ReferenceEquals(i.Identifier.Source, used.Identifier.Source)
+                    && (i.Identifier.Span.Start > used.Identifier.Span.Start
+                        || (i.Ancestors().OfType<AssignmentExpressionSyntax>().FirstOrDefault() is { } assignment && used.Ancestors().Contains(assignment.Right))));
 
         // float2 v = a; if (条件) { v = b; } の後で使用しているか。
         bool IsReplacedInBranch(IdentifierExpressionSyntax used, VariableDeclaratorSyntax variable, ExpressionSyntax first)

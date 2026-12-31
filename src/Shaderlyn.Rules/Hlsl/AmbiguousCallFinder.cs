@@ -182,6 +182,10 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
         {
             value = value with { BaseName = literal };
         }
+        else if (TypedLiteralOf(argument, dialect) is { } typed)
+        {
+            value = value with { BaseName = typed };
+        }
         else if (ContainsCompilerSpecificLiteral(argument))
         {
             return null;
@@ -203,8 +207,9 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
     {
         switch (expression)
         {
-            case LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.NumericLiteralToken } token } when ShaderLiteral.GetSuffix(token).Length == 0:
-                return IsRadixPrefixed(token.Text) ? (fxc ? "uint" : "int") : token.Text.AsSpan().ContainsAny('.', 'e', 'E') ? "float" : "int";
+            // FXC は、整数の l を無視する。
+            case LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.NumericLiteralToken } token } when IsUntyped(token, fxc):
+                return IsRadixPrefixed(token.Text) ? (fxc && ShaderLiteral.GetSuffix(token).Length == 0 ? "uint" : "int") : token.Text.AsSpan().ContainsAny('.', 'e', 'E') ? "float" : "int";
 
             case ParenthesizedExpressionSyntax { Expression: { } inner }:
                 return LiteralTypeOf(inner, fxc);
@@ -233,6 +238,31 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
                 return null;
         }
     }
+
+    private static bool IsUntyped(ShaderSyntaxToken token, bool fxc)
+        => ShaderLiteral.GetSuffix(token) is var suffix
+           && (suffix.Length == 0 || (fxc && suffix is "l" or "L" && (IsRadixPrefixed(token.Text) || !token.Text.AsSpan().ContainsAny('.', 'e', 'E'))));
+
+    /// <summary><c>1.0h</c>・<c>1.0l</c>・<c>1l</c> の成分の型。ほかの式では <see langword="null"/>。</summary>
+    private string? TypedLiteralOf(ExpressionSyntax expression, HlslDialect dialect) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => TypedLiteralOf(parenthesized.Expression, dialect),
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken } unary => TypedLiteralOf(unary.Operand, dialect),
+        LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.NumericLiteralToken } token } when !IsRadixPrefixed(token.Text) => ShaderLiteral.GetSuffix(token) switch
+        {
+            "h" or "H" => dialect.Compiler == HlslCompiler.Fxc || dialect.Features.SixteenBitTypes ? "half" : "float",
+            "l" or "L" => token.Text.AsSpan().ContainsAny('.', 'e', 'E') ? "double" : "int",
+            _ => null,
+        },
+        BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary => (TypedLiteralOf(binary.Left, dialect), TypedLiteralOf(binary.Right, dialect)) switch
+        {
+            ({ } left, null) when LiteralTypeOf(binary.Right, dialect.Compiler == HlslCompiler.Fxc) is { } right && (left != "int" || right == "int") => left,
+            (null, { } right) when LiteralTypeOf(binary.Left, dialect.Compiler == HlslCompiler.Fxc) is { } left && (right != "int" || left == "int") => right,
+            ({ } left, { } right) when left == right => left,
+            _ => null,
+        },
+        _ => null,
+    };
 
     private static string? Combine(string? left, string? right)
         => left is null || right is null || left == "uint" || right == "uint" ? null : left == "float" || right == "float" ? "float" : "int";

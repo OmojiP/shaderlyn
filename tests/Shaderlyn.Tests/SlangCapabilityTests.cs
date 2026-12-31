@@ -38,6 +38,23 @@ public sealed class SlangCapabilityTests
     public void require_の指定を比較する(string source, bool isReported) => Check(source, isReported ? "SG0702" : null);
 
     [Theory]
+    [InlineData("__target_switch", "compute", true)]
+    [InlineData("__target_switch", "sm_6_6", true)]
+    [InlineData("__target_switch", "raytracing", true)]
+    [InlineData("__target_switch", "NoSuchTarget", true)]
+    [InlineData("__target_switch", "_sm_6_6", false)]
+    [InlineData("__target_switch", "spirv_1_5", false)]
+    [InlineData("__target_switch", "spirv_1_9", false)]
+    [InlineData("__target_switch", "SPV_KHR_ray_query", false)]
+    [InlineData("__target_switch", "hlsl_nvapi", false)]
+    [InlineData("__stage_switch", "hlsl", true)]
+    [InlineData("__stage_switch", "pixel", true)]
+    [InlineData("__stage_switch", "NoSuchStage", true)]
+    [InlineData("__stage_switch", "fragment", false)]
+    public void case_に書ける名前を検査する(string keyword, string name, bool isReported)
+        => Check($"float s() {{ {keyword} {{ case {name}: return 1; default: return 2; }} return 0; }}", isReported ? "SG0702" : null);
+
+    [Theory]
     [InlineData("func f<T>() -> int\n    where T : struct X { }\n{ return 0; }")]
     [InlineData("semantic X\n{\n    get : struct Y;\n}")]
     [InlineData("attribute_syntax [A(p : struct X { })] : B;")]

@@ -91,9 +91,9 @@ internal sealed class BitfieldAnalyzer : HlslNodeAnalyzer
         void Report(string message) => scope.Report(variable, variable.NameToken, HlslCompilerSet.Dxc, message);
     }
 
-    private static void CheckType(ShaderSyntaxNode node, ShaderSyntaxToken at, string type, string subject, ShaderSyntaxToken width, bool isNamed, Scope scope)
-    {
-        int? bits = !scope.Compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) || shape.Kind != ShaderNumericKind.Scalar ? null : shape.BaseName switch
+    /// <summary>ビットフィールドに使用できる型のビット数。使用できない型の場合は <see langword="null"/>。</summary>
+    internal static int? SizeOf(ShaderCompilation compilation, string type)
+        => !compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) || shape.Kind != ShaderNumericKind.Scalar ? null : shape.BaseName switch
         {
             "bool" or "int" or "uint" or "int32_t" or "uint32_t" or "dword" => 32,
             "int64_t" or "uint64_t" => 64,
@@ -101,7 +101,9 @@ internal sealed class BitfieldAnalyzer : HlslNodeAnalyzer
             _ => null,
         };
 
-        if (bits is not { } size)
+    private static void CheckType(ShaderSyntaxNode node, ShaderSyntaxToken at, string type, string subject, ShaderSyntaxToken width, bool isNamed, Scope scope)
+    {
+        if (SizeOf(scope.Compilation, type) is not { } size)
         {
             if (IsNotInteger(type, scope))
             {

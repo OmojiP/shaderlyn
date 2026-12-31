@@ -108,6 +108,21 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
 
                         break;
 
+                    // 渡された文字列を、そのまま abort の書式にする関数。
+                    case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var wrapper } } call
+                        when wrapper != "abort" && call.ArgumentExpressions.Any(a => a is ConditionalExpressionSyntax) && functions.Where(f => f.Name == wrapper).ToArray() is [{ Body: { } body } passes]:
+                        foreach ((ExpressionSyntax value, ParameterSyntax parameter) in call.ArgumentExpressions.Zip(passes.ParameterList))
+                        {
+                            if (value is ConditionalExpressionSyntax { WhenTrue: LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.StringLiteralToken } yes }, WhenFalse: LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.StringLiteralToken } no } }
+                                && yes.Text != no.Text
+                                && body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => c.TargetName == "abort" && c.ArgumentExpressions.FirstOrDefault() is IdentifierExpressionSyntax used && used.Name == parameter.Name))
+                            {
+                                Report(SlangRuleDescriptors.InvalidAbortArgument, value, call, $"'{wrapper}' が abort の書式に使用するため、文字列のリテラルを渡してください。条件によって書式を変える場合は、if で呼び出しを分けてください。");
+                            }
+                        }
+
+                        break;
+
                     case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "abort" } } call when !functions.Any(f => f.Name == "abort"):
                         if (call.ArgumentExpressions.FirstOrDefault() is ConditionalExpressionSyntax { WhenTrue: LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.StringLiteralToken } one } } format
                             && format.WhenFalse is LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.StringLiteralToken } two } && one.Text != two.Text)

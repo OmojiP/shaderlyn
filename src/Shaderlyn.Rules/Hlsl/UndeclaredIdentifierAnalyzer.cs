@@ -10,6 +10,7 @@ using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -39,6 +40,14 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <summary>宣言なしで使える名前。</summary>
     /// <remarks>真偽値のリテラルは構文の上では識別子と同じ形をしている。</remarks>
     private static readonly string[] AlwaysAvailable = ["true", "false"];
+
+    /// <summary>DXC が引数の式を評価する属性。ほかの属性の引数は、宣言のない名前でも誤りにしない。</summary>
+    private static readonly HashSet<string> EvaluatedAttributes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "numthreads", "wavesize", "domain", "maxvertexcount", "maxtessfactor", "rootsignature", "outputcontrolpoints", "instance", "patchconstantfunc", "partitioning", "outputtopology",
+        "nodemaxrecursiondepth", "nodemaxdispatchgrid", "nodedispatchgrid", "nodelocalrootargumentstableindex", "nodeid", "nodeshareinputof", "maxrecords", "nodearraysize",
+        "branch", "flatten", "call", "forcecase", "fastopt", "allow_uav_condition",
+    };
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -79,6 +88,21 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         HlslDeclaredTypes hlslTypes = new(compilation);
         Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? slangPositions = null;
 
+        // 取り込んだヘッダのどれも定義していないマクロ。構文木は、代替の定義で展開して作っている。
+        foreach (AnalyzedProgram program in compilation.Programs)
+        {
+            if (compilation.Environment is IHlslEnvironment environment && environment.KnowsAllMacros(program))
+            {
+                foreach (ShaderSyntaxToken token in program.Tree.PreprocessResult.FallbackMacroUses)
+                {
+                    if (compilation.IsReportable(token) && token.GetLocation() is { } macroLocation)
+                    {
+                        undeclaredTypes.TryAdd((macroLocation.FilePath, macroLocation.Span.Start), (macroLocation, token.Text, "どこにも"));
+                    }
+                }
+            }
+        }
+
         // 報告できるのは利用者が書いたコードだけである。
         // 展開後の木の大半はヘッダで、そこを歩いても 1 件も見つからない。
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
@@ -103,7 +127,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                          && access.Target is IdentifierExpressionSyntax value
                          && compilation.IsReportable(value.Identifier)
                          && compilation.HasCompleteDependenciesAt(access)
-                         && hlslTypes.NamespacesOf(program).IsValueOnly(value))
+                         && (hlslTypes.NamespacesOf(program).IsValueOnly(value) || hlslTypes.IsNestedElsewhere(program, value.Identifier, value)))
                 {
                     undeclaredTypes.TryAdd((qualifier.FilePath, qualifier.Span.Start), (qualifier, value.Name, ":: の左に使用できる型か名前空間として"));
                 }
@@ -168,7 +192,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 foreach (ShaderSyntaxToken used in HlslTemplateArgumentNames(node))
                 {
                     if (compilation.IsReportable(used)
-                        && !compilation.AllDeclaredNames.Contains(used.Text)
+                        && (!compilation.AllDeclaredNames.Contains(used.Text) || hlslTypes.IsNestedElsewhere(program, used, node))
                         && !compilation.TypeSystem.IsKnownConstant(used.Text)
                         && compilation.HasCompleteDependenciesAt(node)
                         && hlslTypes.DescribeMissing(program, used, node) is { } missingArgument
@@ -227,13 +251,39 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            if (node is AttributeSyntax attribute && !compilation.IsSlang && program.Tree.Language is HlslLanguageOptions attributed)
+            {
+                // 式の部分の名前だけを調べる (名前空間の修飾と、成分の名前を除く)。
+                foreach (ShaderSyntaxToken used in attribute.ArgumentTokens.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken
+                    && (i == 0 || attribute.ArgumentTokens[i - 1].Kind is not (ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.DotToken))
+                    && (i == attribute.ArgumentTokens.Length - 1 || attribute.ArgumentTokens[i + 1].Kind != ShaderSyntaxKind.ColonColonToken)))
+                {
+                    if ((HlslCompilerSets.Of(attributed).HasFlag(HlslCompilerSet.Fxc) || EvaluatedAttributes.Contains(attribute.Name))
+                        && !AlwaysAvailable.Contains(used.Text)
+                        && compilation.IsReportable(used)
+                        && compilation.HasCompleteDependenciesAt(attribute)
+                        && !compilation.AllDeclaredNames.Contains(used.Text)
+                        && !compilation.TypeSystem.IsKnownConstant(used.Text)
+                        && !compilation.TypeSystem.IsKnownFunction(used.Text, program.Tree)
+                        && !compilation.TypeSystem.IsBuiltInTypeName(used.Text)
+                        && !compilation.UnanalyzedIdentifiers.Contains(used.Text)
+                        && !compilation.Environment.IsDefinedByEngine(used.Text)
+                        && used.GetLocation() is { } usedLocation)
+                    {
+                        undeclaredTypes.TryAdd((usedLocation.FilePath, usedLocation.Span.Start), (usedLocation, used.Text, "どこにも"));
+                    }
+                }
+
+                continue;
+            }
+
             if (node is VariableDeclaratorSyntax { IsArray: true } array && program.Tree.Language is HlslLanguageOptions && !compilation.IsSlang)
             {
                 foreach (ShaderSyntaxToken length in array.AllArrayRanks.Where((t, i) => i == 0 || array.AllArrayRanks[i - 1].Kind != ShaderSyntaxKind.ColonColonToken))
                 {
                     if (compilation.IsReportable(length)
                         && compilation.HasCompleteDependenciesAt(array)
-                        && hlslTypes.NamespacesOf(program).HidesLength(length, array)
+                        && (hlslTypes.NamespacesOf(program).HidesLength(length, array) || hlslTypes.IsMemberElsewhere(program, length, array))
                         && length.GetLocation() is { } lengthLocation)
                     {
                         undeclaredTypes.TryAdd((lengthLocation.FilePath, lengthLocation.Span.Start), (lengthLocation, length.Text, "この位置から参照できる範囲に"));
@@ -249,7 +299,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                     && !compilation.IsSlang
                     && compilation.IsReportable(identifier)
                     && compilation.HasCompleteDependenciesAt(identifier)
-                    && hlslTypes.NamespacesOf(program).Hides(identifier)
+                    && (hlslTypes.NamespacesOf(program).Hides(identifier) || hlslTypes.IsMemberElsewhere(program, identifier.Identifier, identifier))
                     && identifier.GetLocation() is { } hiddenLocation)
                 {
                     undeclaredTypes.TryAdd((hiddenLocation.FilePath, hiddenLocation.Span.Start), (hiddenLocation, identifier.Name, "この位置から参照できる範囲に"));
@@ -360,9 +410,9 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                     }
                     : type.NameToken;
 
-            case TypedefDeclarationSyntax { Tokens: [{ Kind: ShaderSyntaxKind.IdentifierToken } name, { Kind: ShaderSyntaxKind.IdentifierToken }, ..] }
-                when !HlslKeywords.TypePrefixModifiers.Contains(name.Text):
-                return name;
+            case TypedefDeclarationSyntax typedef:
+                return typedef.Tokens.SkipWhile(t => t.Text is "struct" or "class" || HlslKeywords.TypePrefixModifiers.Contains(t.Text)).Take(2).ToArray()
+                    is [{ Kind: ShaderSyntaxKind.IdentifierToken } name, { Kind: ShaderSyntaxKind.IdentifierToken }] ? name : null;
 
             default:
                 return null;

@@ -54,10 +54,10 @@ internal sealed partial class HlslTemplates
         => program.Tree.Language is Shaderlyn.Hlsl.Parsing.HlslLanguageOptions { Dialects: { IsDefaultOrEmpty: false } dialects }
            && dialects.All(d => d.LanguageVersion >= Shaderlyn.Hlsl.Parsing.HlslLanguageVersion.Hlsl202x);
 
-    /// <summary>木のテンプレートを解決する仕組みを返す。テンプレートも線形代数の行列も使用しない木では <see langword="null"/>。</summary>
+    /// <summary>木のテンプレートを解決する仕組みを返す。テンプレートも線形代数の行列と変換も使用しない木では <see langword="null"/>。</summary>
     public static HlslTemplates? For(ShaderCompilation compilation, AnalyzedProgram program)
         => Cache.GetValue(program, p => new(
-            !compilation.IsSlang && p.Tree.Language is Shaderlyn.Hlsl.Parsing.HlslLanguageOptions && p.Tree.Root.DescendantNodesAndSelf().Any(n => n is TemplateDeclarationSyntax or TypeSyntax { NameToken.Text: "__builtin_LinAlgMatrix" })
+            !compilation.IsSlang && p.Tree.Language is Shaderlyn.Hlsl.Parsing.HlslLanguageOptions && p.Tree.Root.DescendantNodesAndSelf().Any(n => n is TemplateDeclarationSyntax or TypeSyntax { NameToken.Text: "__builtin_LinAlgMatrix" } or MemberAccessExpressionSyntax { NameToken.Text: "__builtin_LinAlg_Convert" })
                 ? new HlslTemplates(compilation, p)
                 : null)).Value;
 

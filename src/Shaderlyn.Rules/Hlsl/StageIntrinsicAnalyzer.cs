@@ -349,7 +349,7 @@ internal sealed class StageIntrinsicAnalyzer : SemanticRuleAnalyzer
     /// <remarks><c>lib_6_x</c> は、リンクするまで検査しない。</remarks>
     internal static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Exported(AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)
         => program.Unit.Target is { IsOfflineLibrary: false }
-            ? functions.Where(f => !HasShaderAttribute(f, null) && HlslExports.IsExported(program, f)).Select(f => (f, Library))
+            ? functions.Where(f => !HasShaderAttribute(f, null) && HlslLibrary.IsExported(program, f)).Select(f => (f, Library))
             : [];
 
     private static Rule? RuleOf(string name)

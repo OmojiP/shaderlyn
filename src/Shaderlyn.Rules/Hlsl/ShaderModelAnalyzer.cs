@@ -249,6 +249,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
         private HlslShaderStage _stage = target.Stage;
         private readonly int _model = (target.Major * 10) + target.Minor;
         private readonly HlslAggregateTypes _types = new(compilation, program);
+        private HlslNamespaces? _namespaces;
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
         private readonly FunctionDeclarationSyntax[] _templates = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Parent is TemplateDeclarationSyntax)];
         private readonly HlslConstantEvaluator _constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
@@ -283,7 +284,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
             }
 
             IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> exported = target.Stage == HlslShaderStage.Library
-                ? functions.Where(f => HlslExports.IsExported(program, f) || f.Attributes.Any(a => a.Is("shader")))
+                ? functions.Where(f => HlslLibrary.IsExported(program, f) || f.Attributes.Any(a => a.Is("shader")))
                     .Select(f => (f, f.Attributes.Any(a => a.Is("shader") && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) && f.Attributes.Any(a => a.Is("numthreads")) ? "node" : string.Empty))
                 : [];
 
@@ -450,7 +451,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                     || StageRestrictedFeatureAnalyzer.MayBeRemoved(node, body, _constants)
                     || IndexRangeAnalyzer.IsDead((ExpressionSyntax)node, _constants, HlslConstantForm.Propagated)
                     || StageRestrictedFeatureAnalyzer.IsInBranchNotTaken(node, function, callSites, () => _binder)
-                    || (feature.Exemption == Exemption.Unused && !use.IsOutput((ExpressionSyntax)node, function, callSites)))
+                    || (feature.Exemption == Exemption.Unused && !use.IsOutput((ExpressionSyntax)node, function, callSites) && !WritesOutput(node)))
                 {
                     continue;
                 }
@@ -465,9 +466,20 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                         $"{feature.Name}を使用するには、[numthreads] の x と y を 2 の倍数にするか、x を 4 の倍数、y と z を 1 にする必要があります (エントリポイント '{entry.Name}' は {x}, {y}, {z})。");
                 }
             }
+
+            // GetDimensions のように、結果を引数に書き込む呼び出し。
+            bool WritesOutput(ShaderSyntaxNode node)
+                => node is InvocationExpressionSyntax { Parent: ExpressionStatementSyntax } written
+                   && written.ArgumentExpressions.OfType<IdentifierExpressionSyntax>().Any(a => function.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>()
+                       .Any(i => i.Name == a.Name && i.Identifier.Span.Start > a.Identifier.Span.Start && i.Parent is not InvocationExpressionSyntax { Parent: ExpressionStatementSyntax } && use.IsOutput(i, function, callSites)));
         }
 
         private bool IsNumeric(string type) => compilation.TypeSystem.TryDescribeNumeric(type, out _);
+
+        /// <summary><c>using namespace dx;</c> で取り込んだ、コードで宣言していない名前か。</summary>
+        private bool IsImported(ShaderSyntaxToken name)
+            => _model < 69 && (_namespaces ??= new HlslNamespaces(compilation, program)).Imports("dx", name)
+               && !program.Structs.Any(s => s.Name == name.Text) && compilation.GetFunctionDeclarations(name.Text, program).IsEmpty;
 
         private Feature? FeatureOf(ShaderSyntaxNode node, string stage)
         {
@@ -479,6 +491,14 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
                 case TypeSyntax type when Types.TryGetValue(type.QualifiedName, out int model) && !program.Structs.Any(s => s.Name == type.Name):
                     return new Feature(type.QualifiedName, model, Exemption.None);
+
+                // using namespace dx; で取り込んだ HitObject と MaybeReorderThread。
+                case TypeSyntax { NameToken: { Text: "HitObject" } imported, QualifierTokens.IsEmpty: true } when IsImported(imported):
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Target: IdentifierExpressionSyntax { Name: "HitObject" } hit } } when IsImported(hit.Identifier):
+                    return new Feature("dx::HitObject", 69, Exemption.None);
+
+                case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "MaybeReorderThread" } reorder } when IsImported(reorder.Identifier):
+                    return new Feature("dx::MaybeReorderThread", 69, Exemption.None);
 
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "MaybeReorderThread", Target: IdentifierExpressionSyntax { Name: "dx" } } }:
                     return new Feature("dx::MaybeReorderThread", 69, Exemption.None);
@@ -536,7 +556,14 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                     {
                         return ClusterMethods.Contains(method.Name)
                             ? new Feature($"{owner.Name} の {method.Name}", 70, Exemption.None)
-                            : owner.Name == "RayQuery" ? new Feature("RayQuery", 65, Exemption.DeadCode) : null;
+                            : owner.Name == "RayQuery" ? new Feature("RayQuery", 65, Exemption.DeadCode)
+                            : !program.Structs.Any(s => s.Name == "HitObject") ? new Feature($"dx::HitObject の {method.Name}", 69, Exemption.None)
+                            : null;
+                    }
+
+                    if (owner.Name is "RWTexture2DMS" or "RWTexture2DMSArray")
+                    {
+                        return new Feature(owner.Name, 67, Exemption.Unused);
                     }
 
                     if (!ResourceElementTypeAnalyzer.IsResource(owner.Name) && !owner.Name.StartsWith("FeedbackTexture", StringComparison.Ordinal))

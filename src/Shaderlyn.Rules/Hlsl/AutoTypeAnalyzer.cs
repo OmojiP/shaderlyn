@@ -164,6 +164,9 @@ internal sealed class AutoTypeAnalyzer : HlslNodeAnalyzer
             case LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken }:
                 return "文字列";
 
+            case IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap when scope.Binder.ResolveName(heap).Candidates.IsDefaultOrEmpty:
+                return $"{heap.Name} ";
+
             case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap }:
                 return $"{heap.Name} の要素";
 
@@ -194,9 +197,51 @@ internal sealed class AutoTypeAnalyzer : HlslNodeAnalyzer
     private static bool IsTexture(MemberAccessExpressionSyntax view, Scope scope)
         => scope.Types.TypeOf(view.Target) is { IsArray: false } owner && ResourceIndexAnalyzer.HasView(owner.Name, view.Name);
 
-    /// <summary>推論される数値の型。数値でないか、特定できない場合は <see langword="null"/>。</summary>
+    /// <summary>宣言か型変換に書いた、リソースの型。テクスチャとバッファの要素の型を省略した場合は <c>float4</c> とする。</summary>
+    private static string? ResourceOf(ExpressionSyntax value, Scope scope)
+    {
+        if (value is ParenthesizedExpressionSyntax inner)
+        {
+            return ResourceOf(inner.Expression, scope);
+        }
+
+        TypeSyntax? type = value switch
+        {
+            CastExpressionSyntax cast => cast.Type,
+            IdentifierExpressionSyntax identifier when scope.Binder.ResolveName(identifier).Candidates is [{ Declarator: { } declarator }] => declarator switch
+            {
+                VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax declaration } => declaration.Type,
+                ParameterSyntax { IsArray: false } parameter => parameter.Type,
+                _ => null,
+            },
+            _ => null,
+        };
+
+        // 別名と、型引数に式や別の型を書いた場合は、同じ型かを特定できない。
+        return type is { AliasOf: null, QualifierTokens.IsDefaultOrEmpty: true, ArrayRanks.IsDefaultOrEmpty: true }
+            && ResourceElementTypeAnalyzer.IsResource(type.NameToken.Text)
+            && !value.Ancestors().OfType<TemplateDeclarationSyntax>().Any()
+            && (type.TemplateArguments.IsDefaultOrEmpty || (type.TemplateArguments is [{ } element] && (scope.IsNumeric(element.Text) || scope.Program.Structs.Any(s => s.Name == element.Text))))
+                ? type.TemplateArguments is [{ } written] ? $"{type.NameToken.Text}<{written.Text}>"
+                    : type.NameToken.Text.StartsWith("Texture", StringComparison.Ordinal) || type.NameToken.Text == "Buffer" ? $"{type.NameToken.Text}<float4>"
+                    : type.NameToken.Text
+                : null;
+    }
+
+    /// <summary>推論される数値・リソース・構造体の型。特定できない場合は <see langword="null"/>。</summary>
     private static string? ShapeOf(ExpressionSyntax value, Scope scope)
     {
+        if (ResourceOf(value, scope) is { } resource)
+        {
+            return resource;
+        }
+
+        if (scope.Types.TypeOf(value) is { IsArray: false } owner && scope.Program.Structs.Count(s => s.Name == owner.Name) == 1
+            && !scope.Binder.IsTemplateStruct(owner.Name) && !scope.Program.Tree.Root.TypeAliases.ContainsKey(owner.Name))
+        {
+            return owner.Name;
+        }
+
         if (scope.Types.TypeOf(value) is not { IsArray: false } type || !scope.Compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape))
         {
             return null;

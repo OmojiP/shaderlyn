@@ -159,6 +159,15 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     /// <returns>見分けた構文。当てはまらなければ <see langword="null"/>。</returns>
     private static Construct? Describe(ShaderSyntaxNode node, AnalyzedProgram program) => node switch
     {
+        StructDeclarationSyntax { NameToken: { } nested, Keyword: var keyword } structure when EnclosingDeclaration(structure) is StructDeclarationSyntax
+            => new Construct(nested, $"構造体の中の、名前を付けた {keyword.Text}", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
+        StructDeclarationSyntax { NameToken: null, Keyword: var keyword, Declarators.IsEmpty: true, AliasTokens.IsEmpty: true, Parent: not StructDeclarationSyntax } anonymous
+            when !anonymous.Modifiers.Any(m => m.Text == "typedef")
+            => new Construct(keyword, "構造体の外の、変数を宣言しない名前のない構造体", static d => d.Compiler is not (HlslCompiler.Fxc or HlslCompiler.Dxc)) { CheckWithoutTargets = true },
+        StructDeclarationSyntax { NameToken: null, Keyword: var keyword, Declarators.IsEmpty: true, Parent: StructDeclarationSyntax }
+            => new Construct(keyword, "構造体の中の、変数を宣言しない名前のない構造体", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
+        ConstantBufferDeclarationSyntax buffer when EnclosingDeclaration(buffer) is StructDeclarationSyntax
+            => new Construct(buffer.Keyword, "構造体の中の定数バッファ", static d => d.Compiler is not (HlslCompiler.Fxc or HlslCompiler.Dxc)) { CheckWithoutTargets = true },
         EnumDeclarationSyntax enumeration => new Construct(enumeration.NameToken ?? enumeration.Keyword, "enum", static d => d.Features.Enums),
         // HLSL 2017 以前では、固定幅の型の名前を typedef で定義できる。
         TypeSyntax type when program.Tree.Root.TypeAliases.ContainsKey(type.NameToken.Text) => null,
@@ -170,7 +179,14 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             => new Construct(target.Identifier, $"DX9 の組み込み関数 {name}", static d => d.AcceptsLegacySamplerSyntax) { CheckWithoutTargets = true },
         InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name } target } when DxcIntrinsics.Contains(name) || name.StartsWith("__builtin_LinAlg_", StringComparison.Ordinal)
             => new Construct(target.Identifier, $"組み込み関数 {name}", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
-        ParameterSyntax parameter => DescribeUniformParameter(parameter, program),
+        ParameterSyntax parameter when DescribeUniformParameter(parameter, program) is { } uniform => uniform,
+        ParameterSyntax { IsAbsenceMarker: false, IsPack: false, NameToken: { } name } parameter when name.IsMissing || name.Text.Length == 0
+            => new Construct(parameter.Type.NameToken, "名前を省略した仮引数", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
+        ParameterSyntax { IsAbsenceMarker: true, Type.NameToken: { Text: not "void" } alias }
+            => new Construct(alias, "void の別名を使用した、仮引数のない関数の宣言", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
+        TypedefDeclarationSyntax typedef => DescribeFunctionAlias(typedef),
+        IncompleteDeclarationSyntax { Tokens: [{ Text: "using" } keyword, ..] }
+            => new Construct(keyword, "using", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
         IncompleteDeclarationSyntax { Tokens: [{ Text: "struct" or "class" or "interface" } keyword, { Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] }
             => new Construct(keyword, $"{keyword.Text} の前方宣言", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
         IncompleteDeclarationSyntax { Tokens: [{ Text: "_Static_assert" } keyword, ..] }
@@ -179,6 +195,37 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             => new Construct(keyword, "static_assert", static d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion >= HlslLanguageVersion.Hlsl202x) { CheckWithoutTargets = true },
         _ => null,
     };
+
+    /// <summary>宣言を直接囲む宣言。変数と一緒に宣言した構造体では、その変数を囲む宣言。</summary>
+    private static SyntaxNode? EnclosingDeclaration(ShaderSyntaxNode declaration)
+        => declaration.Ancestors().FirstOrDefault(a => a is not (VariableDeclarationSyntax or TypeSyntax));
+
+    /// <summary>関数の型と、関数ポインターの型の <c>typedef</c> を見分ける。</summary>
+    private static Construct? DescribeFunctionAlias(TypedefDeclarationSyntax typedef)
+    {
+        int depth = 0;
+
+        for (int i = 1; i < typedef.Tokens.Length; i++)
+        {
+            switch (typedef.Tokens[i].Kind)
+            {
+                case ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.OpenBracketToken or ShaderSyntaxKind.OpenBraceToken:
+                    depth++;
+                    break;
+
+                case ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.CloseBracketToken or ShaderSyntaxKind.CloseBraceToken:
+                    depth--;
+                    break;
+
+                case ShaderSyntaxKind.OpenParenToken when depth == 0 && !typedef.Tokens[i - 1].Text.StartsWith("__", StringComparison.Ordinal):
+                    return i + 1 < typedef.Tokens.Length && typedef.Tokens[i + 1].Kind == ShaderSyntaxKind.AsteriskToken
+                        ? new Construct(typedef.Tokens[i], "関数ポインターの typedef", static _ => false) { CheckWithoutTargets = true }
+                        : new Construct(typedef.Tokens[i], "関数の型の typedef", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true };
+            }
+        }
+
+        return null;
+    }
 
     private static bool Is202x(HlslDialect dialect) => dialect.Compiler == HlslCompiler.Dxc && dialect.LanguageVersion >= HlslLanguageVersion.Hlsl202x;
 

@@ -184,8 +184,14 @@ internal sealed partial class SlangConversionAnalyzer
                 return;
             }
 
-            if (FieldsOf(structure) is not { } fields || arguments.Length > fields.Length)
+            if (FieldsOf(structure) is not { } fields)
             {
+                return;
+            }
+
+            if (arguments.Length > fields.Length)
+            {
+                Report(SlangRuleDescriptors.ConstructionArgumentCount, call, $"{structure.Display}(…) に引数を {arguments.Length} 個渡していますが、フィールドは {fields.Length} 個です。");
                 return;
             }
 
@@ -256,7 +262,9 @@ internal sealed partial class SlangConversionAnalyzer
                         ? Classify(substituted)
                         : Declared(parameter.Type, parameter.AllArrayRanks, parameter);
 
-                    if (declared is { Kind: not Kind.Generic } to && TypeOf(argument) is { } from && IsNotConvertible(from, to))
+                    if (declared is { Kind: not Kind.Generic } to && TypeOf(argument) is { } from && IsNotConvertible(from, to)
+                        // extension int64_t { __init(S s) } を経由する変換。複数ある場合は、SlangImplicitConversionAnalyzer が報告する。
+                        && !(site is InvocationExpressionSyntax && arguments.Length == 1 && SlangImplicitConversionAnalyzer.Converts(program.Tree.Root, from.Name, to.Name)))
                     {
                         return new(argument, from, to);
                     }
@@ -282,8 +290,10 @@ internal sealed partial class SlangConversionAnalyzer
                 return;
             }
 
-            // 成分の数が多すぎる並びは、CF0412 が報告する。
-            if (list.Parent is VariableDeclaratorSyntax && target.Arguments is null && CountOf(target) is { } required && CountOf(list) is { } written && written > required)
+            // 成分の数が多すぎる並びは、ジェネリックの構造体の変数だけを報告する。ほかは CF0412 が報告する。
+            (int Written, int Required)? excess = list.Parent is VariableDeclaratorSyntax && CountOf(target) is { } required && CountOf(list) is { } written && written > required ? (written, required) : null;
+
+            if (excess is not null && target.Arguments is null)
             {
                 return;
             }
@@ -291,6 +301,10 @@ internal sealed partial class SlangConversionAnalyzer
             if (FindMismatched(target, elements) is { } found)
             {
                 Report(SlangRuleDescriptors.ValueNotConvertible, found.Element, $"{found.From.Display} は、並びのこの位置の型 {found.To.Display} に変換できません。");
+            }
+            else if (excess is var (count, limit) && compilation.IsReportable(list) && list.GetLocation() is { } location)
+            {
+                context.ReportDiagnostic(Core.Diagnostics.Diagnostic.Create(HlslRuleDescriptors.InitializerCountMismatch, location, target.Display, count, limit, string.Empty));
             }
         }
 

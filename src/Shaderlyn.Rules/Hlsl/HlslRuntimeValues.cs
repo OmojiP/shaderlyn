@@ -152,7 +152,18 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
                 : null;
         }
 
-        if (function?.Body is not { } body || IsChanged(body, identifier.Name))
+        if (function?.Body is not { } body)
+        {
+            return null;
+        }
+
+        if (declared.Declarator is VariableDeclaratorSyntax { IsArray: false, Initializer: null } && AssignedOnce(identifier, TextOf(expression)) is { } assigned)
+        {
+            sources.Add((expression, identifier.Name));
+            return Classify(assigned, static _ => false, sources, depth + 1);
+        }
+
+        if (IsChanged(body, identifier.Name))
         {
             return null;
         }
@@ -164,12 +175,47 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
             ParameterSyntax parameter when function.ParameterList.Contains(parameter) => Parameter(function, parameter, root == expression),
             VariableDeclaratorSyntax { IsArray: false } when Dimension(body, expression, identifier.Name) is { } dimension => dimension,
             VariableDeclaratorSyntax { IsArray: false, Initializer: { } initializer } when root == expression => Classify(initializer, static _ => false, sources, depth + 1),
+            VariableDeclaratorSyntax { IsArray: false, Initializer: InitializerListExpressionSyntax list } when InitialOf(list, expression, identifier) is { } initial
+                => Classify(initial, static _ => false, sources, depth + 1),
             _ => null,
         };
 
+        // 値を並べた初期化子のうち、スカラーのメンバーに対応する値。
+        ExpressionSyntax? InitialOf(InitializerListExpressionSyntax list, ExpressionSyntax member, IdentifierExpressionSyntax structure)
+        {
+            if (member is not MemberAccessExpressionSyntax { Name: { } name } access || access.Target != structure
+                || _binder.GetEvaluatorFor(structure).Evaluate(structure) is not { } owner
+                || program.Structs.Where(s => s.Name == owner).ToArray() is not [{ BaseType: null } definition])
+            {
+                return null;
+            }
+
+            (string Type, VariableDeclaratorSyntax Declarator)[] fields = [.. definition.Fields.SelectMany(f => f.Variables.Select(v => (f.Type.Name, v)))];
+            int index = Array.FindIndex(fields, f => f.Declarator.Name == name);
+            ExpressionSyntax[] values = [.. list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>()];
+
+            return index >= 0 && values.Length == fields.Length && fields.All(f => !f.Declarator.IsArray && IsScalarName(f.Type)) && values.All(v => v is not InitializerListExpressionSyntax)
+                && values.All(v => _binder.GetEvaluatorFor(v).Evaluate(v) is { } type && IsScalarName(type))
+                    ? values[index]
+                    : null;
+        }
+
+        static bool IsScalarName(string type) => HlslTypeClassifier.TryDescribeNumeric(type, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar;
+
         HlslCompilerSet? Parameter(FunctionDeclarationSyntax owner, ParameterSyntax parameter, bool isWhole)
         {
-            if (CallCompatibility.IsWriteback(parameter) || IsResource(parameter.Type.Name))
+            if (IsResource(parameter.Type.Name))
+            {
+                return null;
+            }
+
+            // ライブラリの外部へ公開する関数は、呼び出し元の値が分からない。
+            if (HlslLibrary.IsEmitted(program, owner))
+            {
+                return HlslCompilerSet.Both;
+            }
+
+            if (CallCompatibility.IsWriteback(parameter))
             {
                 return null;
             }
@@ -179,7 +225,7 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
                 return HlslCompilerSet.Both;
             }
 
-            if (!isWhole || compilation.GetReachableFunctions(program) is not { } reachable)
+            if (compilation.GetReachableFunctions(program) is not { } reachable)
             {
                 return null;
             }
@@ -193,7 +239,15 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
                 {
                     List<(ShaderSyntaxNode, string)> passed = [];
 
-                    if (call.ArgumentExpressions.ElementAtOrDefault(index) is { } argument
+                    ExpressionSyntax? argument = call.ArgumentExpressions.ElementAtOrDefault(index);
+
+                    // 構造体のメンバーは、渡した変数のメンバーに代入した値をたどる。
+                    if (!isWhole)
+                    {
+                        argument = argument is IdentifierExpressionSyntax structure ? AssignedOnce(structure, structure.Name + TextOf(expression)[parameter.Name.Length..]) : null;
+                    }
+
+                    if (argument is not null
                         && Classify(argument, static _ => false, passed, depth + 1) is { } found and not HlslCompilerSet.None
                         && !IndexRangeAnalyzer.IsDead(call, constants, HlslConstantForm.Propagated))
                     {
@@ -228,7 +282,61 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
             : index == 1 && resource.EndsWith("StructuredBuffer", StringComparison.Ordinal) ? HlslCompilerSet.Dxc
             : HlslCompilerSet.Both;
 
-        static string TextOf(ExpressionSyntax value) => string.Concat(value.DescendantTokens().Select(t => t.Text));
+    }
+
+    private static string TextOf(ExpressionSyntax value) => string.Concat(value.DescendantTokens().Select(t => t.Text));
+
+    /// <summary>局所変数かそのメンバーに 1 回だけ代入した、使用する位置で必ず有効な値。</summary>
+    /// <param name="use">変数を使用する位置。</param>
+    /// <param name="path">変数の名前から始まる、値を参照する式の綴り。</param>
+    private ExpressionSyntax? AssignedOnce(IdentifierExpressionSyntax use, string path)
+    {
+        if (HlslConstantEvaluator.FunctionOf(use)?.Body is not { } body
+            || _binder.ResolveName(use) is not { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Initializer: null } }] })
+        {
+            return null;
+        }
+
+        IdentifierExpressionSyntax[] others = [.. body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Where(i => i.Name == use.Name && !ReferenceEquals(i, use))];
+        List<AssignmentExpressionSyntax> writers = [];
+
+        foreach (IdentifierExpressionSyntax other in others)
+        {
+            ExpressionSyntax target = other;
+
+            while (target.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax && (target.Parent is MemberAccessExpressionSyntax || ReferenceEquals(((ElementAccessExpressionSyntax)target.Parent).Target, target)))
+            {
+                target = (ExpressionSyntax)target.Parent;
+            }
+
+            switch (target.Parent)
+            {
+                case AssignmentExpressionSyntax assignment when ReferenceEquals(assignment.Left, target):
+                    string written = TextOf(target);
+
+                    // 別のメンバーへの代入は、値を変えない。
+                    if (written == path || path.StartsWith(written + ".", StringComparison.Ordinal) || written.StartsWith(path + ".", StringComparison.Ordinal) || written.Contains('['))
+                    {
+                        writers.Add(assignment);
+                    }
+
+                    break;
+
+                case PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } or PostfixUnaryExpressionSyntax:
+                    return null;
+
+                case InvocationExpressionSyntax call when compilation.ResolveCallee(call, program) is not { } callee || callee.ParameterList.Any(CallCompatibility.IsWriteback):
+                    return null;
+            }
+        }
+
+        return writers is [{ OperatorToken.Text: "=", Parent: ExpressionStatementSyntax { Parent: BlockStatementSyntax block } } only]
+            && TextOf(only.Left) == path
+            && use.Ancestors().Contains(block)
+            && ReferenceEquals(only.OperatorToken.Source, use.Identifier.Source)
+            && only.OperatorToken.Span.Start < use.Identifier.Span.Start
+                ? only.Right
+                : null;
     }
 
     /// <summary>変数か、そのメンバーを書き換える可能性があるか。</summary>

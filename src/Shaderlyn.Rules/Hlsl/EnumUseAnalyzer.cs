@@ -50,6 +50,14 @@ internal sealed class EnumUseAnalyzer : HlslNodeAnalyzer
                 when scope.Binder.TryGetEnum(target.Name, out EnumInfo? owner) && owner.Members.Contains(member.Name) && scope.Binder.ResolveName(target).Kind == DeclaredNameKind.NotFound:
                 Report(member, $"列挙子は '.' で参照できません。{target.Name}::{member.Name} と書いてください。", scope);
                 break;
+
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } component when EnumOf(component.Target, scope) is { } valued:
+                scope.Report(component, component.NameToken, HlslCompilerSet.Dxc, $"列挙型の {valued} の値に、メンバー '{component.Name}' は存在しません。");
+                break;
+
+            case ElementAccessExpressionSyntax element when EnumOf(element.Target, scope) is { } subscripted && scope.Types.TypeOf(element.Target) is not { IsArray: true }:
+                Report(element, $"列挙型の {subscripted} の値に、添字は使用できません。", scope);
+                break;
         }
     }
 
@@ -168,6 +176,9 @@ internal sealed class EnumUseAnalyzer : HlslNodeAnalyzer
             Report(value, $"enum class の {type} の値は、{target} に変換されません。switch の値を {type} に変換してください。", scope);
         }
     }
+
+    private static string? EnumOf(ExpressionSyntax expression, Scope scope)
+        => (scope.Types.TypeOf(expression)?.Name ?? scope.Binder.GetEvaluatorFor(expression).Evaluate(expression)) is { } type && !scope.Binder.IsStructType(type) && scope.Binder.TryGetEnum(type.Split("::")[^1], out _) ? type : null;
 
     private static string? ScopedEnumOf(ExpressionSyntax expression, Scope scope)
         => scope.Binder.GetEvaluatorFor(expression).Evaluate(expression) is { } type && scope.Binder.TryGetEnum(type, out EnumInfo? info) && info.IsScoped ? type : null;

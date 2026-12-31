@@ -37,7 +37,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         }
 
         /// <summary>ピクセルシェーダーの出力に使用できないセマンティクスを検査する。</summary>
-        /// <remarks>互換モード (<c>/Gec</c>) では、<c>COLOR</c> と <c>DEPTH</c> を <c>SV_Target</c> と <c>SV_Depth</c> として扱う。シェーダーモデル 3 以前も同じである。</remarks>
+        /// <remarks>互換モード (<c>/Gec</c>) では、<c>COLOR</c> と <c>DEPTH</c> を <c>SV_Target</c> と <c>SV_Depth</c> として扱う。シェーダーモデル 3 以前も同じである。Unity は、FXC だけを互換モードで呼び出す。</remarks>
         private void CheckPixelOutputs(FunctionDeclarationSyntax function)
         {
             if (program.Unit.Target is { Major: < 4 })
@@ -46,6 +46,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             }
 
             bool isStrict = compilation.Environment is HlslEnvironment { Options.BackwardsCompatibility: false };
+            bool isCompatible = compilation.Environment is HlslEnvironment { Options.BackwardsCompatibility: true };
 
             foreach (EntryElement element in ElementsOf(function, isOutput: true))
             {
@@ -65,13 +66,15 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                     continue;
                 }
 
-                if (element.Name is "COLOR" or "DEPTH" ? !isStrict
+                bool isLegacy = element.Name is "COLOR" or "DEPTH";
+
+                if (isLegacy ? isCompatible
                     : SystemValueSemantics.IsKnown(SystemValueCompiler.Dxc, name) || SystemValueSemantics.IsKnown(SystemValueCompiler.Fxc, name))
                 {
                     continue;
                 }
 
-                ReportElement(function, element, SymbolCondition.Always, HlslCompilerSet.Both,
+                ReportElement(function, element, SymbolCondition.Always, isLegacy && !isStrict ? HlslCompilerSet.Dxc : HlslCompilerSet.Both,
                     $"ピクセルシェーダーの出力には、'{name}' を使用できません。{(element.Name == "DEPTH" ? "SV_Depth" : "SV_Target")} を使用してください。");
             }
         }

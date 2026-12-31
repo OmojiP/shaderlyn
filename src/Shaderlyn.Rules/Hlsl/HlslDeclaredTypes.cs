@@ -26,7 +26,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
     /// <summary>エフェクトの型。HLSL 202x の DXC では使用できない。</summary>
     private static readonly FrozenSet<string> EffectTypes = Set(
         "Texture", "texture", "PixelShader", "VertexShader", "GeometryShader", "HullShader", "DomainShader", "ComputeShader",
-        "BlendState", "DepthStencilState", "RasterizerState");
+        "BlendState", "DepthStencilState", "RasterizerState", "RenderTargetView", "DepthStencilView", "pixelfragment", "vertexfragment");
 
     /// <summary>FXC だけが、大文字と小文字を区別せずに受け付ける型。</summary>
     private static readonly FrozenSet<string> FxcTypes = new[]
@@ -59,6 +59,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
     private readonly Dictionary<(AnalyzedProgram, string), ImmutableArray<ShaderSyntaxNode>> _declarations = [];
     private readonly Dictionary<AnalyzedProgram, ShaderSyntaxNode[]> _typeDeclarations = [];
     private readonly Dictionary<AnalyzedProgram, HlslNamespaces> _namespaces = [];
+    private readonly Dictionary<AnalyzedProgram, ILookup<string, StructDeclarationSyntax?>> _values = [];
 
     /// <summary>型を使用できない場合に、その範囲を表す言葉を返す。</summary>
     /// <param name="program">型を使用する木。</param>
@@ -73,7 +74,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
             || token.IsMissing
             || program.Tree.Language is not HlslLanguageOptions language
             || name is "void" or "struct" or "class" or "interface"
-            || name.StartsWith("__", StringComparison.Ordinal)
+            || (name.StartsWith("__", StringComparison.Ordinal) && (type is not TypeSyntax and not TypedefDeclarationSyntax || IsDxcExtension(name, language)))
             || compilation.UnanalyzedIdentifiers.Contains(name)
             || compilation.Environment.IsDefinedByEngine(name))
         {
@@ -91,7 +92,8 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
                 ? "自身の定義の中ではまだ"
                 : IsDeclaredLater(program, token, type)
                     ? "この位置より前に"
-                    : IsInOtherNamespace(program, token, type) ? "この位置から参照できる範囲に" : null;
+                    : IsInOtherNamespace(program, token, type) || IsNestedElsewhere(program, token, type) ? "この位置から参照できる範囲に"
+                    : IsUndefinedElaborated(program, token, type, HlslCompilerSets.Of(language)) ? "どこにも" : null;
         }
 
         HlslCompilerSet compilers = HlslCompilerSets.Of(language);
@@ -122,6 +124,12 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
         return HlslKeywords.IsKnownTypeName(name) || CommonTypes.Contains(name) || MayComeFromBuiltInNamespace(program, token) ? null : "どこにも";
     }
 
+    /// <summary>名前が <c>__</c> で始まる、DXC が型か修飾子として受け付ける語か。FXC は、どれも受け付けない。</summary>
+    private static bool IsDxcExtension(string name, HlslLanguageOptions language)
+        => HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Dxc)
+           && (name is "__fp16" or "__const" or "__const__" or "__decltype" or "__extension__" or "__attribute" or "__attribute__" or "__inline" or "__inline__"
+               || name.StartsWith("__builtin_LinAlg", StringComparison.Ordinal));
+
     /// <summary><c>using namespace</c> で取り込んだ組み込みの名前空間の型か。<c>dx</c> 以外の名前空間の型は特定できない。</summary>
     private bool MayComeFromBuiltInNamespace(AnalyzedProgram program, ShaderSyntaxToken token)
         => BuiltInNamespaces.Any(n => (n != "dx" || token.Text == "HitObject") && NamespacesOf(program).Imports(n, token));
@@ -141,14 +149,16 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
     private static IEnumerable<ShaderSyntaxToken> ElaboratedNames(AnalyzedProgram program)
     {
         ShaderSyntaxToken? previous = null;
+        bool isEnumeration = false;
 
         foreach (ShaderSyntaxToken token in program.Tree.PreprocessResult.Tokens)
         {
-            if (previous?.Text is "struct" or "class" && token.Kind == ShaderSyntaxKind.IdentifierToken)
+            if (previous?.Text is "struct" or "class" && !isEnumeration && token.Kind == ShaderSyntaxKind.IdentifierToken)
             {
                 yield return token;
             }
 
+            isEnumeration = previous?.Text == "enum";
             previous = token;
         }
     }
@@ -249,6 +259,111 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
             && NamespacesOf(program).IsOutside(token, type, [.. declarations.Select(d => ((NamespaceDeclarationSyntax)d.Parent!).Name)]);
     }
 
+    /// <summary>名前の宣言がすべて、使用する位置から参照できない構造体の中にあるか。</summary>
+    /// <remarks>FXC は、名前を付けた構造体と列挙型を、構造体の中で宣言できない。</remarks>
+    public bool IsNestedElsewhere(AnalyzedProgram program, ShaderSyntaxToken token, ShaderSyntaxNode use)
+    {
+        if (token.Kind != ShaderSyntaxKind.IdentifierToken
+            || program.Tree.Language is not HlslLanguageOptions language
+            || !HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Dxc)
+            || program.Tree.PreprocessResult.Macros.ContainsKey(token.Text)
+            || !Declared.Contains(token.Text)
+            || HlslKeywords.IsKnownTypeName(token.Text)
+            || compilation.TypeSystem.IsKnownFunction(token.Text, program.Tree))
+        {
+            return false;
+        }
+
+        // 名前を使用しているだけの宣言を除く。
+        ShaderSyntaxNode[] declarations =
+        [
+            .. DeclarationsOf(program, token.Text).Where(d => d switch
+            {
+                EnumDeclarationSyntax enumeration => enumeration.Name == token.Text || enumeration.Members.Any(m => m.Name == token.Text) || enumeration.AliasTokens.Any(a => a.Text == token.Text),
+                IncompleteDeclarationSyntax { Parent: StructDeclarationSyntax } => false,
+                _ => true,
+            }),
+        ];
+
+        if (declarations.Length == 0)
+        {
+            return false;
+        }
+
+        StructDeclarationSyntax?[] owners = [.. declarations.Select(OwnerOf)];
+
+        // 前方宣言を兼ねる書き方 (struct T x) は、囲む範囲にも名前を宣言する。
+        if (owners.Contains(null)
+            || ElaboratedNames(program).Any(n => n.Text == token.Text && !declarations.Any(d => d is StructDeclarationSyntax { NameToken: { } name } && ReferenceEquals(name, n)))
+            || NamespacesOf(program).IsImported(token.Text))
+        {
+            return false;
+        }
+
+        // 構造体の外で定義したメソッドでも、戻り値の型からは参照できない。
+        return !use.Ancestors().Any(a => owners.Contains(a) || a is StructDeclarationSyntax { BaseType: not null })
+            && (use.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { QualifierTokens.IsDefaultOrEmpty: false } method || use == method.ReturnType || use.Ancestors().Contains(method.ReturnType));
+
+        static StructDeclarationSyntax? OwnerOf(ShaderSyntaxNode declaration)
+        {
+            for (SyntaxNode? parent = declaration.Parent; parent is not null; parent = parent.Parent)
+            {
+                switch (parent)
+                {
+                    case StructDeclarationSyntax owner:
+                        return owner;
+
+                    case VariableDeclarationSyntax or TypeSyntax:
+                        break;
+
+                    default:
+                        return null;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>値の名前の宣言がすべて、参照できない構造体の中の列挙型か、静的なメンバーであるか。</summary>
+    public bool IsMemberElsewhere(AnalyzedProgram program, ShaderSyntaxToken token, ShaderSyntaxNode use)
+    {
+        if (token.Kind != ShaderSyntaxKind.IdentifierToken || compilation.TypeSystem.IsKnownConstant(token.Text) || compilation.TypeSystem.IsKnownFunction(token.Text, program.Tree)
+            || compilation.TypeSystem.IsBuiltInTypeName(token.Text) || compilation.UnanalyzedIdentifiers.Contains(token.Text) || compilation.Environment.IsDefinedByEngine(token.Text))
+        {
+            return false;
+        }
+
+        if (!_values.TryGetValue(program, out ILookup<string, StructDeclarationSyntax?>? values))
+        {
+            _values[program] = values = program.Tree.Root.DescendantNodesAndSelf().Select(n => n switch
+            {
+                VariableDeclaratorSyntax variable => (variable.Name, Owner: variable.Parent?.Parent as StructDeclarationSyntax),
+                ParameterSyntax { NameToken: { } parameter } => (Name: parameter.Text, Owner: null),
+                FunctionDeclarationSyntax function => (function.Name, Owner: function.Parent as StructDeclarationSyntax),
+                _ => (Name: string.Empty, Owner: null),
+            }).Where(v => v.Name.Length > 0).ToLookup(v => v.Name, v => v.Owner, StringComparer.Ordinal);
+        }
+
+        StructDeclarationSyntax?[] owners = [.. values[token.Text]];
+        bool isVisible = owners.Contains(null) || use.Ancestors().Any(a => owners.Contains(a) || a is StructDeclarationSyntax { BaseType: not null } or FunctionDeclarationSyntax { QualifierTokens.IsDefaultOrEmpty: false });
+
+        return !isVisible && (Declared.Contains(token.Text)
+            ? IsNestedElsewhere(program, token, use)
+            : owners.Length > 0 && !program.Tree.PreprocessResult.Macros.ContainsKey(token.Text) && !NamespacesOf(program).IsImported(token.Text));
+    }
+
+    /// <summary><c>struct T x</c> の <c>T</c> の中身が、どこにも宣言されていないか。</summary>
+    /// <remarks>DXC は、中身の必要な位置だけを誤りにする。</remarks>
+    private bool IsUndefinedElaborated(AnalyzedProgram program, ShaderSyntaxToken token, ShaderSyntaxNode type, HlslCompilerSet compilers)
+        => (type is TypeSyntax || (type is TypedefDeclarationSyntax && compilers == HlslCompilerSet.Fxc))
+           && (compilers == HlslCompilerSet.Fxc || RequiresCompleteType(type))
+           && ElaboratedNames(program).Any(n => ReferenceEquals(n, token))
+           && !type.Ancestors().Any(a => a is TemplateDeclarationSyntax)
+           && !program.Tree.PreprocessResult.Macros.ContainsKey(token.Text)
+           && !program.Tree.Root.TypeAliases.ContainsKey(token.Text)
+           && compilation.Programs.Concat(compilation.SymbolVariants).All(p => DeclarationsOf(p, token.Text).All(d => ReferenceEquals(d, type)));
+
     /// <summary>木の中で、名前を型として宣言しているノード。</summary>
     private ImmutableArray<ShaderSyntaxNode> DeclarationsOf(AnalyzedProgram program, string name)
     {
@@ -260,6 +375,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
                 {
                     StructDeclarationSyntax { NameToken: { } declared } => declared.Text == name,
                     TemplateDeclarationSyntax template => template.ParameterNames.Contains(name),
+                    IncompleteDeclarationSyntax { Tokens: [{ Text: "using" }, var alias, { Text: "=" }, ..] } => alias.Text == name,
                     _ => node.DescendantTokens().Any(t => t.Text == name),
                 }),
             ];
@@ -309,10 +425,16 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
                     {
                         case StructDeclarationSyntax { NameToken: { } name }:
                             _declared.Add(name.Text);
+                            _declared.UnionWith(((StructDeclarationSyntax)node).AliasTokens.Select(t => t.Text));
+                            break;
+
+                        case StructDeclarationSyntax { AliasTokens: { IsEmpty: false } aliases }:
+                            _declared.UnionWith(aliases.Select(t => t.Text));
                             break;
 
                         case EnumDeclarationSyntax enumeration:
                             _declared.UnionWith(ShaderCompilation.DeclaredNamesOf(enumeration));
+                            _declared.UnionWith(enumeration.AliasTokens.Select(t => t.Text));
                             break;
 
                         // 別名は並びの最後の名前 (配列の場合は [ の前)。

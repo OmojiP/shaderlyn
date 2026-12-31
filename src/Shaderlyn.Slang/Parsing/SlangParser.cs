@@ -31,6 +31,12 @@ internal sealed class SlangParser : ShaderParser
     }
 
     /// <inheritdoc/>
+    protected override bool AcceptsMultipleBaseTypes => true;
+
+    /// <inheritdoc/>
+    protected override bool InheritsFromFirstStruct => false;
+
+    /// <inheritdoc/>
     protected override string UnavailableSubject => "Slang";
 
     /// <inheritdoc/>

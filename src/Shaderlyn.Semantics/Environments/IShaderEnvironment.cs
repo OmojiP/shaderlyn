@@ -167,4 +167,8 @@ public interface IShaderEnvironment
     /// ほかの環境では、有効でない構成の名前は宣言されていない。
     /// </remarks>
     internal bool DeclaresDisabledSymbols => false;
+
+    /// <summary>コードのどこにも定義が存在しない名前が、コンパイラやエンジンからもマクロとして定義されないか。</summary>
+    /// <remarks>コマンドラインでマクロを定義できる環境では特定できないため、既定は <see langword="false"/>。</remarks>
+    internal bool IsNeverPredefined(string name) => false;
 }

@@ -62,7 +62,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
             // Slang の、値の並びを広げる実引数 (f(expand each x)) と、読み飛ばしたラムダ式は、引数の数と型を決められない。
-            if (node is InvocationExpressionSyntax invocation && !invocation.ArgumentExpressions.Any(IsUncountedArgument))
+            if (node is InvocationExpressionSyntax invocation && !invocation.ArgumentExpressions.Any(IsUncountedArgument) && !ExpandsPack(invocation))
             {
                 AnalyzeCall(
                     context,
@@ -86,6 +86,12 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             context.ReportDiagnostic(diagnostic);
         }
     }
+
+    /// <summary>可変個の仮引数 (HLSL 202x の <c>Ts... values</c>) を実引数に展開するか。引数の数は、テンプレートの使用ごとに決まる。</summary>
+    private static bool ExpandsPack(InvocationExpressionSyntax invocation)
+        => invocation.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
+           && function.ParameterList.Any(p => p.IsPack)
+           && invocation.ArgumentExpressions.SelectMany(a => a.DescendantNodesAndSelf()).OfType<IdentifierExpressionSyntax>().Any(i => function.ParameterList.Any(p => p.IsPack && p.Name == i.Name));
 
     /// <summary>呼び出し 1 か所を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>

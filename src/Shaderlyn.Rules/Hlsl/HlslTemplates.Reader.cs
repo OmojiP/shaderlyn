@@ -44,6 +44,11 @@ internal sealed partial class HlslTemplates
             return $"{resource} のレコードに、フィールドの存在しない構造体 ({element}) は使用できません。フィールドを 1 つ以上持つ構造体を使用してください";
         }
 
+        if (ResourceElementTypeAnalyzer.IsNodeRecord(resource) && element.Declaration is not null && FindObject(element) is { } contained)
+        {
+            return $"{resource} のレコードに {element} は使用できません。リソース ({contained}) を含んでいます";
+        }
+
         if (resource is "vector" or "matrix")
         {
             return element.Declaration is null && !numeric && !element.IsArray && !ResourceElementTypeAnalyzer.IsResource(element.Name) || (numeric && element.Name is not ("vector" or "matrix")) || enumeration
@@ -76,6 +81,74 @@ internal sealed partial class HlslTemplates
            && !instance.Structure.Members.OfType<StructDeclarationSyntax>().Any()
            && instance.Structure.Fields.All(f => f.HasModifier("static") || (Resolve(f.Type, instance.Bindings) is { } field && IsEmpty(field, depth + 1)))
            && (instance.Structure.BaseType is not { } parent || (Resolve(parent, instance.Bindings) is { } inherited && IsEmpty(inherited, depth + 1)));
+
+    /// <summary>テンプレートの外に書いた型が含むリソースの型の名前。含まないか、特定できない場合は <see langword="null"/>。</summary>
+    internal string? FindObject(TypeSyntax type)
+    {
+        lock (_values)
+        {
+            return Resolve(type, HlslTemplateBindings.Empty) is { } resolved ? FindObject(resolved)?.ToString() : null;
+        }
+    }
+
+    /// <summary>構造体のフィールド 1 つ。</summary>
+    /// <param name="Variable">フィールドの宣言。</param>
+    /// <param name="Type">テンプレートの引数を当てはめた型。</param>
+    /// <param name="Declarations">外側の構造体のフィールドから順に並べた宣言。最後は、フィールド自身の宣言。</param>
+    internal readonly record struct ResolvedField(VariableDeclaratorSyntax Variable, HlslTemplateType Type, ImmutableArray<VariableDeclarationSyntax> Declarations);
+
+    /// <summary>テンプレートの外に書いた型の、基底と入れ子の構造体を含むフィールドを、宣言の順に返す。構造体の配列の中は含まない。</summary>
+    /// <param name="type">構造体の型。</param>
+    /// <param name="ofElement">型の最初の型引数 (<c>NodeOutput&lt;T&gt;</c> の <c>T</c>) を対象にするか。</param>
+    /// <returns>フィールド。型を特定できないか、構成によって異なる場合は <see langword="null"/>。</returns>
+    internal ImmutableArray<ResolvedField>? FieldsOf(TypeSyntax type, bool ofElement = false)
+    {
+        lock (_values)
+        {
+            ImmutableArray<ResolvedField>.Builder fields = ImmutableArray.CreateBuilder<ResolvedField>();
+            HlslTemplateType? resolved = Resolve(type, HlslTemplateBindings.Empty);
+            resolved = ofElement ? resolved?.Arguments is [{ Type: { } element }, ..] ? element : null : resolved;
+            return resolved is { IsArray: false, IsKnown: true } && Add(resolved, [], 0) ? fields.ToImmutable() : null;
+
+            bool Add(HlslTemplateType owner, ImmutableArray<VariableDeclarationSyntax> path, int depth)
+            {
+                if (depth > 8 || InstanceOf(owner) is not { } instance || instance.Structure.Members.OfType<StructDeclarationSyntax>().Any())
+                {
+                    return false;
+                }
+
+                if (instance.Structure.BaseType is { } parent && !(Resolve(parent, instance.Bindings) is { } inherited && Add(inherited, path, depth + 1)))
+                {
+                    return false;
+                }
+
+                foreach (VariableDeclarationSyntax field in instance.Structure.Fields.Where(f => !f.HasModifier("static")))
+                {
+                    if (!_conditions.GetCondition(field).Equals(_conditions.GetCondition(instance.Structure)))
+                    {
+                        return false;
+                    }
+
+                    foreach (VariableDeclaratorSyntax variable in field.Variables)
+                    {
+                        if (DeclaredType(variable, instance.Bindings, 0) is not { } declared)
+                        {
+                            return false;
+                        }
+
+                        fields.Add(new ResolvedField(variable, declared, [.. path, field]));
+
+                        if (declared is { IsArray: false, Declaration: StructDeclarationSyntax or TemplateDeclarationSyntax } && !Add(declared, [.. path, field], depth + 1))
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
+            }
+        }
+    }
 
     /// <summary>型がリソースか、リソースのフィールドを含む構造体の場合に、そのリソースの型を返す。</summary>
     private HlslTemplateType? FindObject(HlslTemplateType type, int depth = 0)
@@ -182,11 +255,30 @@ internal sealed partial class HlslTemplates
     {
         ImmutableArray<HlslTemplateParameter> parameters = HlslTemplateParameter.Read(template);
 
-        if (parameters.Any(p => p.IsPack))
+        // 可変個の仮引数は、最後に 1 つだけある場合に、残りの引数をすべて当てはめる。
+        if (parameters.SkipLast(1).Any(p => p.IsPack))
         {
             return null;
         }
 
+        if (parameters is [.., { IsPack: true } pack])
+        {
+            ImmutableArray<HlslTemplateArgument> rest = [.. arguments.Skip(parameters.Length - 1).Select(a => a.Argument)];
+
+            if (rest.Any(a => !a.IsKnown || pack.IsType != a.Type is not null))
+            {
+                return null;
+            }
+
+            HlslTemplateBindings? leading = BindEach(template, parameters[..^1], [.. arguments.Take(parameters.Length - 1)], name, outer, problems, depth, partial);
+            return partial ? leading : leading?.With(pack.Name, new HlslTemplateArgument(null) { Pack = rest });
+        }
+
+        return BindEach(template, parameters, arguments, name, outer, problems, depth, partial);
+    }
+
+    private HlslTemplateBindings? BindEach(TemplateDeclarationSyntax template, ImmutableArray<HlslTemplateParameter> parameters, IReadOnlyList<(HlslTemplateArgument Argument, ShaderSyntaxToken At)> arguments, ShaderSyntaxToken name, HlslTemplateBindings outer, List<Problem> problems, int depth, bool partial)
+    {
         string kind = template.Declaration is FunctionDeclarationSyntax ? "関数" : "型";
 
         if (arguments.Count > parameters.Length)
@@ -1001,10 +1093,18 @@ internal sealed partial class HlslTemplates
             }
         }
 
-        /// <summary>型か変数の <c>sizeof</c> を読む。</summary>
+        /// <summary>型か変数の <c>sizeof</c> と、可変個の仮引数に当てはめた引数の数 (<c>sizeof...(Ts)</c>) を読む。</summary>
         private HlslTemplateValue? ReadSize()
         {
             _index++;
+
+            if (_index + 5 < tokens.Length && tokens[_index].Kind == ShaderSyntaxKind.DotToken)
+            {
+                string pack = tokens[_index + 4].Text;
+                _index += 6;
+                return bindings.Values.TryGetValue(pack, out HlslTemplateArgument expanded) && !expanded.Pack.IsDefault ? new HlslTemplateValue(expanded.Pack.Length, HlslTemplateValue.Unsigned) : null;
+            }
+
             int start = _index;
             int depth = 0;
 
@@ -1022,6 +1122,11 @@ internal sealed partial class HlslTemplates
             }
 
             ImmutableArray<ShaderSyntaxToken> operand = tokens[(start + 1)..(_index - 1)];
+
+            if (operand is [{ Kind: ShaderSyntaxKind.DotToken }, ..])
+            {
+                return null;
+            }
 
             HlslTemplateType? type = operand is [{ Kind: ShaderSyntaxKind.IdentifierToken } name] && owner.Lookup(name.Text, at, bindings) is { Argument: null, Nodes: [VariableDeclaratorSyntax or ParameterSyntax] } named
                 ? owner.SizedType(named.Nodes[0], named.Bindings, depth + 1)

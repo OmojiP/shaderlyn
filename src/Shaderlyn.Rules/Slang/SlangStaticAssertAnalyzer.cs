@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
@@ -101,6 +102,27 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            // __target_switch の中は構文木に含まれないため、選択される case のトークンから調べる。
+            int target = SlangSupport.TargetBit((compilation.Environment as Semantics.Environments.SlangEnvironment)?.Target);
+
+            foreach (IncompleteStatementSyntax selection in root.DescendantNodesAndSelf().OfType<IncompleteStatementSyntax>().Where(s => s.FirstToken?.Text == "__target_switch" && executed.IsExecuted(s)))
+            {
+                ShaderSyntaxToken[] body = SlangTargetSupportAnalyzer.SelectedCase([.. selection.DescendantTokens()], target);
+
+                for (int i = 0, depth = 0; i + 1 < body.Length && !(depth == 0 && body[i].Text is "return" or "break" or "discard"); i++)
+                {
+                    depth += body[i].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+
+                    // 波括弧の中と、if などの本体の static_assert は、実行されるか特定できない。
+                    if (depth == 0 && body[i].Text == Name && (i == 0 || body[i - 1].Kind == ShaderSyntaxKind.SemicolonToken)
+                        && StaticAssertAnalyzer.Split([.. body[i..].TakeWhile(t => t.Kind != ShaderSyntaxKind.SemicolonToken)]) is { Message: not null } parts
+                        && HlslTokenExpression.Create(parts.Condition, selection, type => compilation.TypeSystem.TryDescribeNumeric(type, out _)) is { } condition && !generics.IsGeneric(selection) && Fails(condition, null))
+                    {
+                        Report(body[i], "static_assert の条件が成り立ちません。");
+                    }
+                }
+            }
+
             bool IsExecuted(IncompleteDeclarationSyntax declaration)
             {
                 if (SlangCapabilityConflictAnalyzer.IsInTargetSwitch(declaration))
@@ -153,7 +175,7 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
             // 関数の外の、const でない変数。
             bool IsMutableGlobal(ExpressionSyntax value)
                 => value is IdentifierExpressionSyntax identifier && binder.ResolveName(identifier).Kind != DeclaredNameKind.Local && !compilation.UnanalyzedIdentifiers.Contains(identifier.Name)
-                   && root.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Where(v => v.Name == identifier.Name).ToArray() is [{ Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax } global } variable]
+                   && root.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Where(v => v.Name == identifier.Name).ToArray() is [{ Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } global } variable]
                    && !global.ModifierTokens.Any(t => t.Text is "const" or "extern")
                    && (variable.Initializer is null || global.HasModifier("static"));
 

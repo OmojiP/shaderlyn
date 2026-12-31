@@ -4,6 +4,7 @@ using System.Globalization;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
@@ -48,6 +49,12 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
         // テンプレートの引数を使用する条件は、TemplateInstanceAnalyzer が検査する。
         if (parts.Condition.Any(t => dependent.Contains(t.Text)))
         {
+            return;
+        }
+
+        if (DescribeDifferentTypes(parts.Condition, declaration, scope) is { } different)
+        {
+            scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件が成り立ちません。{different}");
             return;
         }
 
@@ -106,6 +113,130 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
 
         return null;
     }
+
+    /// <summary><c>is_same&lt;T, __decltype(式)&gt;::value</c> の 2 つの型が異なる場合に、その内容を返す。</summary>
+    /// <remarks>変数を指す式 (<c>++i</c>・代入) の <c>__decltype</c> は参照の型になり、リテラルの型は使用する位置で変わるため、対象にしない。</remarks>
+    private static string? DescribeDifferentTypes(ImmutableArray<ShaderSyntaxToken> condition, IncompleteDeclarationSyntax declaration, Scope scope)
+    {
+        ImmutableArray<ShaderSyntaxToken> tokens = condition is [_, { Kind: ShaderSyntaxKind.ColonColonToken }, ..] ? condition[2..] : condition;
+
+        if (tokens is [{ Text: "is_same" }, { Text: "<" }, { } first, { Kind: ShaderSyntaxKind.CommaToken }, { } second, { Text: ">" }, { Kind: ShaderSyntaxKind.ColonColonToken }, { Text: "value" }])
+        {
+            return IsDistinct(first.Text, out ShaderNumericShape one) && IsDistinct(second.Text, out ShaderNumericShape two) && one != two ? $"{first.Text} と {second.Text} は異なる型です" : null;
+        }
+
+        if (tokens is not [{ Text: "is_same" }, { Text: "<" }, { } written, { Kind: ShaderSyntaxKind.CommaToken }, { Text: "__decltype" }, { Kind: ShaderSyntaxKind.OpenParenToken }, .. { Length: > 0 } inner, { Kind: ShaderSyntaxKind.CloseParenToken }, { Text: ">" }, { Kind: ShaderSyntaxKind.ColonColonToken }, { Text: "value" }]
+            || HlslTokenExpression.CreateOperand(inner, declaration, scope.IsNumeric) is not { } operand
+            || (LiteralAwareType(operand, scope) is null && !(operand is IdentifierExpressionSyntax or InvocationExpressionSyntax { HasTypeArguments: false } or PrefixUnaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "~" or "!" } or BinaryExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.CommaToken }))
+            || (LiteralAwareType(operand, scope) is null && operand.DescendantNodesAndSelf().Any(n => n is LiteralExpressionSyntax or IdentifierExpressionSyntax { Name: "true" or "false" })))
+        {
+            return null;
+        }
+
+        if (LiteralAwareType(operand, scope) is { } literal)
+        {
+            return IsDistinct(written.Text, out ShaderNumericShape named) && (literal.StartsWith("literal", StringComparison.Ordinal) || (IsDistinct(literal, out ShaderNumericShape typed) && typed != named))
+                ? $"式の型は {literal} で、{written.Text} ではありません"
+                : null;
+        }
+
+        ExpressionTypeEvaluator evaluator = scope.Binder.GetEvaluatorFor(declaration);
+
+        return TypeOf(operand) is { } actual && IsDistinct(written.Text, out ShaderNumericShape expected) && IsDistinct(actual, out ShaderNumericShape found) && expected != found
+            ? $"式の型は {actual} で、{written.Text} ではありません"
+            : null;
+
+        // half と、bool と half 以外の型の演算は、16 ビット型が有効な場合は half、無効な場合は float になる。
+        string? TypeOf(ExpressionSyntax expression)
+        {
+            if (expression is ParenthesizedExpressionSyntax parenthesized)
+            {
+                return TypeOf(parenthesized.Expression);
+            }
+
+            string? type = evaluator.Evaluate(expression);
+
+            if (expression is not BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" or "%" } binary
+                || TypeOf(binary.Left) is not { } left || TypeOf(binary.Right) is not { } right
+                || !scope.Compilation.TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape one) || !scope.Compilation.TypeSystem.TryDescribeNumeric(right, out ShaderNumericShape two)
+                || (one.BaseName != "half" && two.BaseName != "half"))
+            {
+                return type;
+            }
+
+            string other = one.BaseName == "half" ? two.BaseName : one.BaseName;
+
+            if (other is "half" or "bool" or "float" or "double")
+            {
+                return type;
+            }
+
+            string? combined = IntrinsicArgumentTypeAnalyzer.SixteenBitTypes((HlslLanguageOptions)scope.Program.Tree.Language) switch { true => "half", false => "float", null => null };
+            return combined is not null && one.Kind == ShaderNumericKind.Scalar && two.Kind == ShaderNumericKind.Scalar ? combined
+                : combined is not null && type is not null && scope.Compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) ? combined + type[shape.BaseName.Length..] : null;
+        }
+
+        bool IsDistinct(string name, out ShaderNumericShape shape)
+            => scope.Compilation.TypeSystem.TryDescribeNumeric(name, out shape) && shape.BaseName is "bool" or "int" or "uint" or "int64_t" or "uint64_t" or "float" or "double" or "half";
+    }
+
+    /// <summary>リテラルとその演算、リテラルを渡した関数の呼び出しの型。接尾辞のないリテラルは <c>literal int</c> か <c>literal float</c>。</summary>
+    /// <returns>型の名前。リテラル以外を含む式と、特定できない場合は <see langword="null"/>。</returns>
+    private static string? LiteralAwareType(ExpressionSyntax expression, Scope scope)
+    {
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return LiteralAwareType(parenthesized.Expression, scope);
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "+" or "-" } unary:
+                return LiteralAwareType(unary.Operand, scope);
+
+            case LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.NumericLiteralToken } token }:
+                bool isFloating = scope.Binder.GetFloatingLiteral(token) is not null;
+
+                return ShaderLiteral.GetSuffix(token).ToLowerInvariant() switch
+                {
+                    "" => isFloating ? "literal float" : "literal int",
+                    "f" => "float",
+                    "l" => isFloating ? "double" : "int",
+                    "u" or "ul" or "lu" => "uint",
+                    "ll" => "int64_t",
+                    "ull" or "llu" => "uint64_t",
+                    _ => null,
+                };
+
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when LiteralAwareType(binary.Left, scope) is { } left && LiteralAwareType(binary.Right, scope) is { } right:
+                // DXC は、int64_t と uint の演算を uint64_t で計算する。
+                if ((left, right) is ("int64_t", "uint") or ("uint", "int64_t"))
+                {
+                    return "uint64_t";
+                }
+
+                string wider = Array.IndexOf(Ranks, left) >= Array.IndexOf(Ranks, right) ? left : right;
+
+                // 型の決まった整数と literal float の演算は、float になる。
+                return wider == "literal float" && !(left.StartsWith("literal", StringComparison.Ordinal) && right.StartsWith("literal", StringComparison.Ordinal))
+                    ? "float"
+                    : wider;
+
+            // 型の決まった引数がどれも完全に一致する多重定義が 1 つの場合は、その関数を呼び出す。
+            case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call when scope.Compilation.GetFunctionDeclarations(name, scope.Program) is { IsDefaultOrEmpty: false } functions:
+                string?[] arguments = [.. call.ArgumentExpressions.Select(a => LiteralAwareType(a, scope))];
+
+                return arguments.Length > 0 && arguments.All(a => a is not null) && arguments.Any(a => !a!.StartsWith("literal", StringComparison.Ordinal))
+                    && functions.Where(f => f.ParameterList.Count() == arguments.Length
+                        && f.ParameterList.Zip(arguments).All(p => p.Second!.StartsWith("literal", StringComparison.Ordinal) || (!p.First.IsArray && p.First.Type.Name == p.Second))).ToArray() is [{ } called]
+                        ? called.ReturnType.Name
+                        : null;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>リテラルの演算の型の強さ。後ろの型ほど強い。</summary>
+    private static readonly string[] Ranks = ["literal int", "int", "uint", "int64_t", "uint64_t", "literal float", "float", "double"];
 
     /// <summary>テンプレートの引数を当てはめると、条件が成り立たないか。</summary>
     private static bool Fails(ExpressionSyntax condition, Scope scope, HlslTemplateArguments arguments)

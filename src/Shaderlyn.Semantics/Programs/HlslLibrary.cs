@@ -1,17 +1,26 @@
-using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Hlsl.Syntax;
-using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
-using Shaderlyn.Semantics.Programs;
 
-namespace Shaderlyn.Rules;
+namespace Shaderlyn.Semantics.Programs;
 
-/// <summary>ライブラリの外部から呼び出せる関数を判定する。</summary>
-internal static class HlslExports
+/// <summary>ライブラリ (<c>lib_*</c>) に含まれる関数を判定する。</summary>
+internal static class HlslLibrary
 {
+    /// <summary>呼び出し元がなくても、ライブラリに出力される関数。ライブラリ以外では空。</summary>
+    /// <param name="program">解析する単位。</param>
+    /// <returns><c>[shader]</c> か <c>export</c> を付けた関数と、既定のリンケージが <c>external</c> の場合の、修飾子のない関数。</returns>
+    public static IEnumerable<FunctionDeclarationSyntax> RootsOf(AnalyzedProgram program)
+        => program.Unit.Target is { Stage: HlslShaderStage.Library }
+            ? program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => IsEmitted(program, f))
+            : [];
+
+    /// <summary>呼び出し元がなくても、ライブラリに出力される関数か。</summary>
+    public static bool IsEmitted(AnalyzedProgram program, FunctionDeclarationSyntax function)
+        => function.IsDefinition && (IsExported(program, function) || (program.Unit.Target is { Stage: HlslShaderStage.Library } && HasShaderAttribute(function)));
+
     /// <summary>ライブラリに含めて、外部へ公開する関数か。</summary>
     /// <param name="program">解析する単位。</param>
     /// <param name="function">関数。</param>
@@ -41,12 +50,13 @@ internal static class HlslExports
     }
 
     /// <summary>修飾子のない関数を外部へ公開するか。<c>lib_6_x</c> は、指定しなくても公開する。</summary>
-    private static bool HasExternalLinkage(AnalyzedProgram program)
+    public static bool HasExternalLinkage(AnalyzedProgram program)
         => program.Unit.Target is { IsOfflineLibrary: true }
            || (program.Tree.Language is HlslLanguageOptions language && language.Dialects.Any(d => d.ExternalLinkage));
 
     private static bool Has(FunctionDeclarationSyntax function, string modifier) => function.ModifierTokens.Any(m => m.TextIs(modifier));
 
-    private static bool HasShaderAttribute(FunctionDeclarationSyntax function)
+    /// <summary><c>[shader]</c> を付けた関数か。</summary>
+    public static bool HasShaderAttribute(FunctionDeclarationSyntax function)
         => function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase));
 }

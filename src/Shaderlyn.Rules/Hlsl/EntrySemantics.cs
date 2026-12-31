@@ -78,6 +78,24 @@ internal sealed record EntryElement(
 internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProgram program)
 {
     private const int MaxDepth = 8;
+    private const int MaxStructureElements = 64;
+
+    /// <summary>構造体の値に付けたセマンティクス。フィールドに、番号を宣言した順に割り当てる。</summary>
+    /// <param name="Semantic">構造体の値に付けたセマンティクス。</param>
+    private sealed record Numbering(SemanticSyntax Semantic)
+    {
+        /// <summary>次のフィールドに割り当てる番号の、先頭からの差。</summary>
+        public int Used { get; set; }
+
+        /// <summary>直前のビットフィールドの型のビット数。</summary>
+        public int UnitSize { get; set; }
+
+        /// <summary>直前のビットフィールドの型の、使用していないビット数。</summary>
+        public long FreeBits { get; set; }
+
+        /// <summary>配列の大きさか型が不明で、以降の番号を特定できないか。</summary>
+        public bool IsUnknown { get; set; }
+    }
 
     private readonly ConditionMap _conditions = compilation.GetConditionMap();
     private readonly HlslAggregateTypes _types = new(compilation, program);
@@ -102,7 +120,16 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
                 if (parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } element, ..])
                 {
                     List<EntryElement> own = [];
-                    Add(own, null, element.Text, [], [], parameter.NameToken, condition, 0, parameter.NameToken, interpolation);
+
+                    if (HlslTemplates.For(compilation, program)?.FieldsOf(parameter.Type, ofElement: true) is { } fields)
+                    {
+                        Add(own, fields, parameter.NameToken, condition, interpolation);
+                    }
+                    else
+                    {
+                        Add(own, null, element.Text, [], [], parameter.NameToken, condition, 0, parameter.NameToken, interpolation);
+                    }
+
                     yield return (parameter.Type.Name.EndsWith("Stream", StringComparison.Ordinal), [.. own]);
                 }
 
@@ -158,6 +185,16 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
     private static ImmutableArray<ShaderSyntaxToken> ModifiersOf(TypeSyntax type, ImmutableArray<ShaderSyntaxToken> modifiers)
         => [.. modifiers.Concat(type.ModifierTokens).Where(t => t.Text is "linear" or "centroid" or "sample" or "noperspective" or "nointerpolation").Distinct()];
 
+    /// <summary>テンプレートの引数を当てはめたフィールドを追加する。</summary>
+    private void Add(List<EntryElement> elements, ImmutableArray<HlslTemplates.ResolvedField> fields, ShaderSyntaxToken origin, SymbolCondition condition, ImmutableArray<ShaderSyntaxToken> interpolation, Numbering? numbering = null)
+    {
+        foreach (HlslTemplates.ResolvedField field in fields.Where(f => f.Type.Declaration is null))
+        {
+            ImmutableArray<ShaderSyntaxToken> own = field.Declarations.Select(d => ModifiersOf(d.Type, d.ModifierTokens)).LastOrDefault(m => !m.IsEmpty, interpolation);
+            AddValue(elements, field.Declarations[^1].Type, (field.Type with { Dimensions = [] }).ToString(), field.Type.Dimensions, field.Variable.Semantics, origin, condition.And(_conditions.GetCondition(field.Variable)), field.Variable.NameToken, own, numbering);
+        }
+    }
+
     private void Add(
         List<EntryElement> elements,
         TypeSyntax? type,
@@ -168,21 +205,58 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
         SymbolCondition condition,
         int depth,
         ShaderSyntaxToken variable,
-        ImmutableArray<ShaderSyntaxToken> interpolation)
+        ImmutableArray<ShaderSyntaxToken> interpolation,
+        Numbering? numbering = null)
     {
         StructDeclarationSyntax[] structures = [.. program.Structs.Where(s => s.Name == name)];
 
+        if (structures is not [{ Parent: not TemplateDeclarationSyntax }] && semantics.IsEmpty && type is not null
+            && HlslTemplates.For(compilation, program)?.FieldsOf(type) is { } fields)
+        {
+            Add(elements, fields, origin, condition, interpolation, numbering);
+            return;
+        }
+
         if (structures.Length > 0)
         {
-            // 構造体の値に付けたセマンティクスは、フィールドのセマンティクスを上書きする。
-            if (depth > MaxDepth || !semantics.IsEmpty || structures is not [{ Parent: not TemplateDeclarationSyntax } structure])
+            if (depth > MaxDepth || structures is not [{ Parent: not TemplateDeclarationSyntax } structure])
             {
+                numbering?.IsUnknown = true;
+                return;
+            }
+
+            // 構造体の値に付けたセマンティクスは、フィールドのセマンティクスを上書きする。
+            if (numbering is null && !semantics.IsEmpty)
+            {
+                if (semantics.FirstOrDefault(s => !s.HasArguments && !s.NameToken.IsMissing) is not { } semantic)
+                {
+                    return;
+                }
+
+                numbering = new Numbering(semantic);
+            }
+
+            if (numbering is not null && !ranks.IsEmpty)
+            {
+                long count = 1;
+
+                foreach (int? length in _types.Declared(name, ranks).Dimensions)
+                {
+                    count = length is > 0 && count <= MaxStructureElements ? count * length.Value : MaxStructureElements + 1;
+                }
+
+                for (int i = 0; i < count && count <= MaxStructureElements; i++)
+                {
+                    Add(elements, type, name, [], [], origin, condition, depth + 1, variable, interpolation, numbering);
+                }
+
+                numbering.IsUnknown |= count > MaxStructureElements;
                 return;
             }
 
             if (structure.BaseTypeName is { } parent)
             {
-                Add(elements, structure.BaseType, parent, [], [], origin, condition, depth + 1, variable, interpolation);
+                Add(elements, structure.BaseType, parent, [], [], origin, condition, depth + 1, variable, interpolation, numbering);
             }
 
             foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
@@ -191,14 +265,58 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
 
                 foreach (VariableDeclaratorSyntax declarator in field.Variables)
                 {
-                    Add(elements, field.Type, field.Type.Name, declarator.AllArrayRanks, declarator.Semantics, origin, condition.And(_conditions.GetCondition(field)), depth + 1, declarator.NameToken, own.IsEmpty ? interpolation : own);
+                    if (numbering is not null && !StartsRow(numbering, field, declarator))
+                    {
+                        continue;
+                    }
+
+                    Add(elements, field.Type, field.Type.Name, declarator.AllArrayRanks, declarator.Semantics, origin, condition.And(_conditions.GetCondition(field)), depth + 1, declarator.NameToken, own.IsEmpty ? interpolation : own, numbering);
                 }
             }
 
             return;
         }
 
-        if (semantics.FirstOrDefault(s => !s.HasArguments && !s.NameToken.IsMissing) is not { } semantic)
+        AddValue(elements, type, name, ranks.IsEmpty ? [] : [.. _types.Declared(name, ranks).Dimensions], semantics, origin, condition, variable, interpolation, numbering);
+    }
+
+    /// <summary>フィールドに新しい番号を割り当てるか。直前と同じ大きさの型のビットフィールドは、残りのビットに収まる場合に番号を共有する。</summary>
+    private bool StartsRow(Numbering numbering, VariableDeclarationSyntax field, VariableDeclaratorSyntax declarator)
+    {
+        if (declarator.BitfieldWidth is not { } token)
+        {
+            numbering.FreeBits = 0;
+            return true;
+        }
+
+        int size = BitfieldAnalyzer.SizeOf(compilation, field.Type.Name) ?? 0;
+
+        if (size == 0 || compilation.GetExpressionTypeBinder(program).GetLiteralValues(token, declarator) is not [{ Value: var width }])
+        {
+            numbering.IsUnknown = true;
+            return false;
+        }
+
+        bool isShared = numbering.UnitSize == size && width <= numbering.FreeBits;
+        numbering.UnitSize = size;
+        numbering.FreeBits = (isShared ? numbering.FreeBits : size) - width;
+        return !isShared;
+    }
+
+    /// <summary>構造体でない値 1 つを追加する。</summary>
+    private void AddValue(
+        List<EntryElement> elements,
+        TypeSyntax? type,
+        string name,
+        ImmutableArray<int?> dimensions,
+        ImmutableArray<SemanticSyntax> semantics,
+        ShaderSyntaxToken origin,
+        SymbolCondition condition,
+        ShaderSyntaxToken variable,
+        ImmutableArray<ShaderSyntaxToken> interpolation,
+        Numbering? numbering)
+    {
+        if ((numbering?.Semantic ?? semantics.FirstOrDefault(s => !s.HasArguments && !s.NameToken.IsMissing)) is not { } semantic || numbering is { IsUnknown: true })
         {
             return;
         }
@@ -216,17 +334,24 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
 
         int matrixRows = rows;
 
-
-        foreach (int? length in ranks.IsEmpty ? [] : _types.Declared(name, ranks).Dimensions)
+        foreach (int? length in dimensions)
         {
             rows *= Math.Clamp(length ?? 1, 1, 1024);
             isSizeKnown &= length is not null;
         }
 
+        int offset = numbering?.Used ?? 0;
+
+        if (numbering is not null)
+        {
+            numbering.Used += rows;
+            numbering.IsUnknown |= !isSizeKnown || !described || !condition.IsAlways || (shape.Kind == ShaderNumericKind.Matrix && shape.Rows != shape.Columns);
+        }
+
         if (text.Length > 0 && (text.Length == semantic.Name.Length || int.TryParse(semantic.Name[text.Length..], out _)))
         {
             int index = text.Length == semantic.Name.Length ? 0 : int.Parse(semantic.Name[text.Length..], System.Globalization.CultureInfo.InvariantCulture);
-            elements.Add(new EntryElement(text.ToUpperInvariant(), index, rows, semantic, origin, condition, described && shape.Kind != ShaderNumericKind.Matrix ? shape : null, variable, interpolation,
+            elements.Add(new EntryElement(text.ToUpperInvariant(), index + offset, rows, semantic, origin, condition, described && shape.Kind != ShaderNumericKind.Matrix ? shape : null, variable, interpolation,
                 described && shape.BaseName is "int" or "uint" or "dword" or "bool" or "min16int" or "min12int" or "min16uint" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t", isSizeKnown,
                 described && shape.Kind == ShaderNumericKind.Matrix,
                 !described ? 1 : shape.Kind != ShaderNumericKind.Matrix ? shape.Columns : matrixRows == shape.Rows ? shape.Columns : shape.Rows));

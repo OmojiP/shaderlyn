@@ -34,18 +34,18 @@ internal sealed class MissingBuiltInAnalyzer : SemanticRuleAnalyzer
         {
             if (!compilation.IsReportable(node)
                 || (node.Ancestors().OfType<FunctionDeclarationSyntax>().LastOrDefault() is { } function
-                    && compilation.GetReachableFunctions(program) is { } reachable && !reachable.Contains(function)))
+                    && compilation.GetReachableFunctions(program) is { } reachable && !reachable.Contains(function) && !IsUsedTemplate(function, reachable)))
             {
                 continue;
             }
 
-            foreach ((ShaderSyntaxToken token, string name) in NamesIn(node, program, compilation))
+            foreach ((ShaderSyntaxToken token, string name) in HlslMissingBuiltIns.NamesIn(node, program, compilation))
             {
                 if (missing.Contains(name) && token.GetLocation() is { } location)
                 {
                     string message = name == "vk"
                         ? "vk:: で始まる名前は、Direct3D 向けにコンパイルする場合は使用できません。#if VULKAN_PROFILE_SM6 などで分けてください。"
-                        : $"{(name == "dx" ? "dx:: で始まる名前" : name)} は、Unreal Engine 5.5 に付属する DXC に存在しません。";
+                        : $"{(name == "dx" ? "dx:: で始まる名前" : name + " ")}は、Unreal Engine 5.5 に付属する DXC に存在しません。";
 
                     reported.AddConditional(program, node, SymbolCondition.Always, UnrealRuleDescriptors.MissingBuiltIn, location, message, when => [ConditionalReports.Describe(when) + message]);
                 }
@@ -58,38 +58,8 @@ internal sealed class MissingBuiltInAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>ノードが直接使用する、利用者が宣言していない名前。名前空間の付いた名前では、名前空間の名前。</summary>
-    private static IEnumerable<(ShaderSyntaxToken Token, string Name)> NamesIn(ShaderSyntaxNode node, AnalyzedProgram program, ShaderCompilation compilation)
-    {
-        switch (node)
-        {
-            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Target: IdentifierExpressionSyntax { Name: "dx" or "vk" } space }:
-                yield return (space.Identifier, space.Name);
-                break;
-
-            case IdentifierExpressionSyntax { Name: not ("dx" or "vk") } identifier
-                when compilation.GetFunctionDeclarations(identifier.Name, program).IsEmpty
-                     && compilation.GetExpressionTypeBinder(program).ResolveName(identifier) is not { Candidates: [_, ..] }:
-                yield return (identifier.Identifier, identifier.Name);
-                break;
-
-            case TypeSyntax type:
-                if (type is { Name: "auto", NameToken: { } deduced })
-                {
-                    yield return (deduced, "auto");
-                }
-
-                if (type.QualifierTokens is [{ Text: "dx" or "vk" } qualifier, ..])
-                {
-                    yield return (qualifier, qualifier.Text);
-                }
-
-                foreach (ShaderSyntaxToken argument in type.TemplateArguments.IsDefault ? [] : type.TemplateArguments.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("dx" or "vk")))
-                {
-                    yield return (argument, argument.Text);
-                }
-
-                break;
-        }
-    }
+    /// <summary>到達する関数から名前で呼び出す、関数のテンプレートか。</summary>
+    private static bool IsUsedTemplate(FunctionDeclarationSyntax function, IEnumerable<FunctionDeclarationSyntax> reachable)
+        => function.Parent is TemplateDeclarationSyntax
+           && reachable.Any(f => f.Body?.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => c.TargetName == function.Name) == true);
 }

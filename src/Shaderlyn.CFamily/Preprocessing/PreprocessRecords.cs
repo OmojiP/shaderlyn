@@ -33,6 +33,12 @@ internal sealed class PreprocessRecords
     /// <summary>解析しているファイルの、どの構成も通らない分岐。</summary>
     public List<InactiveRegion> InactiveRegions { get; } = [];
 
+    /// <summary>利用者が書いたヘッダの、どの構成も通らない分岐。</summary>
+    public List<InactiveRegion> UserHeaderInactiveRegions { get; } = [];
+
+    /// <summary>代替の定義 (<see cref="PreprocessorOptions.FallbackMacros"/>) で展開した名前。</summary>
+    public List<ShaderSyntaxToken> FallbackMacroUses { get; } = [];
+
     /// <summary>一部の構成で起きる、ファイルをまたぐマクロの再定義と、その構成。</summary>
     public List<(string Name, Presence When, Diagnostic Diagnostic)> CrossFileRedefinitions { get; } = [];
 
@@ -109,6 +115,8 @@ internal sealed class PreprocessRecords
         new RecordList<ShaderSyntaxToken>(records.ConditionalIdentifiers),
         new RecordList<ShaderSyntaxToken>(records.SkippedIdentifiers),
         new RecordList<InactiveRegion>(records.InactiveRegions),
+        new RecordList<InactiveRegion>(records.UserHeaderInactiveRegions),
+        new RecordList<ShaderSyntaxToken>(records.FallbackMacroUses),
         new RecordList<(MacroDefinition, SymbolCondition)>(records.WrittenDefinitions),
         new RecordList<NeverTrueCondition>(records.NeverTrueConditions),
         new RecordList<UndefinedConditionIdentifier>(records.UndefinedConditionIdentifiers),

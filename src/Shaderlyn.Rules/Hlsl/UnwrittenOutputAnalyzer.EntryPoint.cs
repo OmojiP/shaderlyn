@@ -49,6 +49,16 @@ internal sealed partial class UnwrittenOutputAnalyzer
             CheckOutputs(function.NameToken, new HlslValueType(function.ReturnType.Name, []), function.Semantics, returned);
         }
 
+        else if (function.ReturnType.Name != "void"
+            && body.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().ToArray() is [{ Expression: { } result }]
+            && HlslComponent.Create(new HlslValueType(function.ReturnType.Name, []), scope) is { } created
+            && new HlslUnwrittenCopy(scope) is var returnedCopies
+            && returnedCopies.Find(result, function, created.Leaves.Length) is { } unwrittenResult)
+        {
+            ReportUnwritten(function.NameToken, new HlslValueType(function.ReturnType.Name, []), function.Semantics, created, [.. created.Leaves.Where((_, i) => !unwrittenResult[i])],
+                !returnedCopies.KeepsScalar(new HlslValueType(function.ReturnType.Name, [])));
+        }
+
         // 初期値のない局所変数だけを出力している場合に、変数の名前を返す。
         string[]? LocalsOf(ExpressionSyntax[] values)
         {
@@ -84,14 +94,13 @@ internal sealed partial class UnwrittenOutputAnalyzer
                 return;
             }
 
-            SystemOutput[] outputs = [.. Enumerate(type, semantics, value, string.Empty, SymbolCondition.Always, scope, 0).Where(o => RejectingOf(stage, o.Semantic.Name) != HlslCompilerSet.None)];
-
-            if (outputs.Length == 0)
+            if (!OutputsOf(type, semantics, value).Any())
             {
                 return;
             }
 
             HashSet<HlslComponent> written = [];
+            bool isConverted = false;
 
             foreach (HlslWrite write in HlslWrite.Enumerate(body, scope).Where(w => HlslWrite.RootOf(w.Target) is { } root && variables.Contains(root.Name)))
             {
@@ -103,11 +112,25 @@ internal sealed partial class UnwrittenOutputAnalyzer
 
                 if (!IndexRangeAnalyzer.IsDead(write.Node, scope.Constants, HlslConstantForm.Propagated))
                 {
-                    written.UnionWith(value.Select(write.Target, scope).Leaves);
+                    ImmutableArray<HlslComponent> target = value.Select(write.Target, scope).Leaves;
+
+                    // 値を代入していない変数をコピーしても、代入したことにならない。
+                    HlslUnwrittenCopy copies = new(scope);
+                    bool[]? unwritten = write.Node is AssignmentExpressionSyntax { OperatorToken.Text: "=" } copy && copy.Left == write.Target ? copies.Find(copy.Right, function, target.Length) : null;
+                    written.UnionWith(target.Where((_, i) => unwritten?[i] != true));
+                    isConverted |= unwritten is not null && scope.Types.TypeOf(write.Target) is { } stored && !copies.KeepsScalar(stored);
                 }
             }
 
-            foreach (SystemOutput output in outputs)
+            ReportUnwritten(at, type, semantics, value, written, isConverted);
+        }
+
+        IEnumerable<SystemOutput> OutputsOf(HlslValueType type, ImmutableArray<SemanticSyntax> semantics, HlslComponent value)
+            => Enumerate(type, semantics, value, string.Empty, SymbolCondition.Always, scope, 0).Where(o => RejectingOf(stage, o.Semantic.Name) != HlslCompilerSet.None);
+
+        void ReportUnwritten(ShaderSyntaxToken at, HlslValueType type, ImmutableArray<SemanticSyntax> semantics, HlslComponent value, HashSet<HlslComponent> written, bool isConverted)
+        {
+            foreach (SystemOutput output in OutputsOf(type, semantics, value))
             {
                 if (output.Value.FindUnwritten(written) is not { } missing)
                 {
@@ -116,8 +139,8 @@ internal sealed partial class UnwrittenOutputAnalyzer
 
                 HlslCompilerSet rejecting = RejectingOf(stage, output.Semantic.Name);
 
-                // DXC は、配列の一部の要素だけに代入している場合は誤りにしない。
-                if (output.IsArray && missing.Length > 0)
+                // DXC は、配列の一部の要素だけに代入している場合と、型を変換した不定の値を誤りにしない。
+                if (isConverted || (output.IsArray && missing.Length > 0))
                 {
                     rejecting &= ~HlslCompilerSet.Dxc;
                 }

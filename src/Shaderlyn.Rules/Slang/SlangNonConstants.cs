@@ -67,6 +67,9 @@ internal static class SlangNonConstants
                 case BinaryExpressionSyntax { OperatorToken: { Kind: ShaderSyntaxKind.CommaToken } comma }:
                     return (comma, ", を使用した式は使用できません");
 
+                case BinaryExpressionSyntax { OperatorToken: { Text: "&&" or "||" } logical } joined when IsNumberLiteral(joined.Left) || IsNumberLiteral(joined.Right):
+                    return (logical, "整数に && と || は使用できません");
+
                 case BinaryExpressionSyntax binary:
                     return IsFloatLiteral(binary.Left) || IsFloatLiteral(binary.Right)
                         ? (binary.OperatorToken, "浮動小数点数の計算は使用できません")
@@ -75,7 +78,12 @@ internal static class SlangNonConstants
                 case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax called } call:
                     if (compilation.TypeSystem.TryDescribeNumeric(called.Name, out ShaderNumericShape shape))
                     {
-                        return shape.Kind == ShaderNumericKind.Scalar ? call.ArgumentExpressions.Select(a => Walk(a, depth)).FirstOrDefault(r => r is not null) : null;
+                        if (shape.Kind != ShaderNumericKind.Scalar)
+                        {
+                            return (called.Identifier, $"{called.Name} の値は整数ではありません");
+                        }
+
+                        return call.ArgumentExpressions.Select(a => Walk(a, depth)).FirstOrDefault(r => r is not null);
                     }
 
                     return called.Name is not ("sizeof" or "alignof" or "countof") && !called.Name.StartsWith("__", StringComparison.Ordinal)
@@ -121,6 +129,8 @@ internal static class SlangNonConstants
                     return null;
             }
         }
+
+        static bool IsNumberLiteral(ExpressionSyntax value) => value is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.NumericLiteralToken };
 
         // const で宣言した変数。
         (TypeSyntax Type, VariableDeclaratorSyntax Declarator)? Constant(IdentifierExpressionSyntax name)

@@ -47,6 +47,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
 
                 case "torch":
                     checker.CheckTorchEntries();
+                    checker.CheckBoundKernels();
                     break;
 
                 case "metal":
@@ -304,6 +305,22 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
             foreach (FunctionDeclarationSyntax function in _program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => !f.IsDefinition && f.Attributes.Any(a => a.Name == "TorchEntryPoint")))
             {
                 _report(function.NameToken, $"コンパイル先 {_target} では、[TorchEntryPoint] を付けた関数 '{function.Name}' に本体が必要です。");
+            }
+        }
+
+        /// <summary>Python から呼び出す関数を作成する <c>[AutoPyBindCUDA]</c> のカーネルの、CUDA の型に対応しない仮引数 (E56001)。</summary>
+        public void CheckBoundKernels()
+        {
+            foreach (FunctionDeclarationSyntax function in _program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Attributes.Any(a => a.Name == "AutoPyBindCUDA") && f.Attributes.Any(a => a.Name == "CudaKernel")))
+            {
+                foreach (ParameterSyntax parameter in function.ParameterList)
+                {
+                    if (parameter.NameToken is { } name && (parameter.Type.IsPointer || parameter.Type.NameToken.Text is "String" or "NativeString" or "Ptr" || SlangTypeContents.IsShaderResource(parameter.Type.NameToken.Text)
+                        || parameter.Type.NameToken.Text is "SamplerState" or "SamplerComparisonState"))
+                    {
+                        _report(name, $"[AutoPyBindCUDA] を付けたカーネル '{function.Name}' の仮引数 '{parameter.Name}' に、{parameter.Type.NameToken.Text} は使用できません。TensorView か数値の型を使用してください。");
+                    }
+                }
             }
         }
 

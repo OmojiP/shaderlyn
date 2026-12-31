@@ -224,9 +224,9 @@ internal sealed partial class ShaderPreprocessor
                 ShaderSyntaxToken end = reader.Tokens[reader.Index + 1];
                 _skippedSpans?.Add(TextSpan.FromBounds(directive.Span.End, end.Span.Start));
 
-                if (IsInRootFile(end) && end.Span.Start > directive.Span.End)
+                if (end.Span.Start > directive.Span.End && (IsInRootFile(end) || IsUserFile(end.Source.FilePath)))
                 {
-                    _records.InactiveRegions.Add(new InactiveRegion(
+                    (IsInRootFile(end) ? _records.InactiveRegions : _records.UserHeaderInactiveRegions).Add(new InactiveRegion(
                         Location.Create(end.Source, TextSpan.FromBounds(directive.Span.End, end.Span.Start)),
                         [.. chain.Names]));
                 }

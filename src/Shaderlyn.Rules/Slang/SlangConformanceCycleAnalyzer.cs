@@ -47,6 +47,9 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            CheckInheritance();
+            CheckEnumerations();
+
             // 構造体ごとの、フィールドからたどれるインターフェイスと、適合するインターフェイス。
             Dictionary<string, HashSet<string>> reached = structs.ToDictionary(s => s.Key, s => FieldInterfaces(s.Value, interfaces, structs), StringComparer.Ordinal);
             Dictionary<string, string[]> declared = structs.ToDictionary(s => s.Key, s => Bases(s.Value).Where(interfaces.ContainsKey).ToArray(), StringComparer.Ordinal);
@@ -75,6 +78,47 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
                 if (compilation.IsReportable(token) && token.GetLocation() is { } location)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.CyclicConformance, location, message));
+                }
+            }
+
+            // enum E : I<E> の I が型引数を制約する場合は、E の適合を調べるために E の適合が必要になる (E40002)。
+            void CheckEnumerations()
+            {
+                foreach (EnumDeclarationSyntax enumeration in program.Tree.Root.DescendantNodesAndSelf().OfType<EnumDeclarationSyntax>().Where(e => e.NameToken is not null))
+                {
+                    ShaderSyntaxToken[] header = [.. enumeration.DescendantTokens().TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken)];
+                    int colon = Array.FindIndex(header, t => t.Kind == ShaderSyntaxKind.ColonToken);
+
+                    if (colon >= 0 && colon + 3 < header.Length && header[colon + 2].Kind == ShaderSyntaxKind.LessThanToken && header.Skip(colon + 3).Any(t => t.Text == enumeration.NameToken!.Text)
+                        && interfaces.TryGetValue(header[colon + 1].Text, out StructDeclarationSyntax? conformed)
+                        && IsConstrained(conformed))
+                    {
+                        Report(enumeration.NameToken!, $"'{enumeration.NameToken!.Text}' は、自分自身を型引数にした '{conformed.Name}' に適合できません。'{conformed.Name}' の型引数の制約を調べるために、'{enumeration.NameToken.Text}' の適合が必要になります。");
+                    }
+                }
+            }
+
+            // where T : I か <T : I> の制約を持つか。
+            bool IsConstrained(StructDeclarationSyntax type)
+            {
+                ImmutableArray<ShaderSyntaxToken> source = program.Tree.PreprocessResult.Tokens;
+                int start = source.IndexOf(type.NameToken!), end = source.IndexOf(type.OpenBrace);
+                return start >= 0 && end > start && (type.GenericParameterTokens.Any(t => t.Kind == ShaderSyntaxKind.ColonToken) || source[start..end].Any(t => t.Text == "where"));
+            }
+
+            // 自分自身を継承するインターフェイス。slangc は、循環の中で最初に宣言したものだけを報告する。
+            void CheckInheritance()
+            {
+                Dictionary<string, HashSet<string>> inherited = interfaces.ToDictionary(i => i.Key, i => Bases(i.Value).Where(interfaces.ContainsKey).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+                HashSet<string> visited = new(StringComparer.Ordinal);
+
+                foreach (string name in all.Select(s => s.NameToken!.Text).Where(n => interfaces.ContainsKey(n) && Reaches(inherited, n, n)))
+                {
+                    if (visited.Add(name))
+                    {
+                        visited.UnionWith(interfaces.Keys.Where(i => Reaches(inherited, name, i) && Reaches(inherited, i, name)));
+                        Report(interfaces[name].NameToken!, $"インターフェイス '{name}' の継承をたどると、'{name}' に戻ります。");
+                    }
                 }
             }
 

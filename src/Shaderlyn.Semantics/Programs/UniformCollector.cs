@@ -70,6 +70,7 @@ internal static class UniformCollector
 
         Collector collector = new(types ?? HlslTypeSystem.Instance);
         collector.CollectFrom(root.Declarations);
+        collector.CollectLocalStructs(root);
         return collector.ToResult();
     }
 
@@ -176,6 +177,76 @@ internal static class UniformCollector
                 if (member is StructDeclarationSyntax nested)
                 {
                     CollectStruct(nested);
+                }
+            }
+        }
+
+        /// <summary>関数の中で宣言した構造体を集める。</summary>
+        /// <remarks>構造体は名前で検索するため、ほかの型と名前が重なるものは集めない。</remarks>
+        public void CollectLocalStructs(CompilationUnitSyntax root)
+        {
+            List<StructDeclarationSyntax> found = [];
+            FindLocalStructs(root.Declarations, found);
+
+            if (found.Count == 0)
+            {
+                return;
+            }
+
+            HashSet<string> declared = [.. _structs.Select(s => s.Name), .. ExpressionTypeBinder.TemplateStructsOf(root.Declarations).Select(t => t.Structure.Name), .. root.TypeAliases.Keys];
+
+            foreach (IGrouping<string, StructDeclarationSyntax> group in found.GroupBy(s => s.Name, StringComparer.Ordinal))
+            {
+                if (group.Key.Length > 0 && !declared.Contains(group.Key) && group.Count() == 1)
+                {
+                    CollectStruct(group.First());
+                }
+            }
+        }
+
+        private static void FindLocalStructs(ImmutableArray<DeclarationSyntax> declarations, List<StructDeclarationSyntax> found)
+        {
+            foreach (DeclarationSyntax declaration in declarations)
+            {
+                switch (declaration)
+                {
+                    case FunctionDeclarationSyntax { Body: { } body }:
+                        FindLocalStructs(body, found);
+                        break;
+
+                    case StructDeclarationSyntax structure:
+                        FindLocalStructs(structure.Members, found);
+                        break;
+
+                    case NamespaceDeclarationSyntax ns:
+                        FindLocalStructs(ns.Members, found);
+                        break;
+                }
+            }
+        }
+
+        private static void FindLocalStructs(StatementSyntax statement, List<StructDeclarationSyntax> found)
+        {
+            if (statement is LocalDeclarationStatementSyntax local)
+            {
+                if (local.Declaration is StructDeclarationSyntax structure)
+                {
+                    found.Add(structure);
+                }
+
+                return;
+            }
+
+            if (statement is ExpressionStatementSyntax or ReturnStatementSyntax or JumpStatementSyntax or EmptyStatementSyntax or IncompleteStatementSyntax)
+            {
+                return;
+            }
+
+            foreach (ShaderNodeOrToken child in statement.ChildNodesAndTokens())
+            {
+                if (child.Node is StatementSyntax inner)
+                {
+                    FindLocalStructs(inner, found);
                 }
             }
         }

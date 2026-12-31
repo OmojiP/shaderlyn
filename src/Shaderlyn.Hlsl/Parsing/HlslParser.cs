@@ -46,6 +46,15 @@ internal sealed class HlslParser : ShaderParser
     /// <summary>DXC だけでコンパイルするか。</summary>
     internal bool IsDxcOnly { get; init; }
 
+    /// <summary>DXC だけが受け付ける <c>__decltype(式)</c> を解析するか。</summary>
+    internal bool AcceptsTypeOperands { get; init; }
+
+    /// <summary>effect の構文 (状態の指定と注釈) を取り除いたバージョンだけでコンパイルするか。</summary>
+    internal bool RemovesEffectSyntax { get; init; }
+
+    /// <inheritdoc/>
+    private protected override bool RejectsEffectSyntax => RemovesEffectSyntax;
+
     /// <inheritdoc/>
     protected override string UnavailableSubject => DialectSubject;
 
@@ -57,6 +66,17 @@ internal sealed class HlslParser : ShaderParser
 
     /// <inheritdoc/>
     protected override bool AcceptsTemplates => Features.Templates;
+
+    /// <inheritdoc/>
+    /// <remarks>DXC は、HLSL 2021 より前でもバッファのメソッドの型引数を解析する。FXC は比較の式として解析する。</remarks>
+    protected override bool AcceptsMethodTypeArguments(string name)
+        => IsDxcOnly && (name.StartsWith("Load", StringComparison.Ordinal) || name.StartsWith("Store", StringComparison.Ordinal));
+
+    /// <inheritdoc/>
+    private protected override bool ChecksTemplateSyntax => AcceptsTemplates;
+
+    /// <inheritdoc/>
+    private protected override bool TakesTypeOperand(string name) => name == "__decltype" && AcceptsTypeOperands;
 
     /// <inheritdoc/>
     protected override bool AcceptsOperatorOverloading => Features.OperatorOverloading;
@@ -164,6 +184,8 @@ internal sealed class HlslParser : ShaderParser
             return isVector ? "float4" : "float4x4";
         }
 
+        HasNamedShape |= templateArguments.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken && !HlslKeywords.BuiltInTypes.Contains(t.Text)) || templateArguments.Length > 5;
+
         // vector<T, N> は 3 個、matrix<T, R, C> は 5 個のトークン (カンマを含む) になる。
         int expected = isVector ? 3 : 5;
 
@@ -188,6 +210,9 @@ internal sealed class HlslParser : ShaderParser
             ? templateArguments[0].Text + templateArguments[2].Text
             : templateArguments[0].Text + templateArguments[2].Text + "x" + templateArguments[4].Text;
     }
+
+    /// <summary>大きさを数で書いていない <c>vector&lt;T, N&gt;</c> か <c>matrix&lt;T, R, C&gt;</c> を解析したか。</summary>
+    internal bool HasNamedShape { get; private set; }
 
     /// <summary>名前が <c>int</c> とそのベクトル・行列の型か (<c>int</c>・<c>int3</c>・<c>int2x4</c>)。</summary>
     private static bool IsSignedIntegerTypeName(string name)

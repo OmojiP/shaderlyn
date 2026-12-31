@@ -14,6 +14,7 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 {
     private const int MaxElements = 65536;
     private const int MaxDepth = 8;
+    private const string OmittedWithoutInitializer = "配列の大きさを省略できるのは、初期化子を書いた変数の、最初の次元だけです";
 
     /// <summary>FXC が、定数を渡しても整数の定数式として受け付けない組み込み関数。</summary>
     private static readonly FrozenSet<string> NonConstantInFxc = FrozenSet.Create(
@@ -29,6 +30,19 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
         {
             case VariableDeclaratorSyntax { ArrayRankTokens.IsEmpty: false } variable:
                 Check(variable, variable.ArrayRankTokens, scope);
+                break;
+
+            // typedef で大きさを省略した配列の型。FXC は、typedef の宣言を誤りにする。
+            case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.ArrayRanks: [{ Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }, ..] } declaration } aliased:
+                if (declaration.Parent is StructDeclarationSyntax)
+                {
+                    scope.Report(aliased, declaration.Type.NameToken, HlslCompilerSet.Dxc, "構造体のフィールドの配列の大きさは省略できません");
+                }
+                else if (aliased.Initializer is null)
+                {
+                    scope.Report(aliased, declaration.Type.NameToken, HlslCompilerSet.Dxc, OmittedWithoutInitializer);
+                }
+
                 break;
 
             case ParameterSyntax { ArrayRankTokens.IsEmpty: false } parameter:
@@ -73,6 +87,13 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
                 continue;
             }
 
+            if (tokens.Length > 3 && tokens[1].Kind == ShaderSyntaxKind.IdentifierToken && tokens.Any(t => t.Kind == ShaderSyntaxKind.EqualsToken))
+            {
+                scope.Report(declaration, at, HlslCompilerSet.Both, "配列の大きさに代入の式は使用できません");
+                sizes.Add(null);
+                continue;
+            }
+
             if (tokens.Any(t => dependent.Contains(t.Text))
                 || HlslTokenExpression.Create(tokens[1..^1], declaration, scope.IsNumeric) is not { } size)
             {
@@ -91,9 +112,9 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 
             foreach ((SymbolCondition when, (HlslCompilerSet outOfRange, string message)) in scope.Types.Find(declaration, () => CheckValue(size, scope).ToArray()))
             {
-                if ((rejecting & outOfRange) == HlslCompilerSet.None)
+                if ((outOfRange & scope.Compilers & ~rejecting) is var remaining and not HlslCompilerSet.None)
                 {
-                    scope.Report(declaration, at, outOfRange, message, when);
+                    scope.Report(declaration, at, remaining, message, when);
                 }
             }
         }
@@ -186,8 +207,6 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
     /// <summary>大きさを省略できる場所かを検査する。</summary>
     private static void CheckOmitted(ShaderSyntaxNode declaration, ShaderSyntaxToken at, bool isFirst, Scope scope)
     {
-        const string AtInitializer = "配列の大きさを省略できるのは、初期化子を書いた変数の、最初の次元だけです";
-
         if (!isFirst)
         {
             scope.Report(declaration, at, HlslCompilerSet.Both, "2 つ目以降の次元の大きさは省略できません");
@@ -196,6 +215,12 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 
         switch (declaration)
         {
+            case VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax { Elements.IsEmpty: true } }:
+                // DXC は、使用しない関数の中では警告だけを出す。
+                bool isUsed = declaration.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function || scope.IsUsed(function);
+                scope.Report(declaration, at, isUsed ? HlslCompilerSet.Both : HlslCompilerSet.Fxc, "大きさを省略した配列の初期化子には、1 つ以上の要素が必要です");
+                break;
+
             case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: StructDeclarationSyntax } }:
                 scope.Report(declaration, at, HlslCompilerSet.Both, "構造体のフィールドの配列の大きさは省略できません");
                 break;
@@ -203,7 +228,7 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
             case VariableDeclaratorSyntax { Initializer: null, Parent: VariableDeclarationSyntax { Type.Name: { } type } }:
                 if (scope.IsNumeric(type) || scope.Binder.IsStructType(type))
                 {
-                    scope.Report(declaration, at, HlslCompilerSet.Both, AtInitializer);
+                    scope.Report(declaration, at, HlslCompilerSet.Both, OmittedWithoutInitializer);
                 }
                 else if (ResourceElementTypeAnalyzer.IsResource(type) && HlslShaderModels.Of(scope.Program) < 51)
                 {

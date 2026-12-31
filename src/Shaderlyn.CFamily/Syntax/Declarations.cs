@@ -61,7 +61,7 @@ public sealed class TypeSyntax(
     /// <remarks>
     /// HLSL の <c>vector&lt;float, 3&gt;</c> と <c>matrix&lt;half, 4, 4&gt;</c> は <c>float3</c> / <c>half4x4</c>、 引数の無い <c>vector</c> / <c>matrix</c> は <c>float4</c> / <c>float4x4</c> である。
     /// </remarks>
-    public string? CanonicalName { get; } = canonicalName;
+    public string? CanonicalName { get; internal set; } = canonicalName;
 
     /// <summary>名前空間の修飾を表すトークン。<c>UnifiedRT</c> と <c>::</c> が交互に並ぶ。</summary>
     /// <remarks>
@@ -106,9 +106,16 @@ public sealed class TypeSyntax(
     /// <summary>型の後ろに書いた二重角括弧の属性 (DXC の <c>__builtin_LinAlgMatrix [[__LinAlgMatrix_Attributes(…)]]</c>)。無ければ空。子のトークンには含めない。</summary>
     internal ImmutableArray<ShaderSyntaxToken> AnnotationTokens { get; init; } = [];
 
+    /// <summary>型を決める式 (DXC の <c>__decltype(式)</c>)。それ以外の型では <see langword="null"/>。</summary>
+    /// <remarks>子のノードには、<see cref="TemplateArguments"/> のトークンの代わりにこの式が入る。</remarks>
+    internal ExpressionSyntax? Operand { get; init; }
+
     /// <summary>型の後ろに書いたポインターの <c>*</c> (Slang の <c>float4* p</c>)。無ければ空。</summary>
     /// <remarks>HLSL・GLSL では書けないので、それらの木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
     public ImmutableArray<ShaderSyntaxToken> PointerTokens { get; init; } = [];
+
+    /// <summary>ポインターの指す配列の次元 (Slang の <c>int[4]* p</c> の <c>[4]</c>)。角括弧と大きさの式を含む。無ければ空。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> PointeeRanks { get; init; } = [];
 
     /// <summary>
     /// 型引数を書いた型の後ろの、中の型の名前 (Slang の <c>RWStructuredBuffer&lt;float&gt;.Handle</c> の <c>.Handle</c>)。無ければ空。
@@ -129,7 +136,9 @@ public sealed class TypeSyntax(
             AliasedRankCount = AliasedRankCount,
             TrailingModifierCount = TrailingModifierCount,
             PointerTokens = PointerTokens,
+            PointeeRanks = PointeeRanks,
             NestedTypeTokens = NestedTypeTokens,
+            Operand = Operand,
         };
 
     /// <inheritdoc/>
@@ -154,9 +163,16 @@ public sealed class TypeSyntax(
             yield return OpenAngle;
         }
 
-        foreach (ShaderSyntaxToken token in TemplateArguments)
+        if (Operand is not null)
         {
-            yield return token;
+            yield return Operand;
+        }
+        else
+        {
+            foreach (ShaderSyntaxToken token in TemplateArguments)
+            {
+                yield return token;
+            }
         }
 
         if (CloseAngle is not null)
@@ -165,6 +181,11 @@ public sealed class TypeSyntax(
         }
 
         foreach (ShaderSyntaxToken token in NestedTypeTokens)
+        {
+            yield return token;
+        }
+
+        foreach (ShaderSyntaxToken token in PointeeRanks)
         {
             yield return token;
         }
@@ -335,6 +356,9 @@ public sealed class CompilationUnitSyntax(
     /// </remarks>
     public System.Collections.Frozen.FrozenDictionary<string, string> TypeAliases { get; init; } =
         System.Collections.Frozen.FrozenDictionary<string, string>.Empty;
+
+    /// <summary>式で決まる型 (<see cref="TypeSyntax.Operand"/>)。宣言の順に並ぶ。</summary>
+    internal ImmutableArray<TypeSyntax> OperandTypes { get; init; } = [];
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
@@ -861,6 +885,9 @@ public sealed class StructDeclarationSyntax(
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> Modifiers { get; init; } = [];
 
+    /// <summary>構造体の typedef (<c>typedef struct { … } S, T[2];</c>) の別名。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> AliasTokens { get; init; } = [];
+
     /// <summary><c>struct</c> キーワード。GLSL のインターフェースブロックでは、ブロックを作る修飾子 (<c>uniform</c> など)。</summary>
     public ShaderSyntaxToken Keyword { get; } = keyword;
 
@@ -903,6 +930,7 @@ public sealed class StructDeclarationSyntax(
             Attributes = Attributes,
             Modifiers = Modifiers,
             NameOverride = NameOverride,
+            AliasTokens = AliasTokens,
             LeadingAttributes = LeadingAttributes,
         };
 
@@ -1043,7 +1071,13 @@ public sealed class EnumDeclarationSyntax(
     public ShaderSyntaxToken? NameToken { get; } = nameToken;
 
     /// <summary>型の名前。無名の場合は空文字列。</summary>
-    public string Name => NameToken?.Text ?? string.Empty;
+    public string Name => NameOverride ?? NameToken?.Text ?? string.Empty;
+
+    /// <summary>配列の別名だけを付けた名前のない列挙型 (<c>typedef enum { … } E[2];</c>) に使用する名前。</summary>
+    internal string? NameOverride { get; init; }
+
+    /// <summary>列挙型の typedef (<c>typedef enum { … } E, F;</c>) の別名。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> AliasTokens { get; init; } = [];
 
     /// <summary>基になる型の指定 (<c>: uint</c>) のトークン。</summary>
     public ImmutableArray<ShaderSyntaxToken> BaseTypeTokens { get; } = baseTypeTokens;
@@ -1166,6 +1200,10 @@ public sealed class IncompleteDeclarationSyntax(ImmutableArray<ShaderSyntaxToken
     /// </remarks>
     public ImmutableArray<DeclarationSyntax> BodyMembers { get; init; } = [];
 
+    /// <summary>表明の中の <c>__decltype(式)</c> の式。</summary>
+    /// <remarks>子のノードには、式のトークンの代わりにこの式が入る。</remarks>
+    internal ImmutableArray<(int Start, int Length, ExpressionSyntax Expression)> TypeOperands { get; init; } = [];
+
     /// <summary>Slang の <c>property</c> と <c>__subscript</c> の、本体のある accessor を、同じ仮引数と戻り値の関数にしたもの。</summary>
     /// <remarks>子のノードには含めない。構文解析が、同じ型のメンバーとして宣言の後ろに追加する。</remarks>
     internal ImmutableArray<FunctionDeclarationSyntax> AccessorFunctions { get; init; } = [];
@@ -1173,9 +1211,22 @@ public sealed class IncompleteDeclarationSyntax(ImmutableArray<ShaderSyntaxToken
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {
-        foreach (ShaderSyntaxToken token in Tokens)
+        int next = 0;
+
+        foreach ((int start, int length, ExpressionSyntax expression) in TypeOperands)
         {
-            yield return token;
+            for (; next < start; next++)
+            {
+                yield return Tokens[next];
+            }
+
+            yield return expression;
+            next = start + length;
+        }
+
+        for (; next < Tokens.Length; next++)
+        {
+            yield return Tokens[next];
         }
     }
 }

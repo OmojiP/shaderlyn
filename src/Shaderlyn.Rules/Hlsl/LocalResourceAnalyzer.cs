@@ -8,6 +8,7 @@ using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
@@ -34,21 +35,21 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
             }
 
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
-            HlslResourceFlow? flow = null;
+            HlslResourceFlow[]? flows = null;
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
             // DXC は、シェーダーモデル 6.3 以降のライブラリの外部へ公開する関数とレイトレーシングのシェーダーもコンパイルする。lib_6_x は、リンクするまで判定しない。
             IEnumerable<(FunctionDeclarationSyntax Function, HlslShaderStage Stage)> exported = program.Unit.Target is { Stage: HlslShaderStage.Library, Major: 6, Minor: >= 3 and < 15 }
-                ? functions.Where(f => HlslExports.IsExported(program, f) || f.Attributes.Any(a => a.Is("shader"))).Select(f => (f, HlslShaderStage.Library))
+                ? functions.Where(f => HlslLibrary.IsExported(program, f) || f.Attributes.Any(a => a.Is("shader"))).Select(f => (f, HlslShaderStage.Library))
                 : [];
 
             foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Concat(exported).DistinctBy(e => e.Function))
             {
-                flow ??= new HlslResourceFlow(compilation, program);
+                flows ??= [.. new[] { HlslCompilerSet.Fxc, HlslCompilerSet.Dxc }.Where(c => compilers.HasFlag(c)).Select(c => new HlslResourceFlow(compilation, program, c))];
 
-                foreach (HlslResourceFlow.Finding finding in flow.Analyze(entry))
+                foreach (HlslResourceFlow.Finding finding in Merge(flows.Select(f => f.Analyze(entry))))
                 {
-                    if ((finding.Rejecting & compilers) == HlslCompilerSet.None || finding.Node.GetLocation() is not { } location)
+                    if (finding.Rejecting == HlslCompilerSet.None || finding.Node.GetLocation() is not { } location)
                     {
                         continue;
                     }
@@ -79,6 +80,28 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
         {
             context.ReportDiagnostic(diagnostic);
         }
+    }
+
+    /// <summary>コンパイラごとに見つけた使用を、同じ位置と種類ごとに 1 つにする。</summary>
+    private static List<HlslResourceFlow.Finding> Merge(IEnumerable<IReadOnlyList<HlslResourceFlow.Finding>> found)
+    {
+        List<HlslResourceFlow.Finding> merged = [];
+
+        foreach (HlslResourceFlow.Finding finding in found.SelectMany(f => f))
+        {
+            int index = merged.FindIndex(m => ReferenceEquals(m.Node, finding.Node) && m.Kind == finding.Kind);
+
+            if (index < 0)
+            {
+                merged.Add(finding);
+            }
+            else
+            {
+                merged[index] = merged[index] with { Rejecting = merged[index].Rejecting | finding.Rejecting };
+            }
+        }
+
+        return merged;
     }
 
     private static string Describe(HlslResourceFlow.Finding finding)

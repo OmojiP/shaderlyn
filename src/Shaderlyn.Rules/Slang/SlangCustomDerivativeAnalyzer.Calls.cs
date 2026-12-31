@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -49,7 +50,24 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
         foreach (FunctionDeclarationSyntax caller in all)
         {
-            if (caller.Body is not { } body || DifferentiabilityLevel(caller) is not (1 or 2) || !caller.GenericParameterTokens.IsDefaultOrEmpty)
+            if (caller.Body is not { } body || DifferentiabilityLevel(caller) is not (1 or 2))
+            {
+                continue;
+            }
+
+            // 1 つの値をすべての成分に入れる CoopVec の作成は、微分しない。
+            foreach (ExpressionSyntax creation in FlowingExpressions(body))
+            {
+                if (BroadcastValue(creation) is { } component && !IsLiteralValue(component) && !all.Any(f => f.Name == "CoopVec")
+                    && IsFloatingComponent(component, caller)
+                    && !IsNoDiff(creation, tokens, positions) && creation.FirstToken is { } created && compilation.IsReportable(created) && created.GetLocation() is { } createdAt)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.CustomDerivative, createdAt,
+                        $"微分する関数 '{caller.Name}' の戻り値に、1 つの値から作成した CoopVec が流れ込みます。この作成は微分しないため、成分を 1 つずつ渡すか、no_diff を付けてください。"));
+                }
+            }
+
+            if (!caller.GenericParameterTokens.IsDefaultOrEmpty)
             {
                 continue;
             }
@@ -99,6 +117,33 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
             }
         }
 
+        // CoopVec の作成 (関数の形とキャストの形) に渡す、1 つの値。
+        static ExpressionSyntax? BroadcastValue(ExpressionSyntax creation) => creation switch
+        {
+            InvocationExpressionSyntax call when SlangExecutedCode.CalleeName(call) == "CoopVec" && call.ArgumentExpressions.ToArray() is [{ } single] => single,
+            CastExpressionSyntax { Type.NameToken.Text: "CoopVec" } cast => cast.Operand,
+            _ => null,
+        };
+
+        // 浮動小数点数の 1 つの値か。型引数の型の値と、CoopVec の仮引数の要素を含む。
+        bool IsFloatingComponent(ExpressionSyntax value, FunctionDeclarationSyntax caller)
+        {
+            while (value is ParenthesizedExpressionSyntax || (value is InvocationExpressionSyntax { TargetName: "detach" } detached && detached.ArgumentExpressions.Count() == 1))
+            {
+                value = value is ParenthesizedExpressionSyntax parenthesized ? parenthesized.Expression : ((InvocationExpressionSyntax)value).ArgumentExpressions.First();
+            }
+
+            string? type = value is ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var owner } }
+                           && caller.ParameterList.FirstOrDefault(p => p.Name == owner)?.Type is { NameToken.Text: "CoopVec", TemplateArguments: [{ } element, ..] }
+                ? element.Text
+                : binder.GetEvaluatorFor(value).Evaluate(value);
+
+            return type is not null && (IsFloatingScalar(type) || GenericParameters(caller).Contains(type));
+        }
+
+        bool IsFloatingScalar(string type)
+            => binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar && shape.BaseName is "float" or "half" or "double" or "float16_t";
+
         // 名前が 1 つの関数に決まる、ジェネリックな関数の呼び出し。
         FunctionDeclarationSyntax? FindGeneric(InvocationExpressionSyntax call)
             => SlangExecutedCode.CalleeName(call) is { } name && all.Where(f => f.Name == name).ToArray() is [{ Parent: CompilationUnitSyntax, Body: not null, GenericParameterTokens.IsDefaultOrEmpty: false } function]
@@ -106,7 +151,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
     }
 
     /// <summary>戻り値に流れ込む式の中の呼び出し (比較・条件・添字・整数への変換の中のものを除く)。</summary>
-    private static IEnumerable<InvocationExpressionSyntax> FlowingCalls(BlockStatementSyntax body)
+    private static IEnumerable<InvocationExpressionSyntax> FlowingCalls(BlockStatementSyntax body) => FlowingExpressions(body).OfType<InvocationExpressionSyntax>();
+
+    /// <summary>戻り値に流れ込む式の中の、呼び出しとキャスト。</summary>
+    private static IEnumerable<ExpressionSyntax> FlowingExpressions(BlockStatementSyntax body)
     {
         List<ExpressionSyntax> roots = [.. body.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Select(r => r.Expression).OfType<ExpressionSyntax>()];
         HashSet<string> flowing = new(StringComparer.Ordinal);
@@ -133,11 +181,11 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
             }
         }
 
-        HashSet<InvocationExpressionSyntax> seen = new(ReferenceEqualityComparer.Instance);
+        HashSet<ExpressionSyntax> seen = new(ReferenceEqualityComparer.Instance);
 
         foreach (ExpressionSyntax root in roots)
         {
-            foreach (InvocationExpressionSyntax call in root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            foreach (ExpressionSyntax call in root.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Where(e => e is InvocationExpressionSyntax or CastExpressionSyntax))
             {
                 if (seen.Add(call) && Flows(call, root))
                 {
@@ -215,7 +263,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
     };
 
     /// <summary>呼び出しの前に no_diff を書いたか (<c>no_diff g(x)</c>・<c>no_diff(g(x))</c>)。構文木は no_diff を残さないので、トークンを読む。</summary>
-    private static bool IsNoDiff(InvocationExpressionSyntax call, ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> positions)
+    private static bool IsNoDiff(ExpressionSyntax call, ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> positions)
     {
         if (call.FirstToken is not { } first || !positions.TryGetValue(first, out int index))
         {

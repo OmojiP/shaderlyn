@@ -16,6 +16,7 @@
 //   --stage-map=<a:b,...>    拡張子 .a のファイルを .b のステージとして読む (作業用のフォルダーに写して読ませる)
 //   --details                食い違いを 1 件ずつ出す
 //   --json=<パス>            ファイルごとの結果を JSON で書く
+//   --exclusions=<JSON>      見落としに数えない誤りの一覧。形は exclusions.mjs にある
 //
 // SHADERLYN_GLSLANG と SHADERLYN_CLI で実行ファイルを指定する。未指定時は PATH と Release ビルドを参照する。
 // #line を適用した論理行で突き合わせる。位置を持たない glslang の診断はファイル単位で比較する。
@@ -25,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { Exclusions, printExclusions } from "./exclusions.mjs";
 
 /** glslang がステージを決める拡張子。 */
 const stages = new Set([
@@ -103,6 +105,7 @@ const gtests = option("gtests");
 const vulkan = args.includes("--vulkan");
 const details = args.includes("--details");
 const jsonPath = option("json");
+const exclusions = new Exclusions(option("exclusions"));
 const stageMap = new Map((option("stage-map") ?? "").split(",").filter(Boolean).map(pair => {
   const [from, to] = pair.split(":");
   return [`.${from}`, `.${to}`];
@@ -221,7 +224,7 @@ try {
 
     summary.glslangError++;
     const ourLines = new Set(errors.map(d => d.line));
-    const missed = entry.theirs.filter(e => e.line === undefined ? errors.length === 0 : !ourLines.has(e.line));
+    const missed = exclusions.misses(entry.file, entry.theirs.filter(e => e.line === undefined ? errors.length === 0 : !ourLines.has(e.line)), entry.ours);
     summary.errorLines += entry.theirs.length;
     summary.missed += missed.length;
 
@@ -244,6 +247,7 @@ try {
   console.log(`ファイル ${summary.files} 件`);
   console.log(`glslang が通す ${summary.glslangOk} 件: 誤報告のあるファイル ${summary.falsePositiveFiles} 件 (エラー ${summary.falsePositives} 件)、警告のあるファイル ${summary.warningFiles} 件`);
   console.log(`glslang が誤りにする ${summary.glslangError} 件 (誤りの行 ${summary.errorLines} 件): 見落としのあるファイル ${summary.missedFiles} 件 (行 ${summary.missed} 件)`);
+  printExclusions(exclusions);
   process.exitCode = summary.falsePositiveFiles === 0 && summary.missedFiles === 0 ? 0 : 1;
 } finally {
   rmSync(scratch, { recursive: true, force: true });

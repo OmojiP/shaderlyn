@@ -33,7 +33,11 @@ internal sealed class SlangFunctionBodyAnalyzer : SemanticRuleAnalyzer
         {
             ILookup<string, FunctionDeclarationSyntax> functions = program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().ToLookup(f => f.Name);
 
-            if (!functions.Any(g => g.All(IsBodyless)))
+            // extension の、本体が存在しないメソッド。構造体のメンバーには追加されない。
+            ILookup<string, (IncompleteDeclarationSyntax Extension, FunctionDeclarationSyntax Method)> extended = program.Tree.Root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>()
+                .SelectMany(e => e.BodyMembers.OfType<FunctionDeclarationSyntax>().Where(f => f.Parent == e).Select(f => (e, f))).ToLookup(m => m.f.Name);
+
+            if (!functions.Any(g => g.All(IsBodyless)) && !extended.Any(g => g.All(m => IsBodyless(m.Method))))
             {
                 continue;
             }
@@ -43,7 +47,7 @@ internal sealed class SlangFunctionBodyAnalyzer : SemanticRuleAnalyzer
 
             foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
-                if (FindCallee(binder, functions, call) is not { } callee
+                if ((FindCallee(binder, functions, call) ?? FindExtensionMethod(binder, functions, extended, call)) is not { } callee
                     || !compilation.IsReportable(callee.NameToken)
                     || callee.NameToken.GetLocation() is not { } location
                     || reported.Contains(location)
@@ -83,6 +87,45 @@ internal sealed class SlangFunctionBodyAnalyzer : SemanticRuleAnalyzer
             : binder.GetEvaluatorFor(access.Target).Evaluate(access.Target);
 
         return type is not null && type == owner.NameToken?.Text ? method : null;
+    }
+
+    /// <summary>呼び出す <c>extension</c> のメソッドの、本体が存在しない宣言を探す。</summary>
+    private static FunctionDeclarationSyntax? FindExtensionMethod(ExpressionTypeBinder binder, ILookup<string, FunctionDeclarationSyntax> functions, ILookup<string, (IncompleteDeclarationSyntax Extension, FunctionDeclarationSyntax Method)> extended, InvocationExpressionSyntax call)
+    {
+        if (call.Target is not MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access
+            || extended[access.Name].ToArray() is not [var (extension, method)] || !IsBodyless(method)
+            || functions[access.Name].Any(f => f.Parent is not StructDeclarationSyntax { Keyword.Text: "interface" })
+            || binder.TypeSystem.IsKnownFunction(access.Name, binder.Program.Tree)
+            || ExtendedType(extension.Tokens) is not var (target, parameters))
+        {
+            return null;
+        }
+
+        // extension<T : I> T のメソッドは、制約を満たすどの型の値からも呼び出せる。
+        return parameters.Contains(target) || binder.GetEvaluatorFor(access.Target).Evaluate(access.Target) == target ? method : null;
+    }
+
+    /// <summary><c>extension&lt;T, U&gt; Name</c> の、拡張する型の名前と、ジェネリックの仮引数の名前。</summary>
+    private static (string Target, string[] Parameters)? ExtendedType(ImmutableArray<ShaderSyntaxToken> tokens)
+    {
+        int next = 1;
+        string[] parameters = [];
+
+        if (tokens is [_, { Kind: ShaderSyntaxKind.LessThanToken }, ..])
+        {
+            int depth = 0;
+
+            do
+            {
+                depth += tokens[next].Kind switch { ShaderSyntaxKind.LessThanToken => 1, ShaderSyntaxKind.GreaterThanToken => -1, ShaderSyntaxKind.GreaterThanGreaterThanToken => -2, _ => 0 };
+                next++;
+            }
+            while (depth > 0 && next < tokens.Length);
+
+            parameters = SlangGenericNames.Of(tokens[1..next]);
+        }
+
+        return next < tokens.Length && tokens[next].Kind == ShaderSyntaxKind.IdentifierToken ? (tokens[next].Text, parameters) : null;
     }
 
     /// <summary>[[vk::spirv_instruction(…)]] などで、外部の実装を指定しているか。[[…]] は構文木の属性に含まれないため、宣言の前のトークンを見る。</summary>

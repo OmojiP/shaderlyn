@@ -170,8 +170,8 @@ public sealed class UnityShaderVariableTests
 
     [Theory]
     [InlineData("return dot2add((half2)i.p.xy, (half2)i.p.zw, 1);", "6.3", true)]
-    [InlineData("return dot2add((half2)i.p.xy, (half2)i.p.zw, 1);", "6.6", false)]
-    [InlineData("return dot2add((half2)i.p.xy, (half2)i.p.zw, 1);", null, false)]
+    [InlineData("return dot2add((half2)i.p.xy, (half2)i.p.zw, 1);", "6.6", true)]
+    [InlineData("return dot2add((half2)i.p.xy, (half2)i.p.zw, 1);", null, true)]
     [InlineData("return QuadAny(i.p.x > 1);", "2022.3", true)]
     [InlineData("return QuadAny(i.p.x > 1);", "6.6", false)]
     [InlineData("return GetRenderTargetSampleCount();", null, true)]

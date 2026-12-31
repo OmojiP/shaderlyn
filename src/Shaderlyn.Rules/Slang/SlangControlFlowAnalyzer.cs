@@ -93,6 +93,12 @@ internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
 
                 foreach (ImmutableArray<ShaderSyntaxToken> dimension in ArraySizeAnalyzer.Split(ranks).Where(d => d.Length > 2))
                 {
+                    if (dimension[1..^1].TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenParenToken && t.Kind != ShaderSyntaxKind.LessThanToken).FirstOrDefault(t => t.Kind == ShaderSyntaxKind.CommaToken) is { } comma)
+                    {
+                        Report(HlslRuleDescriptors.InvalidArraySize, comma, "配列の大きさに , は使用できません。多次元の配列は [2][3] のように宣言してください。");
+                        continue;
+                    }
+
                     if (HlslTokenExpression.Create(dimension[1..^1], declaration, name => binder.TypeSystem.TryDescribeNumeric(name, out _)) is { } size
                         && SlangNonConstants.FindInvalidInteger(compilation, program, binder, size) is var (at, reason))
                     {

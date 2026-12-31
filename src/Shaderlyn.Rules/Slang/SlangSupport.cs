@@ -67,7 +67,10 @@ internal readonly record struct SlangSupport(int Targets, int Stages)
 
         // glsl_spirv や cpp_cuda_hlsl のように並べた名前は、そのどれかのコンパイル先。
         return name.Contains('_') && name.Split('_').Select(TargetBit).ToArray() is var union && union.All(t => t != 0) ? support with { Targets = support.Targets & union.Sum() }
-            : name.StartsWith("spirv_1_", StringComparison.Ordinal) ? support with { Targets = support.Targets & TargetBit("spirv") }
+            : name.StartsWith("_sm_", StringComparison.Ordinal) ? support with { Targets = support.Targets & TargetBit("hlsl") }
+            : name.StartsWith("_GLSL_", StringComparison.Ordinal) || name.StartsWith("_GL_", StringComparison.Ordinal) ? support with { Targets = support.Targets & TargetBit("glsl") }
+            : name.StartsWith("metallib_", StringComparison.Ordinal) ? support with { Targets = support.Targets & TargetBit("metal") }
+            : name.StartsWith("spirv_1_", StringComparison.Ordinal) || name.StartsWith("_spirv_1_", StringComparison.Ordinal) || name.StartsWith("spv", StringComparison.Ordinal) || name.StartsWith("SPV_", StringComparison.Ordinal) ? support with { Targets = support.Targets & TargetBit("spirv") }
             : TargetBit(name) is not 0 and var target && name is not ("ptx" or "dxil") ? support with { Targets = support.Targets & target }
             : Array.IndexOf(StageNames, name) is >= 0 and var stage ? support with { Stages = support.Stages & (1 << stage) }
             : support;

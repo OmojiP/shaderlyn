@@ -260,7 +260,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
     }
 
     /// <summary><c>__func_extension</c> の対象と戻り値、<c>__apply</c> の使用箇所。</summary>
-    private static void CheckFunctionExtensions(FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
+    private static void CheckFunctionExtensions(FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, bool isExperimental, Action<ShaderSyntaxToken, string> report)
     {
         HashSet<string> applied = new(StringComparer.Ordinal);
         HashSet<int> declared = [];
@@ -276,21 +276,31 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
         for (int i = 0; i + 3 < tokens.Length; i++)
         {
+            // 整数の CoopVec の要素の読み取りには、微分の関数が存在しない。
+            if (tokens[i].Text is "fwd_diff" or "bwd_diff" && i + 5 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken && tokens[i + 2].Text == "CoopVec" && tokens[i + 3].Text == "<"
+                && (tokens[i + 4].Text is "bool" or "int" or "uint" || (tokens[i + 4].Text.Contains("int", StringComparison.Ordinal) && tokens[i + 4].Text.EndsWith("_t", StringComparison.Ordinal)))
+                && tokens.Skip(i + 5).SkipWhile(t => t.Text != ">").Skip(1).Take(4).Select(t => t.Text).SequenceEqual(["::", "__subscript", "::", "get"]))
+            {
+                report(tokens[i], $"CoopVec<{tokens[i + 4].Text}, …> の要素は微分しない型のため、__subscript の {tokens[i].Text} は存在しません。");
+                continue;
+            }
+
             if (tokens[i].Text == "__apply" && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken && !declared.Contains(i) && !all.Any(f => f.Name == "__apply"))
             {
                 int close = CloseOf(i + 1);
 
                 if (close + 1 < tokens.Length && tokens[close + 1].Kind != ShaderSyntaxKind.OpenParenToken)
                 {
-                    // slangc は、-experimental-feature を指定しない場合は警告だけにする。指定が必要な __func_extension を使用するファイルだけを報告する。
-                    if (!tokens.Any(t => t.Text == "__func_extension"))
+                    // slangc は、-experimental-feature を指定しない場合は警告だけにする。
+                    if (!isExperimental && !tokens.Any(t => t.Text == "__func_extension"))
                     {
                         continue;
                     }
 
                     report(tokens[i], "__apply(…) の結果は値として使用できません。__apply(f)(…) のように、直接呼び出してください。");
                 }
-                else if (close == i + 3 && all.Any(f => f.Name == tokens[i + 2].Text && f.Parent is CompilationUnitSyntax) && !applied.Contains(tokens[i + 2].Text)
+                // 実験中の機能を有効にした場合は、微分する関数の __apply を slangc が作成する。
+                else if (close == i + 3 && all.Any(f => f.Name == tokens[i + 2].Text && f.Parent is CompilationUnitSyntax && !(isExperimental && DifferentiabilityLevel(f) > 0)) && !applied.Contains(tokens[i + 2].Text)
                          && !tokens.Any(t => t.Text is "import" or "__include"))
                 {
                     report(tokens[i], $"関数 '{tokens[i + 2].Text}' には __apply が存在しません。__func_extension __apply({tokens[i + 2].Text}) を宣言してください。");

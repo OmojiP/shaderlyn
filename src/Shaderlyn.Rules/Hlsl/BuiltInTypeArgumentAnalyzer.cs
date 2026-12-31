@@ -39,8 +39,11 @@ internal sealed class BuiltInTypeArgumentAnalyzer : HlslNodeAnalyzer
             TypeSyntax { OpenAngle: { } open } type => [.. type.QualifierTokens, type.NameToken, open, .. type.TemplateArguments, .. Close(type.CloseAngle)],
             InvocationExpressionSyntax { HasTypeArguments: true, OpenAngle: { } open, Target: IdentifierExpressionSyntax target } call => [target.Identifier, open, .. call.TypeArgumentTokens, .. Close(call.CloseAngle)],
             TypedefDeclarationSyntax typedef => typedef.Tokens,
+            IncompleteDeclarationSyntax { Tokens: [{ Text: "_Static_assert" or "static_assert" }, ..] } assertion => assertion.Tokens,
             _ => [],
         };
+
+        CheckPointers(node, scope, tokens);
 
         for (int i = 0; i + 2 < tokens.Length; i++)
         {
@@ -56,6 +59,26 @@ internal sealed class BuiltInTypeArgumentAnalyzer : HlslNodeAnalyzer
         }
 
         static ImmutableArray<ShaderSyntaxToken> Close(ShaderSyntaxToken? token) => token is null ? [] : [token];
+    }
+
+    /// <summary>型引数に書いた、ポインターと参照の型を検査する。演算の <c>*</c> と <c>&amp;</c> は、後ろに値が続く。</summary>
+    private static void CheckPointers(ShaderSyntaxNode node, Scope scope, ImmutableArray<ShaderSyntaxToken> tokens)
+    {
+        int depth = 0;
+
+        for (int i = 0; i + 1 < tokens.Length; i++)
+        {
+            depth += tokens[i].Text switch { "<" => 1, ">" => -1, ">>" => -2, _ => 0 };
+
+            if (depth > 0
+                && tokens[i].Kind is ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.AmpersandToken
+                && tokens[i - 1].Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.GreaterThanToken
+                && tokens[i + 1].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken or ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.AmpersandToken)
+            {
+                scope.Report(node, tokens[i], HlslCompilerSet.Both, $"型引数に{(tokens[i].Kind == ShaderSyntaxKind.AsteriskToken ? "ポインター" : "参照")}の型は指定できません");
+                return;
+            }
+        }
     }
 
     /// <summary>可変個の仮引数 (HLSL 202x) の宣言の順序と、<c>sizeof...</c> に指定した名前を検査する。</summary>

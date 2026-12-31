@@ -1,7 +1,7 @@
 // record.mjs が記録した正解 (コンパイラの誤りの行) と、Shaderlyn の指摘を行ごとに比べる。言語に依らない (GLSL は compare-glsl.mjs)。
 //
 // 使い方 (リポジトリのルートで):
-//   node tools/oracles/compare.mjs <正解の JSON>... [--details] [--json=<パス>] [--use-args] [--jobs=<並列数>]
+//   node tools/oracles/compare.mjs <正解の JSON>... [--details] [--json=<パス>] [--use-args] [--jobs=<並列数>] [--exclusions=<JSON>]
 //
 //   node tools/oracles/compare.mjs .work/v0.3.4/oracle/godot/*.json --details
 //
@@ -13,6 +13,7 @@
 //   設定に当たる項目の無い引数 (-profile・-O3 など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
 //
 // --jobs: 同時に解析するファイルの数 (既定は 4)。
+// --exclusions: 見落としと誤報告に数えない誤りの一覧。件数は「対象外」として、理由ごとに表示する。形は exclusions.mjs にある。
 // --slowest: 解析に時間がかかったファイルを、指定した数だけ標準エラー出力に表示する。
 //
 // Shaderlyn の CLI の場所は環境変数 SHADERLYN_CLI で渡す (無ければ src/Shaderlyn.Cli.App の Release のビルドの出力)。
@@ -30,6 +31,7 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { Exclusions, printExclusions } from "./exclusions.mjs";
 import { TEST_ENTRY, entryOf, targetOf, valuesOf } from "./hlsl.mjs";
 
 const args = process.argv.slice(2);
@@ -38,6 +40,7 @@ const jsonOut = args.find(a => a.startsWith("--json="))?.slice("--json=".length)
 const useArgs = args.includes("--use-args");
 const jobs = Math.max(1, Number(args.find(a => a.startsWith("--jobs="))?.slice("--jobs=".length)) || 4);
 const slowest = Number(args.find(a => a.startsWith("--slowest="))?.slice("--slowest=".length)) || 0;
+const exclusions = new Exclusions(args.find(a => a.startsWith("--exclusions="))?.slice("--exclusions=".length));
 const times = [];
 const configDirectory = mkdtempSync(join(tmpdir(), "shaderlyn-oracle-"));
 const configs = new Map();
@@ -78,13 +81,17 @@ for (const oraclePath of oracles) {
   let agreed = 0;
   let advice = 0;
   let failing = 0;
+  let unknown = 0;
 
   for (const path of paths) {
     const expected = oracle.files[path].errors.map(e => ({ ...e, path: e.file && !anyLine(e) ? includedPath(path, e.file) : path }));
     const reported = ours.filter(d => d.analyzed === key(path));
     const row = { file: path, theirs: expected, ours: reported.map(({ analyzed, ...d }) => d), falsePositives: [], agreed: [], advice: [], misses: [], early: [] };
 
-    if (expected.length === 0) {
+    if (expected.length === 0 && oracle.files[path].notCompiled?.length > 0) {
+      // コンパイラのプロセスが途中で終了した構成があり、誤りかを判定できない。
+      unknown += reported.filter(d => d.severity === "error").length;
+    } else if (expected.length === 0) {
       // コンパイラも同じ行に警告を出したもの (Shaderlyn も警告の場合) と、試験のほかの指示の引数で誤りか警告が出た行のものは、誤報告にしない。
       const sameLine = (d, list) => (list ?? []).some(e => d.line === e.line && key(d.file) === key(e.file ? includedPath(path, e.file) : path));
       for (const d of reported.filter(d => d.severity !== "info")) {
@@ -101,6 +108,8 @@ for (const oraclePath of oracles) {
       row.early = first ? reported.filter(d => d.severity === "error" && key(d.file) === key(path) && d.line < first.line) : [];
     }
 
+    row.misses = exclusions.misses(path, row.misses, reported);
+    row.falsePositives = exclusions.falsePositives(path, row.falsePositives);
     falsePositives += row.falsePositives.length;
     agreed += row.agreed.length;
     advice += row.advice.length;
@@ -125,8 +134,11 @@ for (const oraclePath of oracles) {
   console.log(`${oraclePath} (${oracle.tool}): ${paths.length} ファイル、コンパイラが誤りにする ${failing}。`
     + `誤報告 ${falsePositives} 件、見落とし ${misses} 件、先走り ${early} 件`
     + (agreed > 0 ? ` (コンパイラも警告するか、試験のほかの指示で報告するもの ${agreed} 件は誤報告に含めない)` : "")
+    + (unknown > 0 ? `。コンパイラが途中で終了したファイルのエラー ${unknown} 件は誤報告に含めない` : "")
     + (advice > 0 ? `。警告 ${advice} 件は誤報告に含めない` : ""));
 }
+
+printExclusions(exclusions);
 
 for (const { path, seconds } of times.sort((a, b) => b.seconds - a.seconds).slice(0, slowest)) {
   console.error(`${seconds.toFixed(1)} 秒 ${path}`);
@@ -164,7 +176,7 @@ async function analyze(paths, language, configOf, withTestEntry, options) {
       rmSync(copy, { force: true });
     }
     if (!run.stdout) {
-      throw new Error(`Shaderlyn が結果を返しませんでした (${path})。\n${run.stderr}`);
+      throw new Error(`Shaderlyn が結果を返しませんでした (${path}、終了コード ${run.code})。\n${run.stderr}`);
     }
     results[index] = JSON.parse(run.stdout).diagnostics.map(d => {
       const file = copy && key(d.file) === key(copy) ? path : d.file;
@@ -182,7 +194,7 @@ async function analyze(paths, language, configOf, withTestEntry, options) {
 
 /** Shaderlyn を実行する。指摘があると終了コードは 0 にならないので、終了コードは見ない。 */
 function execute(commandLine) {
-  return new Promise(done => execFile(cli, commandLine, { encoding: "utf8", maxBuffer: 1 << 30 }, (_, stdout, stderr) => done({ stdout, stderr })));
+  return new Promise(done => execFile(cli, commandLine, { encoding: "utf8", maxBuffer: 1 << 30 }, (error, stdout, stderr) => done({ stdout, stderr, code: error?.code ?? 0 })));
 }
 
 /** FXC の記録のうち、エントリポイントを指定せず、末尾に空のエントリポイントを加えて掛けたものか (hlsl.mjs の verifyWithFxc)。 */
@@ -304,21 +316,22 @@ function configFor(language, commandLine, path) {
   return configFile(text);
 }
 
-/** Unreal Engine で記録したものの設定。直接のコンパイルと同じエントリポイントと HLSL のバージョンにする。SM5 は FXC の 5.0、SM6 は DXC の 6.6 でコンパイルされる。 */
+/** Unreal Engine で記録したものの設定。直接のコンパイルと同じエントリポイントと HLSL のバージョンにする。SM6 は DXC の 6.6 でコンパイルされる。SM5 は FXC の 5.0 でコンパイルされるが、HLSL 2021 の場合は先に DXC の 6.0 でコンパイルし、変換した HLSL を FXC に渡す。 */
 function unrealConfig(oracle, path) {
   const { entry, stage, version, realTypes } = oracle.files[path];
-  const legacy = oracle.format.endsWith("_SM5");
+  const legacy = oracle.format.endsWith("_SM5") && version !== "2021";
+  const model = legacy ? "5_0" : oracle.format.endsWith("_SM5") ? "6_0" : "6_6";
   return configFile([
     "environment: unreal",
     "unreal:",
     `  engine: "${oracle.engine}"`,
     "hlsl:",
     ...(legacy ? ["  compiler: fxc"] : [`  version: ${version}`]),
-    ...(realTypes ? ["  enable-16bit-types: true"] : []),
+    `  enable-16bit-types: ${realTypes === true}`,
     "units:",
     `  - files: "${relative(configDirectory, resolve(path)).replaceAll("\\", "/")}"`,
     `    entry: ${entry}`,
-    `    target: ${stage}_${legacy ? "5_0" : "6_6"}`,
+    `    target: ${stage}_${model}`,
   ].join("\n") + "\n");
 }
 
@@ -385,16 +398,20 @@ function anyLine(error) {
   // slangc は、組み込みのヘッダの中の static_assert の誤りを、呼び出した行でなくヘッダの行に出す。
   return error.message.startsWith("Tokenizer: Unknown character #35") || error.line <= 0
     // Unity は、最適化と検証の段の誤り (FXC の internal error、DXIL の検証) を、コードブロックの先頭か、関係のない行に出す。
-    || /^Program '\w+', |^Opcode \w+ not valid in|^Entry function performs|^Input signature parameter/.test(error.message)
+    || /^Program '\w+', |^Opcode \w+ not valid in|^Entry function performs|^Input signature parameter|^ExtractValue should only|^External function '[^']*' is not a DXIL function/.test(error.message)
     // Unity がコンパイルの後で検査する変数と入力の誤り (UN0302〜UN0304) は、宣言の行ではなく、コードブロックの先頭の行に出る。
     || /^(Vertex|Fragment|Geometry|Hull|Domain) program '|^Unrecognized sampler |: Unrecognized sampler /.test(error.message)
+    // glslang の誤りの行は、HLSL から変換した GLSL の行。
+    || error.message.startsWith("glslang: ")
     || /\.meta\.slang$/.test(error.file ?? "");
 }
 
 /** 取り込んだファイルの誤り (Godot なら res://...) の、ディスクの上のパス。 */
 function includedPath(path, file) {
   if (!file.startsWith("res://")) {
-    return resolve(dirname(path), file);
+    const included = resolve(dirname(path), file);
+    // Unity は、DXC でコンパイルしたコンピュートシェーダーのエラーに、フォルダーを除いたファイルの名前を出す。
+    return basename(included) === basename(path) && !existsSync(included) ? path : included;
   }
   for (let directory = dirname(path); ; directory = dirname(directory)) {
     if (existsSync(join(directory, "project.godot")) || dirname(directory) === directory) {

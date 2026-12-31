@@ -662,7 +662,7 @@ public sealed class ExpressionTypeEvaluator
         return wins;
     }
 
-    /// <summary>テクスチャのメソッドの結果の型を求める。</summary>
+    /// <summary>テクスチャのメソッドと、バッファーの要素を読み込むメソッドの結果の型を求める。</summary>
     /// <param name="access">呼び出しの対象となっているメンバーアクセス。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -677,9 +677,18 @@ public sealed class ExpressionTypeEvaluator
     /// </remarks>
     private string? EvaluateTextureMethod(MemberAccessExpressionSyntax access)
     {
-        if (access.Target is not IdentifierExpressionSyntax identifier
-            || _resolve(identifier) is not { } texture
-            || !TypeSystem.Classify(texture.TypeName).IsTexture())
+        if (ResolveContainer(access.Target) is not { } texture)
+        {
+            return null;
+        }
+
+        if (TypeSystem is HlslTypeSystem && (access.Name, texture.TypeName) is ("Load", "StructuredBuffer" or "RWStructuredBuffer" or "Buffer" or "RWBuffer") or ("Load", "RasterizerOrderedStructuredBuffer" or "RasterizerOrderedBuffer")
+            or ("Consume", "ConsumeStructuredBuffer"))
+        {
+            return texture.TemplateArgument;
+        }
+
+        if (!TypeSystem.Classify(texture.TypeName).IsTexture() && !(TypeSystem is HlslTypeSystem && texture.TypeName is "Texture1D" or "Texture1DArray"))
         {
             return null;
         }
@@ -1022,11 +1031,25 @@ public sealed class ExpressionTypeEvaluator
                 && Enums.ContainsKey(enumTarget.Name)
                 && _resolve(enumTarget) is null))
         {
-            return member.Target is IdentifierExpressionSyntax { Name: var enumName }
-                   && Enums.TryGetValue(enumName, out EnumInfo? enumeration)
-                   && enumeration.Members.Contains(member.Name)
-                ? enumName
-                : null;
+            string? qualifier = member.Target switch
+            {
+                IdentifierExpressionSyntax identifier => identifier.Name,
+                MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken } nested when Enums.TryGetValue(nested.Name, out EnumInfo? inner) && inner.Owner is not null => nested.Name,
+                _ => null,
+            };
+
+            if (qualifier is null)
+            {
+                return null;
+            }
+
+            // 構造体の中の列挙型の列挙子は、構造体の名前だけでも修飾できる (S::A)。
+            string[] types =
+            [
+                .. Enums.TryGetValue(qualifier, out EnumInfo? enumeration) && enumeration.Members.Contains(member.Name) ? [qualifier] : Array.Empty<string>(),
+                .. Enums.Values.Where(e => e.Owner == qualifier && !e.MembersNeedQualification && e.Members.Contains(member.Name)).Select(e => e.Name),
+            ];
+            return types is [{ } only] ? only : null;
         }
 
         string? targetType = EvaluateReceiver(member.Target);

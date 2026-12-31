@@ -65,7 +65,7 @@ public sealed class SlangConstantAndNameUseTests
     [InlineData("deprecated(1)", 1)]
     [InlineData("require(spirv_1_5)", 0)]
     [InlineData("require(spirv_1_9)", 0)]
-    [InlineData("require(newfeature)", 0)]
+    [InlineData("require(newfeature)", 1)]
     [InlineData("require(fragmnt)", 1)]
     [InlineData("require(SPIRV)", 1)]
     [InlineData("require(\"spirv\")", 1)]

@@ -730,6 +730,15 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 : null;
         }
 
+        /// <summary><c>InputPatch</c> と <c>OutputPatch</c> の仮引数に付けた <c>out</c> と <c>inout</c> を報告する。</summary>
+        private void CheckPatchDirections(FunctionDeclarationSyntax function)
+        {
+            foreach (ParameterSyntax parameter in function.ParameterList.Where(p => p.Type.Name is "InputPatch" or "OutputPatch" && (Has(p, "out") || Has(p, "inout"))))
+            {
+                ReportSignature(function, parameter.NameToken, $"{parameter.Type.Name} の仮引数 '{parameter.Name}' には、out と inout を付けられません。");
+            }
+        }
+
         /// <summary>ハルシェーダーとパッチ定数関数の、パッチの仮引数を検査する。</summary>
         private void CheckPatches(FunctionDeclarationSyntax function, FunctionDeclarationSyntax? patch)
         {
@@ -755,17 +764,12 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                     ReportSignature(current, inputs[1].NameToken, $"'{current.Name}' の InputPatch の仮引数は 1 つだけにしてください。");
                 }
 
+                CheckPatchDirections(current);
+
                 foreach (ParameterSyntax parameter in current.ParameterList)
                 {
-                    bool written = Has(parameter, "out") || Has(parameter, "inout");
-
                     if (parameter.Type.Name is "InputPatch" or "OutputPatch")
                     {
-                        if (written)
-                        {
-                            ReportSignature(current, parameter.NameToken, $"{parameter.Type.Name} の仮引数 '{parameter.Name}' には、out と inout を付けられません。");
-                        }
-
                         if (parameter.Type.Name == "InputPatch" && CountOf(parameter) is { } count)
                         {
                             foreach ((SymbolCondition when, long[] value) in Values(current, count).Where(v => v.Values[0] is 0 or > 32))
