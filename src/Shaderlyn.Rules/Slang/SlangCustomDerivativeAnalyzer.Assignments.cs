@@ -20,7 +20,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
     private static void CheckLostDerivatives(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, SyntaxTreeAnalysisContext context)
     {
-        FunctionDeclarationSyntax[] callers = [.. all.Where(f => f.Body is not null && DifferentiabilityLevel(f) is 1 or 2 && f.GenericParameterTokens.IsDefaultOrEmpty)];
+        FunctionDeclarationSyntax[] callers = [.. all.Where(f => f.Body is not null && DifferentiabilityLevel(f) is 1 or 2)];
 
         if (callers.Length == 0)
         {
@@ -79,6 +79,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                 {
                     switch (current)
                     {
+                        // ParameterBlock などのフィールドのバッファの要素。
+                        case ElementAccessExpressionSyntax { Target: MemberAccessExpressionSyntax buffer } when BufferElementOf(FieldOf(buffer)) is { } content:
+                            return IsDifferentiable(content);
+
                         case ElementAccessExpressionSyntax element:
                             hasIndex = true;
                             current = element.Target;
@@ -104,13 +108,32 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
                         case IdentifierExpressionSyntax root:
                             return (hasLost && binder.ResolveName(root) is { Kind: DeclaredNameKind.Local })
-                                   || ((IsOutside(root, hasIndex) || IsUndifferentiatedOutput(root)) && binder.GetEvaluatorFor(target).Evaluate(target) is { } written && DifferentiableType().IsMatch(written));
+                                   || ((IsOutside(root, hasIndex) || IsUndifferentiatedOutput(root)) && WrittenType(target, root) is { } written && IsDifferentiable(written));
 
                         default:
                             return false;
                     }
                 }
             }
+
+            bool IsDifferentiable(string type)
+                => DifferentiableType().IsMatch(type) || (!extended.Contains(type) && types.Find(type) is { Keyword.Text: "struct" } structure && structure.BaseTypes.Any(b => b.Name == "IDifferentiable"));
+
+            string? WrittenType(ExpressionSyntax target, IdentifierExpressionSyntax root)
+                => binder.GetEvaluatorFor(target).Evaluate(target)
+                   ?? (binder.ResolveName(root).Candidates is [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable }]
+                       && target.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().Count() == 1 + ArraySizeAnalyzer.Split(variable.AllArrayRanks).Length
+                       && !target.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>().Any() ? BufferElementOf(declaration.Type) : null);
+
+            static string? BufferElementOf(TypeSyntax? type)
+                => type is { NameToken.Text: "RWStructuredBuffer" or "RasterizerOrderedStructuredBuffer", TemplateArguments: [var element] } ? element.Text : null;
+
+            // リソースをフィールドに持つ構造体の変数か ConstantBuffer・ParameterBlock の、フィールドの型。
+            TypeSyntax? FieldOf(MemberAccessExpressionSyntax access)
+                => access.Target is IdentifierExpressionSyntax owner
+                   && binder.ResolveName(owner).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type: var type } } }]
+                   && types.Find(type is { NameToken.Text: "ConstantBuffer" or "ParameterBlock", TemplateArguments: [var content] } ? content.Text : type.Name) is { Keyword.Text: "struct" } structure
+                   && structure.Fields.FirstOrDefault(f => f.Variables.Any(v => v.Name == access.Name && !v.IsArray)) is { } field ? field.Type : null;
 
             // no_diff を付けた out・inout の仮引数か。
             bool IsUndifferentiatedOutput(IdentifierExpressionSyntax root)
@@ -147,7 +170,30 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                        || (hasIndex && type?.NameToken.Text is "RWStructuredBuffer" or "RasterizerOrderedStructuredBuffer");
             }
 
-            bool IsReassigned(string name) => assignments.Any(a => a.Left is IdentifierExpressionSyntax left && left.Name == name && a.OperatorToken.Text == "=");
+            // use の時点の変数の値が、微分を運ぶか。宣言の値 (initial) か、use の前の代入のうち、後ろの代入で必ず上書きされないもので判定する。
+            bool CarriesAt(ExpressionSyntax use, string name, Func<bool> initial, HashSet<string> visited)
+            {
+                foreach (AssignmentExpressionSyntax written in assignments.Reverse())
+                {
+                    if (written.Left is not IdentifierExpressionSyntax left || left.Name != name || written.OperatorToken.Text != "=" || positions[written.OperatorToken] >= positions[use.FirstToken!] || use.Ancestors().Contains(written))
+                    {
+                        continue;
+                    }
+
+                    if (Carries(written.Right, visited))
+                    {
+                        return true;
+                    }
+
+                    // 使用する位置を囲むブロックの直下の代入は、必ず実行される。
+                    if (written.Parent is ExpressionStatementSyntax { Parent: BlockStatementSyntax block } && use.Ancestors().Contains(block))
+                    {
+                        return false;
+                    }
+                }
+
+                return initial();
+            }
 
             bool IsDifferentiableField(VariableDeclarationSyntax field)
                 => DifferentiableType().IsMatch(field.Type.Name) || types.Find(field.Type.Name) is { Keyword.Text: "struct" };
@@ -171,6 +217,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
                     case MemberAccessExpressionSyntax { Target: var target } when binder.GetEvaluatorFor(target).Evaluate(target) is { } type && DifferentiableType().IsMatch(type):
                         return Carries(target, visited);
+
+                    case MemberAccessExpressionSyntax { Target: var target } field when binder.GetEvaluatorFor(target).Evaluate(target) is { } type && IsDifferentiable(type)
+                                                                                       && types.Find(type)!.Fields.FirstOrDefault(f => f.Variables.Any(v => v.Name == field.Name)) is { } declared:
+                        return IsDifferentiable(declared.Type.Name) && !declared.ModifierTokens.Concat(declared.Type.ModifierTokens).Any(t => t.Text is "no_diff" or "static") && Carries(target, visited);
 
                     case InvocationExpressionSyntax call when !IsNoDiff(call, tokens, positions):
                         if ((compilation.ResolveCall(call, program).Declaration ?? (HlslMemberCall.Find(compilation, program, call) is { Declarations: [var method] } ? method : null)) is { } differentiated
@@ -200,12 +250,14 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
                         return declarator switch
                         {
-                            ParameterSyntax parameter => DifferentiableType().IsMatch(parameter.Type.Name) && !parameter.IsArray && !IsReassigned(parameter.Name)
-                                                         && !parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(t => t.Text is "no_diff" or "out"),
-                            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable => DifferentiableType().IsMatch(declaration.Type.Name)
+                            // out の仮引数の値は、定数を代入したあとも微分を運ぶ。
+                            ParameterSyntax parameter => IsDifferentiable(parameter.Type.Name) && !parameter.IsArray
+                                                         && parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).ToArray() is var modifiers && !modifiers.Any(t => t.Text == "no_diff")
+                                                         && (modifiers.Any(t => t.Text is "out" or "inout") || CarriesAt(identifier, parameter.Name, () => true, visited)),
+                            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable => IsDifferentiable(declaration.Type.Name)
                                                          && !declaration.ModifierTokens.Concat(declaration.Type.ModifierTokens).Any(t => t.Text == "no_diff")
-                                                         && !IsReassigned(variable.Name) && variable.Initializer is { } initializer && visited.Add(variable.Name) && locals.Count(l => l.Name == variable.Name) == 1
-                                                         && Carries(initializer, visited),
+                                                         && visited.Add(variable.Name) && locals.Count(l => l.Name == variable.Name) == 1
+                                                         && CarriesAt(identifier, variable.Name, () => variable.Initializer is { } initializer && Carries(initializer, visited), visited),
                             _ => false,
                         };
 

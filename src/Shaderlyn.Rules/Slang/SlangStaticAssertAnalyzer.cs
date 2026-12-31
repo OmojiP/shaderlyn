@@ -166,11 +166,19 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                             : binder.GetEvaluatorFor(p).Evaluate(p)?.StartsWith("uint", StringComparison.Ordinal) == true));
 
             bool DependsOnInput(ExpressionSyntax condition)
-                => condition is BinaryExpressionSyntax { OperatorToken.Kind: not (ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken) } comparison
-                   && constants.Evaluate(condition) is null
-                   && (IsInput(comparison.Left) || IsInput(comparison.Right));
+                => constants.Evaluate(condition) is null && condition switch
+                {
+                    ParenthesizedExpressionSyntax parenthesized => DependsOnInput(parenthesized.Expression),
+                    BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AmpersandAmpersandToken } both => DependsOnInput(both.Left) || (DependsOnInput(both.Right) && constants.Evaluate(both.Left) is not { Value: 0 }),
+                    BinaryExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.BarBarToken } comparison => IsInput(comparison.Left) || IsInput(comparison.Right),
+                    IdentifierExpressionSyntax => IsInput(condition),
+                    _ => false,
+                };
 
-            bool IsInput(ExpressionSyntax value) => IsMutableGlobal(value is MemberAccessExpressionSyntax member ? member.Target : value) || IsParameter(value);
+            bool IsInput(ExpressionSyntax value) => IsMutableGlobal(value is MemberAccessExpressionSyntax member ? member.Target : value) || IsParameter(value)
+                   // 入力の値で初期化した局所変数。
+                   || (value is IdentifierExpressionSyntax local && binder.ResolveName(local) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Initializer: { } initializer } }] }
+                       && !(initializer is IdentifierExpressionSyntax other && other.Name == local.Name) && IsInput(initializer));
 
             // 関数の外の、const でない変数。
             bool IsMutableGlobal(ExpressionSyntax value)

@@ -142,6 +142,10 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     CheckConversion(Declared(parameter.Type, parameter.AllArrayRanks, parameter), defaultValue);
                     break;
 
+                case ParameterSyntax { DefaultValue: InitializerListExpressionSyntax defaultList } listed when Declared(listed.Type, listed.AllArrayRanks, listed) is { Kind: Kind.Numeric or Kind.Array } target:
+                    CheckListArgument(target, defaultList);
+                    break;
+
                 case AssignmentExpressionSyntax written:
                     CheckResultWrite(written);
 
@@ -941,6 +945,19 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        /// <summary>仮引数に渡した、値の並びの数と型。</summary>
+        private void CheckListArgument(Value target, InitializerListExpressionSyntax list)
+        {
+            if (CountOf(target) is { } required && CountOf(list) is { } written && written > required && compilation.IsReportable(list) && list.GetLocation() is { } location)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.InitializerCountMismatch, location, target.Display, written, required, string.Empty));
+            }
+            else
+            {
+                CheckList(target, list);
+            }
+        }
+
         private void CheckArguments(InvocationExpressionSyntax call, FunctionDeclarationSyntax function, Dictionary<string, string>? substitutions = null)
         {
             CheckLambdaArguments(call, function);
@@ -950,15 +967,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 if (argument is InitializerListExpressionSyntax list && substitutions is null && !parameter.ModifierTokens.Any(t => t.Text is "out" or "inout" or "expand" or "each")
                     && Declared(parameter.Type, parameter.AllArrayRanks, parameter) is { Kind: Kind.Numeric or Kind.Array } listed)
                 {
-                    if (CountOf(listed) is { } required && CountOf(list) is { } written && written > required && compilation.IsReportable(list) && list.GetLocation() is { } location)
-                    {
-                        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.InitializerCountMismatch, location, listed.Display, written, required, string.Empty));
-                    }
-                    else
-                    {
-                        CheckList(listed, list);
-                    }
-
+                    CheckListArgument(listed, list);
                     continue;
                 }
 
