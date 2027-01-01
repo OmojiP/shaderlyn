@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
@@ -19,7 +20,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [SlangRuleDescriptors.NonStaticMemberFromStatic, SlangRuleDescriptors.WrongOperandTypes, HlslRuleDescriptors.ArrayIndexOutOfBounds];
+        [SlangRuleDescriptors.NonStaticMemberFromStatic, SlangRuleDescriptors.WrongOperandTypes, HlslRuleDescriptors.ArrayIndexOutOfBounds, HlslRuleDescriptors.MemberNotFound];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -82,6 +83,75 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                             $"型の名前 {target.Name} からは、static でないフィールド '{access.NameToken.Text}' を使用できません。値 (変数) から使用してください。");
                         break;
 
+                    // Color.Get() (Get が static でないメソッド)
+                    case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken } access }
+                        when structs.TryGetValue(target.Name, out StructDeclarationSyntax? structure) && structure is not null
+                             && !extended.Contains(target.Name)
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && Members(structure).Methods.Contains(access.NameToken.Text):
+                        Report(SlangRuleDescriptors.NonStaticMemberFromStatic, access.NameToken,
+                            $"型の名前 {target.Name} からは、static でないメソッド '{access.NameToken.Text}' を呼び出せません。値 (変数) から呼び出してください。");
+                        break;
+
+                    // Table::__subscript::get() (添字の accessor は、値を必要とする)
+                    case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "__subscript", Target: IdentifierExpressionSyntax target } subscript, Name: var accessor } }
+                        when structs.TryGetValue(target.Name, out StructDeclarationSyntax? structure) && structure is not null
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && DeclaresSubscriptAccessor(program.Tree.PreprocessResult.Tokens, structure, accessor):
+                        Report(SlangRuleDescriptors.NonStaticMemberFromStatic, subscript.NameToken,
+                            $"型の名前 {target.Name} からは、static でない添字の {accessor} を呼び出せません。値 (変数) に [ ] を付けて使用してください。");
+                        break;
+
+                    // Color.Bad・Color::Bad() (Color のどこにも存在しない名前)
+                    case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken } access
+                        when structs.TryGetValue(target.Name, out StructDeclarationSyntax? structure) && structure is { BaseType: null, GenericParameterTokens.IsDefaultOrEmpty: true }
+                             && !access.NameToken.IsMissing
+                             && !access.Name.StartsWith("__", StringComparison.Ordinal)
+                             && !extended.MayHaveMember(target.Name, access.Name)
+                             && !extended.MayAddMethod(access.Name)
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && !binder.TryGetEnum(target.Name, out _)
+                             && !root.DescendantNodesAndSelf().Any(n => n is NamespaceDeclarationSyntax space && space.Name == target.Name
+                                                                        || n is VariableDeclaratorSyntax variable && variable.Name == target.Name && variable.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is null)
+                             && !structure.DescendantTokens().Any(t => t.Text == access.Name):
+                        if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } staticLocation)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, staticLocation, $"構造体 '{target.Name}'", $"メンバー '{access.Name}' ", string.Empty));
+                        }
+
+                        break;
+
+                    // p.f() (extension Ptr<int> に追加したメソッド)。ポインターの値からは、指す先の型のメンバーだけを使用できる。
+                    case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax pointer, DotToken.Kind: not ShaderSyntaxKind.ColonColonToken } access }
+                        when binder.ResolveName(pointer).Candidates is [{ Declarator: ParameterSyntax or VariableDeclaratorSyntax { IsArray: false } } candidate]
+                             && (candidate.Declarator is ParameterSyntax given ? given.Type : (candidate.Declarator!.Parent as VariableDeclarationSyntax)?.Type) is { } type && (type.IsPointer || type.NameToken.Text == "Ptr")
+                             && ExtensionsWith(root, access.Name) is { Length: > 0 } extensions && extensions.All(IsPointerExtension)
+                             && !root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Name == access.Name && f.Parent is StructDeclarationSyntax { Keyword.Text: not "interface" }):
+                        if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } pointerLocation)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, pointerLocation, $"ポインター '{pointer.Name}' の指す型", $"メンバー '{access.Name}' ", "ポインターの値からは、extension でポインターの型に追加したメソッドを呼び出せません。"));
+                        }
+
+                        break;
+
+                    // Mode.Bad (Mode は列挙型)
+                    case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken } access
+                        when binder.TryGetEnum(target.Name, out EnumInfo? enumeration)
+                             && !enumeration.Members.Contains(access.Name)
+                             && !access.NameToken.IsMissing
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && !(access.Parent is InvocationExpressionSyntax method && ReferenceEquals(method.Target, access))
+                             && !access.Name.StartsWith("__", StringComparison.Ordinal)
+                             && !binder.NamesOfSeveralKinds.Contains(target.Name)
+                             && !SlangOpenTypes.Of(compilation).MayHaveMember(target.Name, access.Name):
+                        if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } memberLocation)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, memberLocation,
+                                $"enum '{target.Name}'", $"列挙子 '{access.Name}' ", $"使用できる列挙子は {string.Join("・", enumeration.Members.Order(StringComparer.Ordinal).Take(10))} です。"));
+                        }
+
+                        break;
+
                     // val->member (val がポインターでない構造体)
                     case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.MinusToken } arrow
                         when binder.GetTypesByConfiguration(arrow.Target) is [{ Type: { } type }]
@@ -92,11 +162,11 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
 
                     case ElementAccessExpressionSyntax element when element.Target is IdentifierExpressionSyntax indexed
                                                                     && binder.ResolveName(indexed).Candidates is [var candidate]:
-                        CheckIndex(element, indexed, candidate, binder, constants, Report, (location, name, length, index) =>
+                        CheckIndex(element, indexed, candidate, constants, (location, name, length, index) =>
                         {
-                            if (compilation.IsReportable(element.OpenBracket))
+                            if (compilation.IsReportable(element.OpenBracket) && SlangLiveCode.SeverityOf(compilation, program, element) is { } severity)
                             {
-                                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index));
+                                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index, SlangLiveCode.NoteOf(severity)).WithSeverity(severity));
                             }
                         });
                         break;
@@ -118,9 +188,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
         ElementAccessExpressionSyntax element,
         IdentifierExpressionSyntax indexed,
         DeclaredName candidate,
-        ExpressionTypeBinder binder,
         SlangConstants constants,
-        Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report,
         Action<Location, string, int, long> outOfBounds)
     {
         if (candidate.Type.IsArray)
@@ -136,31 +204,48 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                 // 数のリテラルの添字が長さを超えるものは、C 系の共通の CF0510 の本体が報告する。負の数と定数の式の添字を足す。
                 outOfBounds(element.OpenBracket.GetLocation(), indexed.Name, length, index);
             }
-
-            return;
-        }
-
-        // typedef の別名 (typedef int[3] Arr3;) は、配列でありうるので見ない。
-        TypeSyntax? declared = candidate.Declarator switch
-        {
-            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => declaration.Type,
-            ParameterSyntax parameter => parameter.Type,
-            _ => null,
-        };
-
-        if (declared is not null
-            && declared.NameToken.Text == candidate.Type.TypeName
-            && declared.ArrayRanks.IsDefaultOrEmpty
-            && candidate.Type.TemplateArgument is null
-            && binder.TypeSystem.TryDescribeNumeric(candidate.Type.TypeName, out ShaderNumericShape shape)
-            && shape.Kind == ShaderNumericKind.Scalar
-            && !candidate.Type.TypeName.Contains('*', StringComparison.Ordinal))
-        {
-            report(SlangRuleDescriptors.WrongOperandTypes, element.OpenBracket, $"スカラーの値 '{indexed.Name}' ({candidate.Type.TypeName}) に添字は使用できません。");
         }
     }
 
-    /// <summary>構造体の static でないメソッドとフィールドの名前と、static のメンバーの名前。</summary>
+    /// <summary>構造体が、指定した accessor (<c>get</c> など) を持つ、static でない <c>__subscript</c> を 1 つだけ宣言しているか。</summary>
+    private static bool DeclaresSubscriptAccessor(ImmutableArray<ShaderSyntaxToken> tokens, StructDeclarationSyntax structure, string accessor)
+    {
+        int start = structure.NameToken is { } name ? tokens.IndexOf(name) : -1;
+
+        while (start >= 0 && start < tokens.Length && tokens[start].Kind != ShaderSyntaxKind.OpenBraceToken)
+        {
+            start++;
+        }
+
+        if (start < 0)
+        {
+            return false;
+        }
+
+        int depth = 0;
+        int found = 0;
+        bool hasAccessor = false;
+
+        for (int i = start; i < tokens.Length; i++)
+        {
+            depth += tokens[i].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+
+            if (depth == 0)
+            {
+                break;
+            }
+
+            if (depth == 1 && tokens[i].Text == "__subscript" && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)
+            {
+                found += tokens[i - 1].Text == "static" ? 2 : 1;
+            }
+
+            hasAccessor |= depth == 2 && found == 1 && tokens[i].Text == accessor && tokens[i + 1].Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenParenToken;
+        }
+
+        return found == 1 && hasAccessor;
+    }
+
     private static (HashSet<string> Methods, HashSet<string> Fields, HashSet<string> Statics) Members(StructDeclarationSyntax structure)
     {
         HashSet<string> methods = new(StringComparer.Ordinal);
@@ -239,4 +324,13 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary>その名前のメソッドを追加する <c>extension</c>。</summary>
+    private static IncompleteDeclarationSyntax[] ExtensionsWith(CompilationUnitSyntax root, string method)
+        => [.. root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>().Where(e => e.BodyMembers.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == method))];
+
+    /// <summary><c>extension Ptr&lt;T&gt;</c> か <c>extension T*</c> か。</summary>
+    private static bool IsPointerExtension(IncompleteDeclarationSyntax extension)
+        => extension.Tokens.TakeWhile(t => t.Kind is not (ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken)).ToArray() is { Length: > 1 } header
+           && (header[^1].Kind == ShaderSyntaxKind.AsteriskToken || header.Any(t => t.Text == "Ptr"));
 }

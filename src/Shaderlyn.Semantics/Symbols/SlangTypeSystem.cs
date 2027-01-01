@@ -12,7 +12,7 @@ namespace Shaderlyn.Semantics.Symbols;
 /// </para>
 /// <para>
 /// 標準ライブラリの関数は、HLSL の同じ名前の関数より多くの形を持つことがある (ジェネリック、<c>printf</c> の可変長の引数など)。
-/// その関数の引数の数は主張しない (<see cref="TryGetIntrinsicArity"/>)。
+/// 引数の数は、Slang の関数の表 (<see cref="SlangFunctionSignatures"/>) に存在する関数だけ主張する (<see cref="TryGetIntrinsicArity"/>)。
 /// </para>
 /// </remarks>
 internal sealed class SlangTypeSystem : ShaderTypeSystem
@@ -24,12 +24,43 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     /// <summary>import した標準のモジュールの組ごとの型システム。</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SlangTypeSystem> ByImports = new(StringComparer.Ordinal);
 
+    /// <summary>木ごとの型システム。識別子ごとに参照するため、import を探した結果を保存する。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderSyntaxTree, SlangTypeSystem> ByTree = [];
+
     private readonly HlslTypeSystem _hlsl = HlslTypeSystem.Instance;
     private readonly FrozenSet<string> _types;
     private readonly FrozenSet<string> _functions;
     private readonly FrozenSet<string> _values;
     private readonly FrozenSet<string> _modules;
     private readonly ImmutableArray<string> _functionPrefixes;
+    private readonly FrozenSet<string> _internals;
+
+    /// <summary>標準ライブラリの internal の関数。</summary>
+    internal static FrozenSet<string> InternalFunctions => AllInternals.Value;
+
+    private static readonly Lazy<FrozenSet<string>> AllInternals = new(() => ReadRows("N").Select(i => i.Name).ToFrozenSet(StringComparer.Ordinal));
+
+    /// <summary>GLSL のモジュールの関数を使用できるコンパイル先 (<c>glsl_spirv</c> のように並べたもの)。</summary>
+    internal static FrozenDictionary<string, string[]> GlslFunctionTargets => GlslTargets.Value;
+
+    private static readonly Lazy<FrozenDictionary<string, string[]>> GlslTargets = new(() => ReadRows("R").ToFrozenDictionary(r => r.Name, r => r.Value!.Split('_'), StringComparer.Ordinal));
+
+    /// <summary>import したモジュールか標準ライブラリが、その名前の internal の関数を宣言しているか。</summary>
+    internal bool DeclaresInternal(string name) => _internals.Contains(name);
+
+    private static IEnumerable<(string Name, string? Value)> ReadRows(string kind)
+    {
+        using Stream stream = typeof(SlangTypeSystem).Assembly.GetManifestResourceStream(ResourceName)!;
+        using StreamReader reader = new(stream);
+
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Split('\t') is [var first, var name, .. var rest] && first == kind)
+            {
+                yield return (name, rest is [var value] ? value : null);
+            }
+        }
+    }
 
     /// <summary>型システムを作る。</summary>
     /// <param name="imports">import した標準のモジュール (slang/neural など)。そのモジュールにだけある名前を見せる。</param>
@@ -48,6 +79,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
 
         // C++ のコードで名前を組み立てる関数の、名前の前半 (WaveMulti$(opName) の WaveMulti)。
         List<string> prefixes = [];
+        HashSet<string> internals = new(StringComparer.Ordinal);
 
         // 言語の値 (none は空の Optional、This は自分の型) と、GLSL の組み込みの変数 (Slang は GLSL の組み込みも読む)。GLSL の文として書く ignoreIntersectionEXT と terminateRayEXT も値の名前として読む。
         HashSet<string> values = new(GlslBuiltins.Instance.Variables.Keys, StringComparer.Ordinal) { "none", "nullptr", "This", "ignoreIntersectionEXT", "terminateRayEXT" };
@@ -66,6 +98,11 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
                 continue;
             }
 
+            if (kind == "R")
+            {
+                continue;
+            }
+
             // 標準のモジュールにだけある名前 (3 つ目の列がモジュール) は、そのモジュールを import したときだけ見せる。
             if (rest is [var from] && !from.Split(',').Any(IsImported))
             {
@@ -78,6 +115,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
                 "F" => functions,
                 "M" => modules,
                 "P" => null,
+                "N" => internals,
                 _ => values,
             })?.Add(name);
 
@@ -92,6 +130,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         _values = values.ToFrozenSet(StringComparer.Ordinal);
         _modules = modules.ToFrozenSet(StringComparer.Ordinal);
         _functionPrefixes = [.. prefixes];
+        _internals = internals.ToFrozenSet(StringComparer.Ordinal);
         FunctionNames = [.. _hlsl.FunctionNames.Concat(_functions).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
@@ -103,16 +142,49 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
 
     /// <summary>そのモジュール (slang/neural など) を import したか。モジュールの中のファイル (slang/neural/x) を import しても、そのモジュールの名前を見せる。</summary>
     internal bool IsImported(string module)
-        => Imports.Any(i => i == module || i.StartsWith(module + "/", StringComparison.Ordinal) || module.StartsWith(i + "/", StringComparison.Ordinal));
+        => Imports.Any(i => i == module || i.StartsWith(module + "/", StringComparison.Ordinal));
 
     /// <inheritdoc/>
     /// <remarks>ファイルが import した標準のモジュール (import slang.neural;) の名前を見せる型システムを返す。</remarks>
     internal override ShaderTypeSystem ForTree(ShaderSyntaxTree tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        ImmutableArray<string> imports = StandardImports(tree.PreprocessResult.Tokens);
-        return imports.IsEmpty ? Instance : ByImports.GetOrAdd(string.Join(";", imports), _ => new SlangTypeSystem(imports));
+        return ByTree.GetValue(tree, static t =>
+        {
+            ImmutableArray<string> imports = StandardImports(t.PreprocessResult.Tokens);
+
+            if (!imports.Contains("glsl") && EnablesGlsl(t))
+            {
+                imports = [.. imports.Add("glsl").Order(StringComparer.Ordinal)];
+            }
+
+            return imports.IsEmpty ? Instance : ByImports.GetOrAdd(string.Join(";", imports), _ => new SlangTypeSystem(imports));
+        });
     }
+
+    /// <summary>GLSL の名前と演算子を使用できるファイルか (<c>import glsl;</c>・<c>#version</c>・slangc の <c>-allow-glsl</c> と <c>-lang glsl</c>)。</summary>
+    /// <remarks>slangc はモジュールごとに決めるが、どれかのファイルに書いた場合は、すべてのファイルで使用できるものとする。</remarks>
+    internal static bool UsesGlsl(ShaderSyntaxTree tree) => ((SlangTypeSystem)Instance.ForTree(tree)).Imports.Contains("glsl");
+
+    /// <summary>GLSL の書き方を有効にした場合だけ使用できる名前。</summary>
+    internal static FrozenSet<string> GlslNames => GlslOnly.Value;
+
+    private static readonly Lazy<FrozenSet<string>> GlslOnly = new(() =>
+    {
+        using Stream stream = typeof(SlangTypeSystem).Assembly.GetManifestResourceStream("Shaderlyn.Semantics.SlangGlslNames.txt")
+                              ?? throw new InvalidOperationException("埋め込みのリソース Shaderlyn.Semantics.SlangGlslNames.txt がありません。");
+        using StreamReader reader = new(stream);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => l[0] != '#').ToFrozenSet(StringComparer.Ordinal);
+    });
+
+    private static readonly System.Text.RegularExpressions.Regex VersionDirective = new(
+        @"^\s*#\s*version\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>GLSL の書き方と組み込み関数を使用できるファイルか。</summary>
+    internal static bool EnablesGlsl(ShaderSyntaxTree tree)
+        => tree.Language is Slang.SlangLanguageOptions { AllowGlsl: true }
+           || VersionDirective.IsMatch(tree.Text.ToString())
+           || tree.PreprocessResult.Tokens.Select(t => t.Source).Distinct().Any(s => s != tree.Text && VersionDirective.IsMatch(s.ToString()));
 
     /// <summary>import した標準のモジュールの名前 (区切りは /)。</summary>
     private static ImmutableArray<string> StandardImports(ImmutableArray<ShaderSyntaxToken> tokens)
@@ -123,6 +195,19 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         {
             if (tokens[i] is not { Kind: ShaderSyntaxKind.IdentifierToken, Text: "import" or "__import" })
             {
+                continue;
+            }
+
+            // import "glsl"; は import glsl; と同じ。
+            if (tokens[i + 1].Kind == ShaderSyntaxKind.StringLiteralToken)
+            {
+                string path = Path.ChangeExtension(tokens[i + 1].Text.Trim('"'), null).Replace('\\', '/');
+
+                if (Instance._modules.Contains(path))
+                {
+                    imports.Add(path);
+                }
+
                 continue;
             }
 
@@ -204,7 +289,12 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     public override ImmutableArray<string> ComponentNameSets => _hlsl.ComponentNameSets;
 
     /// <inheritdoc/>
-    internal override string? GetLiteralTypeName(ShaderSyntaxToken token) => _hlsl.GetLiteralTypeName(token);
+    internal override string? GetLiteralTypeName(ShaderSyntaxToken token) => _hlsl.GetLiteralTypeName(token) ?? ShaderLiteral.GetSuffix(token).ToLowerInvariant() switch
+    {
+        "ll" => "int64_t",
+        "ull" or "llu" => "uint64_t",
+        _ => null,
+    };
 
     /// <inheritdoc/>
     public override bool IsConvertible(string? valueType, string? targetType, bool exact = false)
@@ -216,14 +306,35 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     /// <inheritdoc/>
     /// <remarks>
     /// Slang は成分を減らす暗黙の変換を誤り (E30019) にする (slangc 2026.19 で確かめた。float4 から float3・float4 から float・float4x4 から float3x3・行列からベクトル)。
-    /// 通すのは、形が同じもの、スカラーからの複製、1 成分の値 (float1 から float) である。
+    /// 通すのは、形が同じもの、スカラーからベクトルへの複製と、要素の型の組が決まっている行列への複製、要素の型が同じ 1 成分のベクトルである。
+    /// 行列への複製は、要素の型 12 種類のすべての組を確認した。
     /// </remarks>
     public override bool IsConvertible(ShaderNumericShape value, ShaderNumericShape target, bool exact)
         => exact
             ? _hlsl.IsConvertible(value, target, exact) && IsWritableBase(value.BaseName, target.BaseName)
-            : value.Kind == ShaderNumericKind.Scalar
-              || value.Rows * value.Columns == 1
-              || (value.Kind == target.Kind && value.Rows == target.Rows && value.Columns == target.Columns);
+            : (value.Kind == target.Kind && value.Rows == target.Rows && value.Columns == target.Columns)
+              || value.Kind switch
+              {
+                  ShaderNumericKind.Scalar => target.Kind != ShaderNumericKind.Matrix || IsReplicable(CanonicalBase(value.BaseName), CanonicalBase(target.BaseName)),
+                  ShaderNumericKind.Vector => target.Kind != ShaderNumericKind.Matrix && value.Rows * value.Columns == 1 && CanonicalBase(value.BaseName) == CanonicalBase(target.BaseName),
+                  _ => false,
+              };
+
+    /// <summary>スカラーを、要素がその型の行列の全成分に暗黙に複製できるか。</summary>
+    private static bool IsReplicable(string value, string element)
+        => value == element
+           || (value == "int" && element is ("int16_t" or "half" or "float" or "double"))
+           || (value == "float" && element is ("half" or "double"));
+
+    private static string CanonicalBase(string name) => name switch
+    {
+        "float32_t" => "float",
+        "float16_t" => "half",
+        "float64_t" => "double",
+        "int32_t" => "int",
+        "uint32_t" => "uint",
+        _ => name,
+    };
 
     /// <summary>out / inout の実引数として、要素の型が書き戻せるか。</summary>
     /// <remarks>
@@ -273,6 +384,12 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     /// <remarks>標準ライブラリにある名前の関数は、HLSL より多くの形を持ちうるので、引数の数を主張しない。</remarks>
     internal override bool TryGetIntrinsicArity(string name, out IntrinsicArity arity)
     {
+        if (SlangFunctionSignatures.Find(name) is { IsDefaultOrEmpty: false } overloads)
+        {
+            arity = new([.. overloads.SelectMany(o => Enumerable.Range(o.Count(p => !p.HasDefault), o.Count(p => p.HasDefault) + 1)).Distinct().Order()], -1);
+            return true;
+        }
+
         if (_functions.Contains(name))
         {
             arity = default;

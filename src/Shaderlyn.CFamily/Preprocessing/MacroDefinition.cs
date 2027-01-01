@@ -40,6 +40,9 @@ public sealed class MacroDefinition
         Body = body.IsDefault ? [] : body;
     }
 
+    /// <summary>展開したコードを、呼び出し位置に書かれたものとして報告するか (<see cref="PreprocessorOptions.CallSiteMacros"/>)。</summary>
+    internal bool IsCallSiteText { get; init; }
+
     /// <summary>マクロ名。</summary>
     public string Name { get; }
 
@@ -65,9 +68,10 @@ public sealed class MacroDefinition
     /// <summary><c>#define</c> の行をマクロ定義として読む。</summary>
     /// <param name="line">指令名より後ろのトークン。先頭はマクロ名。</param>
     /// <param name="report">書き方の誤りの報告先。報告しない場合は <see langword="null"/>。</param>
+    /// <param name="variadicError">可変長の仮引数を使用できない場合に報告する文。</param>
     /// <returns>読み取った定義。</returns>
     /// <remarks>マクロ名の直後に空白を挟まず開き括弧が続く場合だけ、関数形式になる。<c>#define A (x) x</c> の本体は <c>(x) x</c> である。</remarks>
-    internal static MacroDefinition Parse(ImmutableArray<ShaderSyntaxToken> line, Action<ShaderSyntaxToken, string>? report = null)
+    internal static MacroDefinition Parse(ImmutableArray<ShaderSyntaxToken> line, Action<ShaderSyntaxToken, string>? report = null, string? variadicError = null)
     {
         ShaderSyntaxToken nameToken = line[0];
         int index = 1;
@@ -88,12 +92,26 @@ public sealed class MacroDefinition
             {
                 if (line[index].Kind == ShaderSyntaxKind.CommaToken)
                 {
+                    // 名前と名前の間のカンマだけを許す。
+                    if (report is not null
+                        && (line[index - 1].Kind is ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.CommaToken
+                            || (index + 1 < line.Length && line[index + 1].Kind == ShaderSyntaxKind.CloseParenToken)))
+                    {
+                        report(line[index], "マクロの仮引数の名前が必要です。");
+                    }
+
                     index++;
                     continue;
                 }
 
                 if (line[index].Kind == ShaderSyntaxKind.DotToken)
                 {
+                    if (variadicError is not null)
+                    {
+                        report?.Invoke(line[index], variadicError);
+                        variadicError = null;
+                    }
+
                     // 可変長引数の "..." は 3 つのドットとして字句解析される。
                     while (index < line.Length && line[index].Kind == ShaderSyntaxKind.DotToken)
                     {

@@ -79,7 +79,7 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
         }
 
         FunctionDeclarationSyntax[] entries = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
-            .Where(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads"))];
+            .Where(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))];
         HashSet<FunctionDeclarationSyntax> reachable = [.. entries];
 
         foreach (FunctionDeclarationSyntax entry in entries)
@@ -124,7 +124,7 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
 
         // エントリポイントの本体 (bit_cast の大きさは、コードを作るときに見るので、エントリポイントの中だけを見る)。
         BlockStatementSyntax[] entryBodies = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
-            .Where(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads")).Select(f => f.Body!)];
+            .Where(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads"))).Select(f => f.Body!)];
 
         bool InEntryPoint(ShaderSyntaxToken token)
             => entryBodies.Any(b => ReferenceEquals(b.OpenBrace.Source, token.Source) && b.OpenBrace.Span.Start < token.Span.Start && token.Span.Start < b.CloseBrace.Span.Start);
@@ -232,22 +232,44 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
     {
         bool isEntry = false;
 
+        // ハルシェーダーだけの属性があれば、[shader] がなくてもハルシェーダーとする (ステージはコマンドラインで指定できる)。
+        if (function.Attributes.All(a => a.Name != "shader") && function.Attributes.Any(a => a.Name is "partitioning" or "patchconstantfunc" or "outputcontrolpoints"))
+        {
+            CheckPatchTopology();
+        }
+
         foreach (AttributeSyntax attribute in function.Attributes)
         {
-            if (attribute.Name == "numthreads")
+            if (attribute.Is("numthreads"))
             {
                 isEntry = true;
             }
 
-            if (attribute.Name == "shader" && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken } stage])
+            if (attribute.Is("shader") && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken } stage])
             {
                 isEntry = true;
                 string name = stage.Text.Trim('"');
+
+                if (name == "mesh"
+                    && function.Attributes.FirstOrDefault(a => a.Is("outputtopology")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } topology] }
+                    && topology.Text.Trim('"').ToLowerInvariant() is not ("triangle" or "line" or "point"))
+                {
+                    report(SlangRuleDescriptors.InvalidAttributeValue, topology, $"メッシュシェーダーの [outputtopology({topology.Text})] は使用できません。triangle・line・point のどれかを指定してください。");
+                }
+
+                if (name is "hull" or "domain")
+                {
+                    CheckPatchTopology();
+                }
 
                 // _ を含む名前 (_raygen・ser_motion_raygen) は、ステージを含む能力の名前として書ける。
                 if (!Stages.Contains(name) && !name.Contains('_', StringComparison.Ordinal))
                 {
                     report(SlangRuleDescriptors.InvalidAttributeValue, attribute.NameToken, $"[shader(\"{name}\")] のステージの名前がありません (compute・vertex・fragment など)。");
+                }
+                else if (name.Split('_') is { Length: > 1 } parts && parts.All(Stages.Contains))
+                {
+                    report(SlangRuleDescriptors.InvalidAttributeValue, attribute.NameToken, $"[shader(\"{name}\")] には、ステージを 1 つだけ指定してください。");
                 }
             }
         }
@@ -255,6 +277,15 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
         if (!isEntry)
         {
             return;
+        }
+
+        void CheckPatchTopology()
+        {
+            if (function.Attributes.FirstOrDefault(a => a.Is("outputtopology")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } topology] }
+                && topology.Text.Trim('"').ToLowerInvariant() is not ("point" or "line" or "triangle_cw" or "triangle_ccw"))
+            {
+                report(SlangRuleDescriptors.InvalidAttributeValue, topology, $"[outputtopology({topology.Text})] は使用できません。point・line・triangle_cw・triangle_ccw のどれかを指定してください。");
+            }
         }
 
         // ) と { の間の throws

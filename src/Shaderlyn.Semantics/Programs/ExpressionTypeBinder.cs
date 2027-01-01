@@ -136,22 +136,38 @@ public sealed partial class ExpressionTypeBinder
         _varyingFieldNames = _varyingFields.Values.SelectMany(fields => fields.Keys).ToFrozenSet(StringComparer.Ordinal);
         _structFunctions = CollectStructFunctions(program);
         _templateFunctions = CollectTemplateFunctions(program.Tree.Root.Declarations);
-        _enums = CollectEnums(program.Tree.Root.Declarations);
+        _enums = CollectEnums(program.Tree.Root.Declarations, includesNested: program.Tree.Language is HlslLanguageOptions);
         _templateStructs = TemplateStructsOf(program.Tree.Root.Declarations)
             .GroupBy(t => t.Structure.Name, StringComparer.Ordinal)
             .ToFrozenDictionary(g => g.Key, g => g.First().Template.ParameterNames, StringComparer.Ordinal);
         _globalNames = CollectGlobalNames(program.Tree.Root.Declarations);
         _fileVariables = CollectFileVariables(_globalNames, program.Tree.Root.Declarations, out _ambiguousVariables);
+        _dialects = program.Tree.Hlsl().Dialects;
         _fileScope = new ExpressionTypeEvaluator(
             identifier => LookupGlobal(identifier.Name), _functionSignatures, _structFields)
         {
             TypeSystem = TypeSystem,
+            Dialects = _dialects,
             TypeAliases = program.Tree.Root.TypeAliases,
             StructFunctions = _structFunctions,
             TemplateFunctions = _templateFunctions,
             TemplateStructs = _templateStructs,
             Enums = _enums,
         };
+
+        // 後の __decltype の式は、前の __decltype で宣言した変数を使用できるため、宣言の順に型を決める。
+        foreach (TypeSyntax type in program.Tree.Root.OperandTypes)
+        {
+            if (type is { CanonicalName: null, Operand: { } operand } && GetEvaluatorFor(operand).Evaluate(operand) is { } name)
+            {
+                type.CanonicalName = name.StartsWith("literal ", StringComparison.Ordinal) ? name["literal ".Length..] : name;
+
+                // 型を決める前に作成した、関数の中の変数の型を破棄する。
+                _byFunction.Clear();
+                _scopes.Clear();
+                _resolvedNames.Clear();
+            }
+        }
     }
 
     /// <summary>型を引く対象の構造体を並べる。ふつうの構造体と、template の構造体 (HLSL 2021) である。</summary>
@@ -450,12 +466,13 @@ public sealed partial class ExpressionTypeBinder
 
     /// <summary>enum を集める。名前空間の中のものを含む。同じ名前の enum が複数あれば載せない。</summary>
     /// <param name="declarations">トップレベルの宣言。</param>
+    /// <param name="includesNested">構造体の中の enum も集めるか。</param>
     /// <returns>enum の名前から、その型への対応。</returns>
-    private static FrozenDictionary<string, EnumInfo> CollectEnums(ImmutableArray<DeclarationSyntax> declarations)
+    private static FrozenDictionary<string, EnumInfo> CollectEnums(ImmutableArray<DeclarationSyntax> declarations, bool includesNested)
     {
         Dictionary<string, EnumInfo?> enums = new(StringComparer.Ordinal);
 
-        void Collect(ImmutableArray<DeclarationSyntax> scope)
+        void Collect(ImmutableArray<DeclarationSyntax> scope, string? owner)
         {
             foreach (DeclarationSyntax declaration in scope)
             {
@@ -469,6 +486,7 @@ public sealed partial class ExpressionTypeBinder
                             enumeration.BaseTypeTokens.LastOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken)?.Text)
                         {
                             MembersNeedQualification = enumeration.MembersNeedQualification,
+                            Owner = owner,
                         };
 
                         // 同じ名前の enum が 2 つあれば (名前空間が違うなど)、どちらか決められない。
@@ -479,7 +497,11 @@ public sealed partial class ExpressionTypeBinder
                         break;
 
                     case NamespaceDeclarationSyntax ns:
-                        Collect(ns.Members);
+                        Collect(ns.Members, owner: null);
+                        break;
+
+                    case StructDeclarationSyntax structure when includesNested:
+                        Collect(structure.Members, structure.Name);
                         break;
 
                     default:
@@ -488,7 +510,7 @@ public sealed partial class ExpressionTypeBinder
             }
         }
 
-        Collect(declarations);
+        Collect(declarations, owner: null);
 
         return enums
             .Where(p => p.Value is not null)
@@ -554,6 +576,9 @@ public sealed partial class ExpressionTypeBinder
 
         return null;
     }
+
+    /// <summary>木をコンパイルするコンパイラと HLSL のバージョン。</summary>
+    private readonly ImmutableArray<HlslDialect> _dialects;
 
     /// <summary>構造体の名前から、継承する基底の型への対応。継承していなければ <see langword="null"/>。</summary>
     private FrozenDictionary<string, TypeSyntax?>? _structBases;
@@ -622,7 +647,7 @@ public sealed partial class ExpressionTypeBinder
         {
             TypeSyntax type = function.ReturnType;
             bool dependsOnParameters = type.TemplateArguments.Any(t => parameters.Contains(t.Text));
-            string? returnType = dependsOnParameters ? null : type.Name;
+            string? returnType = dependsOnParameters || !type.ArrayRanks.IsEmpty ? null : type.Name;
 
             if (!byName.TryGetValue(function.Name, out List<TemplateFunctionCandidate>? candidates))
             {
@@ -820,7 +845,7 @@ public sealed partial class ExpressionTypeBinder
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        if (node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function)
+        if (node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function)
         {
             return _fileScope;
         }
@@ -828,14 +853,16 @@ public sealed partial class ExpressionTypeBinder
         if (!_byFunction.TryGetValue(function, out ExpressionTypeEvaluator? evaluator))
         {
             LocalScopes scopes = GetScopes(function);
-            FrozenSet<string> unknown = TemplateParametersOf(function);
+            FrozenSet<string> unknown = UnknownNamesIn(function);
+            Func<string, ResolvedTypeName?> outside = OutsideFunction(OwnerOf(function), LookupGlobal);
 
             evaluator = _byFunction[function] = new ExpressionTypeEvaluator(
-                identifier => Hide(Resolve(scopes, identifier, static candidates => candidates), unknown),
+                identifier => Hide(Resolve(scopes, identifier, static candidates => candidates, outside), unknown),
                 _functionSignatures,
                 _structFields)
             {
                 TypeSystem = TypeSystem,
+                Dialects = _dialects,
                 TypeAliases = Program.Tree.Root.TypeAliases,
                 StructFunctions = _structFunctions,
                 TemplateFunctions = _templateFunctions,
@@ -849,6 +876,31 @@ public sealed partial class ExpressionTypeBinder
         return evaluator;
     }
 
+    /// <summary>関数の中に宣言が存在しない名前の型を取得する関数を返す。HLSL と Slang のメソッドの中では、構造体のフィールドを優先する。</summary>
+    /// <param name="owner">メソッドを持つ構造体の名前。</param>
+    /// <param name="global">関数の外の名前の型を取得する関数。</param>
+    private Func<string, ResolvedTypeName?> OutsideFunction(string? owner, Func<string, ResolvedTypeName?> global)
+    {
+        if (owner is null || TypeSystem is not (HlslTypeSystem or SlangTypeSystem))
+        {
+            return global;
+        }
+
+        FrozenDictionary<string, ResolvedTypeName>? fields = _structFields.GetValueOrDefault(owner);
+        FrozenDictionary<string, ImmutableArray<StructFieldVariant>>? varying = _varyingFields.GetValueOrDefault(owner);
+
+        return name => fields is not null && fields.TryGetValue(name, out ResolvedTypeName field)
+            ? field
+            : varying is not null && varying.ContainsKey(name) ? null
+            // Slang の property と、extension か関連型のメンバーは構文木に含まれないため、型を決めない。
+            : TypeSystem is SlangTypeSystem && Unanalyzed.Contains(name) ? null
+            : global(name);
+    }
+
+    private FrozenSet<string> Unanalyzed => _unanalyzed ??= Program.Tree.UnanalyzedIdentifiers.Select(t => t.Text).ToFrozenSet(StringComparer.Ordinal);
+
+    private FrozenSet<string>? _unanalyzed;
+
     /// <summary>名前だけの呼び出しが、囲む構造体のメソッドの呼び出し (<c>this.</c> を省いた形) かを判定する (HLSL 2021)。</summary>
     /// <param name="invocation">呼び出し。</param>
     /// <param name="name">呼ぶ名前。</param>
@@ -858,9 +910,12 @@ public sealed partial class ExpressionTypeBinder
     /// 同じ構造体のメソッドである。大域の同じ名前の関数 (引数の個数が違う) と照らすと、正しい呼び出しを誤りと言うことになる。
     /// </remarks>
     internal bool IsEnclosingStructFunction(InvocationExpressionSyntax invocation, string name)
-        => invocation.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
-           && OwnerOf(function) is { } owner
-           && TryGetStructFunctions(owner, name, out _);
+        => invocation.Target is not IdentifierExpressionSyntax { IsGloballyQualified: true }
+           && EnclosingStructOf(invocation) is { } owner && TryGetStructFunctions(owner, name, out _);
+
+    /// <summary>呼び出しを囲むメソッドの構造体の名前。メソッドの中でなければ <see langword="null"/>。</summary>
+    internal static string? EnclosingStructOf(InvocationExpressionSyntax invocation)
+        => invocation.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function ? OwnerOf(function) : null;
 
     /// <summary>名前だけの呼び出しが、同じ名前の大域の関数ではないものを呼んでいるかを判定する。</summary>
     /// <param name="invocation">呼び出し。</param>
@@ -887,19 +942,89 @@ public sealed partial class ExpressionTypeBinder
             return owner;
         }
 
-        return function.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is { Name.Length: > 0 } structure
+        // Slang の、数値の型の extension のメソッド。
+        if (function.Parent is IncompleteDeclarationSyntax { Tokens: [_, { Kind: ShaderSyntaxKind.IdentifierToken } extended, { Kind: ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken }, ..] })
+        {
+            return extended.Text;
+        }
+
+        return function.FirstAncestorOrDefault<StructDeclarationSyntax>() is { Name.Length: > 0 } structure
             ? structure.Name
             : null;
     }
 
+    /// <summary>Slang の、名前空間ごとに宣言の種類 (型・関数・変数など) が違う名前。</summary>
+    /// <remarks>slangc は、<c>using namespace</c> で取り込んだ宣言から、使用する位置に合う種類のものを選ぶ。名前だけでは、どの宣言を指すか決まらない。</remarks>
+    internal FrozenSet<string> NamesOfSeveralKinds => _namesOfSeveralKinds ??= FindNamesOfSeveralKinds();
+
+    private FrozenSet<string>? _namesOfSeveralKinds;
+
+    private FrozenSet<string> FindNamesOfSeveralKinds()
+    {
+        if (TypeSystem is not SlangTypeSystem)
+        {
+            return FrozenSet<string>.Empty;
+        }
+
+        NamespaceDeclarationSyntax[] namespaces = [.. Program.Tree.Root.DescendantNodesAndSelf().OfType<NamespaceDeclarationSyntax>()];
+
+        if (namespaces.Length == 0)
+        {
+            return FrozenSet<string>.Empty;
+        }
+
+        Dictionary<string, int> kinds = new(StringComparer.Ordinal);
+        HashSet<string> several = new(StringComparer.Ordinal);
+
+        foreach ((string? name, int kind) in Program.Tree.Root.Declarations.Concat(namespaces.SelectMany(n => n.Members)).SelectMany(KindsOf))
+        {
+            if (!string.IsNullOrEmpty(name) && !kinds.TryAdd(name, kind) && kinds[name] != kind)
+            {
+                several.Add(name);
+            }
+        }
+
+        return several.ToFrozenSet(StringComparer.Ordinal);
+
+        static IEnumerable<(string? Name, int Kind)> KindsOf(DeclarationSyntax declaration) => declaration switch
+        {
+            FunctionDeclarationSyntax { OwnerName: null } function => [(function.Name, 0)],
+            VariableDeclarationSyntax variables => variables.Variables.Select(v => ((string?)v.Name, 1)),
+            StructDeclarationSyntax structure => [(structure.Name, structure.GenericParameterTokens.IsDefaultOrEmpty ? 2 : 3)],
+            EnumDeclarationSyntax enumeration => [(enumeration.NameToken?.Text, 4)],
+            NamespaceDeclarationSyntax inner => [(inner.Name, 5)],
+            TypedefDeclarationSyntax typedef => [(typedef.Tokens.LastOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken)?.Text, 6)],
+            IncompleteDeclarationSyntax { Tokens: [{ Text: "typealias" }, { } alias, ..] } => [(alias.Text, 6)],
+            _ => [],
+        };
+    }
+
+    /// <summary>関数の中で、指す型が決まらない名前。</summary>
+    private FrozenSet<string> UnknownNamesIn(FunctionDeclarationSyntax function)
+        => TemplateParametersOf(function) is { Count: > 0 } parameters
+            ? NamesOfSeveralKinds.Count == 0 ? parameters : parameters.Union(NamesOfSeveralKinds).ToFrozenSet(StringComparer.Ordinal)
+            : NamesOfSeveralKinds;
+
     /// <summary>関数を囲む <c>template</c> の型引数の名前を集める。</summary>
     /// <returns>型引数の名前。template の中でなければ空。</returns>
     /// <remarks>関数そのものの template と、関数を持つ構造体の template の両方を見る。</remarks>
-    private static FrozenSet<string> TemplateParametersOf(FunctionDeclarationSyntax function)
+    private FrozenSet<string> TemplateParametersOf(FunctionDeclarationSyntax function)
     {
-        string[] names = [.. function.Ancestors().OfType<TemplateDeclarationSyntax>().SelectMany(t => t.ParameterNames)];
+        string[] names =
+        [
+            .. function.Ancestors().OfType<TemplateDeclarationSyntax>().SelectMany(t => t.ParameterNames),
+            // Slang の仮引数は、同じ名前の構造体か型の別名と取り違える場合だけ、不明な型にする。
+            .. GenericNames(function.GenericParameterTokens)
+                .Concat(function.Ancestors().OfType<StructDeclarationSyntax>().SelectMany(s => GenericNames(s.GenericParameterTokens)))
+                .Where(n => _structFields.ContainsKey(n) || Program.Tree.Root.TypeAliases.ContainsKey(n)),
+        ];
         return names.Length == 0 ? FrozenSet<string>.Empty : names.ToFrozenSet(StringComparer.Ordinal);
     }
+
+    /// <summary>Slang のジェネリックの仮引数の名前。</summary>
+    private static IEnumerable<string> GenericNames(ImmutableArray<ShaderSyntaxToken> tokens)
+        => tokens.Where((t, i) => i > 0 && t.Kind == ShaderSyntaxKind.IdentifierToken
+            && (tokens[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || tokens[i - 1].Text is "each" or "let")).Select(t => t.Text);
 
     /// <summary>型引数を含む型を、分からない型にする。</summary>
     /// <param name="type">宣言から引いた型。</param>
@@ -922,7 +1047,7 @@ public sealed partial class ExpressionTypeBinder
     private ResolvedTypeName? Resolve(
         LocalScopes scopes,
         IdentifierExpressionSyntax identifier,
-        Func<ImmutableArray<LocalDeclaration>, IEnumerable<LocalDeclaration>> narrow,
+        Func<ImmutableArray<LocalDeclaration>, ImmutableArray<LocalDeclaration>> narrow,
         Func<string, ResolvedTypeName?>? global = null)
     {
         if (scopes.Lookup(identifier) is not { } candidates)
@@ -935,29 +1060,38 @@ public sealed partial class ExpressionTypeBinder
             return (global ?? LookupGlobal)(identifier.Name);
         }
 
-        LocalDeclaration[] visible = [.. narrow(candidates)];
-        ResolvedTypeName[] types = [.. visible.Select(c => c.Type).Distinct()];
+        ImmutableArray<LocalDeclaration> visible = narrow(candidates);
 
-        if (types.Length != 1)
+        if (visible.IsEmpty)
         {
             return null;
         }
 
+        ResolvedTypeName type = visible[0].Type;
+
+        for (int i = 1; i < visible.Length; i++)
+        {
+            if (visible[i].Type != type)
+            {
+                return null;
+            }
+        }
+
         // Slang の型を書かない let / var は、初期値の式の型になる。
         // WGSL の let / var / const / override も同じ (const 以外は、抽象的な数を具体的な型にする)。
-        if (TypeSystem is SlangTypeSystem && types[0].TypeName is "let" or "var")
+        if (TypeSystem is SlangTypeSystem && type.TypeName is "let" or "var")
         {
             return InferImplicitType(visible);
         }
 
-        if (TypeSystem is WgslTypeSystem wgsl && WgslTypeSystem.IsDeclarationKeyword(types[0].TypeName))
+        if (TypeSystem is WgslTypeSystem wgsl && WgslTypeSystem.IsDeclarationKeyword(type.TypeName))
         {
             return InferImplicitType(visible) is { } inferred
-                ? inferred with { TypeName = wgsl.Concretize(types[0].TypeName, inferred.TypeName) }
+                ? inferred with { TypeName = wgsl.Concretize(type.TypeName, inferred.TypeName) }
                 : null;
         }
 
-        return types[0];
+        return type;
     }
 
     /// <summary>型を書かずに宣言した変数 (Slang の let / var) の宣言をたどっている途中のもの。自分を参照する初期値で回り続けないため。</summary>
@@ -967,7 +1101,7 @@ public sealed partial class ExpressionTypeBinder
     /// <summary>型を書かずに宣言した変数 (Slang の <c>let x = 1.0;</c>) の型を、初期値の式から求める。</summary>
     /// <param name="declarations">見える宣言。</param>
     /// <returns>型。宣言が 1 つでないか、初期値が無いか、初期値の型が分からなければ <see langword="null"/>。</returns>
-    private ResolvedTypeName? InferImplicitType(LocalDeclaration[] declarations)
+    private ResolvedTypeName? InferImplicitType(ImmutableArray<LocalDeclaration> declarations)
     {
         if (declarations is not [{ Declarator: VariableDeclaratorSyntax { Initializer: { } initializer } declarator }]
             || initializer is InitializerListExpressionSyntax)
@@ -1252,7 +1386,7 @@ public sealed partial class ExpressionTypeBinder
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        scopes = node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+        scopes = node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
             ? GetScopes(function)
             : null;
 
@@ -1407,7 +1541,7 @@ public sealed partial class ExpressionTypeBinder
         ArgumentNullException.ThrowIfNull(conditions);
 
         LocalScopes? scopes =
-            node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+            node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
                 ? GetScopes(function)
                 : null;
 
@@ -1416,7 +1550,7 @@ public sealed partial class ExpressionTypeBinder
             return GetEvaluatorFor(node);
         }
 
-        (FunctionDeclarationSyntax? Function, string Assumption) key = (node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault(), assumption.ToString());
+        (FunctionDeclarationSyntax? Function, string Assumption) key = (node.FirstAncestorOrDefault<FunctionDeclarationSyntax>(), assumption.ToString());
 
         if (_byAssumption.TryGetValue(key, out ExpressionTypeEvaluator? cachedEvaluator))
         {
@@ -1424,12 +1558,12 @@ public sealed partial class ExpressionTypeBinder
         }
 
         // 型が割れている名前は、仮定の下で見える宣言だけから型を決める。
-        IEnumerable<LocalDeclaration> Visible(ImmutableArray<LocalDeclaration> candidates)
-            => candidates.Where(c => c.Condition is { IsUnknown: false } declared
-                                     && conditions.IsPossible(assumption.And(declared)));
+        ImmutableArray<LocalDeclaration> Visible(ImmutableArray<LocalDeclaration> candidates)
+            => [.. candidates.Where(c => c.Condition is { IsUnknown: false } declared
+                                         && conditions.IsPossible(assumption.And(declared)))];
 
-        FrozenSet<string> unknown = node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } enclosing
-            ? TemplateParametersOf(enclosing)
+        FrozenSet<string> unknown = node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } enclosing
+            ? UnknownNamesIn(enclosing)
             : FrozenSet<string>.Empty;
         // 条件ごとに違う型で宣言した uniform も、仮定の下で見える宣言だけから型を決める。
         ResolvedTypeName? Global(string name)
@@ -1466,9 +1600,10 @@ public sealed partial class ExpressionTypeBinder
             return types.Length == 1 ? types[0] : null;
         }
 
+        Func<string, ResolvedTypeName?> outside = OutsideFunction(key.Function is null ? null : OwnerOf(key.Function), Global);
         Func<IdentifierExpressionSyntax, ResolvedTypeName?> resolve = scopes is null
             ? identifier => Global(identifier.Name)
-            : identifier => Hide(Resolve(scopes, identifier, Visible, Global), unknown);
+            : identifier => Hide(Resolve(scopes, identifier, Visible, outside), unknown);
 
         // 条件によって違う型を返す関数は、その構成で見える宣言だけに絞る。
         // 表を作り直すと関数の数だけ費用がかかるので、変わる名前だけを重ねる。
@@ -1497,13 +1632,14 @@ public sealed partial class ExpressionTypeBinder
             overrides.Count == 0 ? null : overrides.ToFrozenDictionary(StringComparer.Ordinal))
         {
             TypeSystem = TypeSystem,
+            Dialects = _dialects,
             TypeAliases = Program.Tree.Root.TypeAliases,
             StructFunctions = _structFunctions,
             TemplateFunctions = _templateFunctions,
             TemplateStructs = _templateStructs,
             Enums = _enums,
             UnknownTypeNames = unknown,
-            ThisType = node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } method ? OwnerOf(method) : null,
+            ThisType = node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } method ? OwnerOf(method) : null,
         };
     }
 
@@ -1639,6 +1775,14 @@ public sealed partial class ExpressionTypeBinder
             }
         }
 
+        foreach (EnumDeclarationSyntax enumeration in declarations.OfType<EnumDeclarationSyntax>())
+        {
+            foreach (VariableDeclaratorSyntax declarator in enumeration.Variables)
+            {
+                Note(declarator.Name, new ResolvedTypeName(enumeration.Name, declarator.IsArray, null, declarator.ArrayDimensions), enumeration);
+            }
+        }
+
         foreach ((string name, ImmutableArray<(VariableDeclarationSyntax Declaration, VariableDeclaratorSyntax Declarator)> named) in globals)
         {
             foreach ((VariableDeclarationSyntax declaration, VariableDeclaratorSyntax declarator) in named)
@@ -1720,7 +1864,7 @@ public sealed partial class ExpressionTypeBinder
     {
         ArgumentNullException.ThrowIfNull(identifier);
 
-        return identifier.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+        return identifier.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
             ? GetScopes(function).Lookup(identifier)
             : [];
     }
@@ -1748,7 +1892,20 @@ public sealed partial class ExpressionTypeBinder
     {
         ArgumentNullException.ThrowIfNull(identifier);
 
-        if (identifier.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function)
+        if (!_resolvedNames.TryGetValue(identifier, out NameResolution resolved))
+        {
+            _resolvedNames[identifier] = resolved = ResolveNameCore(identifier);
+        }
+
+        return resolved;
+    }
+
+    /// <summary><see cref="ResolveName"/> の結果。多くのルールが同じ名前を解決する。</summary>
+    private readonly Dictionary<IdentifierExpressionSyntax, NameResolution> _resolvedNames = new(ReferenceEqualityComparer.Instance);
+
+    private NameResolution ResolveNameCore(IdentifierExpressionSyntax identifier)
+    {
+        if (identifier.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function)
         {
             if (GetScopes(function).Lookup(identifier) is not { } locals)
             {
@@ -1785,9 +1942,14 @@ public sealed partial class ExpressionTypeBinder
     /// <returns>テンプレート引数の型名。無い場合は <see langword="null"/>。</returns>
     /// <remarks> <c>StructuredBuffer&lt;float4&gt;</c> から要素の型を得るために使う。引数が 1 つの単純な形だけを扱う。</remarks>
     internal static string? GetTemplateArgument(TypeSyntax type)
-        => type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } single]
-            ? single.Text
-            : null;
+        => type is { Name: "InputPatch" or "OutputPatch", TemplateArguments: [{ Kind: ShaderSyntaxKind.IdentifierToken } point, { Kind: ShaderSyntaxKind.CommaToken }, ..] }
+            ? point.Text
+            : type.TemplateArguments switch
+            {
+                [{ Kind: ShaderSyntaxKind.IdentifierToken } single] => single.Text,
+                [{ Text: "unorm" or "snorm" or "row_major" or "column_major" }, { Kind: ShaderSyntaxKind.IdentifierToken } modified] => modified.Text,
+                _ => null,
+            };
 }
 
 /// <summary>構成と、その構成での式の型 (<see cref="ExpressionTypeBinder.GetTypesByConfiguration"/>)。</summary>

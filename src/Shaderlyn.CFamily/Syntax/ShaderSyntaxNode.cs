@@ -56,6 +56,11 @@ public readonly struct ShaderNodeOrToken
 /// </remarks>
 public abstract class ShaderSyntaxNode : SyntaxNode
 {
+    /// <summary>木のすべてのトークンを出現順に並べた配列。子孫のトークンは、その中の連続した範囲になる。並べていない木では <see langword="null"/>。</summary>
+    private ShaderSyntaxToken[]? _orderedTokens;
+
+    private int _tokenStart;
+    private int _tokenEnd;
     private TextSpan? _span;
     private ShaderSyntaxToken? _firstToken;
     private bool _firstTokenComputed;
@@ -90,25 +95,67 @@ public abstract class ShaderSyntaxNode : SyntaxNode
 
     /// <inheritdoc/>
     /// <remarks>
-    /// 子とトークンの列挙を直に使う。<see cref="ChildNodes"/> はこの列挙を包んでおり、1 ノードにつき列挙子が 2 つ確保される。
-    /// 展開後の木は数百万ノードあるので、包みを 1 枚外すだけで速くなる。
+    /// 親の設定と同時に、ノードとトークンを出現順の配列に並べる。
+    /// ルールは同じ木を何度もたどるため、子の列挙を 1 度だけにして、たどるたびの確保をなくす。
     /// </remarks>
-    protected override void WireChildren(Stack<SyntaxNode> pending)
+    internal override void WireTree()
     {
-        ArgumentNullException.ThrowIfNull(pending);
+        List<SyntaxNode> nodes = [];
+        List<ShaderSyntaxToken> tokens = [];
 
-        foreach (ShaderNodeOrToken child in ChildNodesAndTokens())
+        // 範囲の終わりは、ノードの子をすべて取り出した後に決まる。Closing は、終わりを決めるノードの位置 (子を取り出す前は -1)。
+        List<int> ends = [];
+        Stack<(ShaderNodeOrToken Item, int Closing)> pending = new();
+        List<ShaderNodeOrToken> children = [];
+        pending.Push((this, -1));
+
+        while (pending.TryPop(out (ShaderNodeOrToken Item, int Closing) next))
         {
-            if (child.Node is { } node)
+            if (next.Item.Token is { } token)
             {
-                node.SetParent(this);
-                pending.Push(node);
+                tokens.Add(token);
+                continue;
             }
+
+            if (next.Item.Node is not { } node)
+            {
+                continue;
+            }
+
+            if (next.Closing >= 0)
+            {
+                ends[next.Closing] = nodes.Count;
+                node._tokenEnd = tokens.Count;
+                continue;
+            }
+
+            node._tokenStart = tokens.Count;
+            pending.Push((node, nodes.Count));
+            nodes.Add(node);
+            ends.Add(0);
+
+            children.Clear();
+            children.AddRange(node.ChildNodesAndTokens());
+
+            for (int i = children.Count - 1; i >= 0; i--)
+            {
+                children[i].Node?.SetParent(node);
+                pending.Push((children[i], -1));
+            }
+        }
+
+        SyntaxNode[] orderedNodes = [.. nodes];
+        ShaderSyntaxToken[] orderedTokens = [.. tokens];
+
+        for (int i = 0; i < orderedNodes.Length; i++)
+        {
+            orderedNodes[i].SetOrderedRange(orderedNodes, i, ends[i]);
+            ((ShaderSyntaxNode)orderedNodes[i])._orderedTokens = orderedTokens;
         }
     }
 
     /// <inheritdoc/>
-    /// <remarks><see cref="ChildNodes"/> を挟まず、子とトークンの列挙を直に使う (<see cref="WireChildren"/> と同じ)。</remarks>
+    /// <remarks><see cref="ChildNodes"/> を挟まず、子とトークンの列挙を直に使う。</remarks>
     internal override void AddChildNodes(List<SyntaxNode> target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -124,9 +171,24 @@ public abstract class ShaderSyntaxNode : SyntaxNode
 
     /// <summary>このノードに含まれるすべてのトークンを、出現順に列挙する。</summary>
     /// <returns>トークンの列。</returns>
-    /// <remarks>明示的なスタックで歩く。入れ子の列挙子で書くと、トークン 1 つごとに木の深さの分だけ列挙子をたどり、ノードごとに列挙子を確保する。ルールが式や宣言のトークンを歩くたびに通る。</remarks>
+    /// <remarks>
+    /// 組み立ての終わった木では、並べた配列の範囲を返す。
+    /// 組み立ての途中では明示的なスタックで歩く。入れ子の列挙子で書くと、トークン 1 つごとに木の深さの分だけ列挙子をたどり、ノードごとに列挙子を確保する。
+    /// </remarks>
     public IEnumerable<ShaderSyntaxToken> DescendantTokens()
     {
+        if (_orderedTokens is { } ordered)
+        {
+            int end = _tokenEnd;
+
+            for (int i = _tokenStart; i < end; i++)
+            {
+                yield return ordered[i];
+            }
+
+            yield break;
+        }
+
         Stack<ShaderNodeOrToken> pending = new();
         List<ShaderNodeOrToken> buffer = [];
         Push(this);

@@ -154,7 +154,7 @@ internal sealed class GlslStringArgumentAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>メンバーの宣言子を、同じ名前のブロックのメンバーから探す。</summary>
     private static VariableDeclaratorSyntax? FindMember(MemberAccessExpressionSyntax member)
-        => member.Ancestors().OfType<CompilationUnitSyntax>().FirstOrDefault()?.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>()
+        => member.FirstAncestorOrDefault<CompilationUnitSyntax>()?.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>()
             .FirstOrDefault(v => v.Name == member.NameToken.Text && v.Parent?.Parent is StructDeclarationSyntax { Keyword.Text: not "struct" } or Shaderlyn.Glsl.Syntax.InterfaceBlockDeclarationSyntax);
 
     /// <summary>bool を含む構造体か、bool の配列か。</summary>

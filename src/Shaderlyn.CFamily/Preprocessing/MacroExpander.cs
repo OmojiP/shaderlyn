@@ -53,6 +53,9 @@ internal sealed partial class MacroExpander(
     /// <summary>構成によって値だけが変わるリテラルとして残したマクロを通知する。</summary>
     public Action<string>? OnConstantMacro { get; set; }
 
+    /// <summary>代替の定義 (<see cref="PreprocessorOptions.FallbackMacros"/>) を使用した名前を受け取る。</summary>
+    public Action<ShaderSyntaxToken>? OnFallbackMacro { get; set; }
+
     /// <summary>値を持つシンボルをリテラルとして残したことを通知する。</summary>
     public Action<string>? OnValueSymbol { get; set; }
 
@@ -270,7 +273,7 @@ internal sealed partial class MacroExpander(
             // オブジェクト形式のマクロの本体の ## も連結する (C の規則。#define T image1D dest ## 1)。
             ImmutableArray<ShaderSyntaxToken> body = macro.Body.Any(t => t.Kind == ShaderSyntaxKind.HashHashToken)
                 ? Substitute(macro, [], token)
-                : RelocateTokens(MarkMacroBody(macro), token);
+                : macro.IsCallSiteText ? WriteAtCallSite(macro.Body, token) : RelocateTokens(MarkMacroBody(macro), token);
 
             ReportDefinedFromMacro(macro, token);
             Push(body, macro.Name);
@@ -351,7 +354,13 @@ internal sealed partial class MacroExpander(
 
         if (choices.Length == 1)
         {
-            macro = choices[0].Definition ?? FallbackMacros.GetValueOrDefault(token.Text);
+            macro = choices[0].Definition;
+
+            if (macro is null && FallbackMacros.TryGetValue(token.Text, out macro))
+            {
+                OnFallbackMacro?.Invoke(token);
+            }
+
             return true;
         }
 
@@ -413,10 +422,10 @@ internal sealed partial class MacroExpander(
         return literal.WithConstantChoices(token.Text, [.. values]);
     }
 
-    /// <summary>条件式の <c>defined</c> と <c>__has_feature</c> を読む。被演算子の名前は展開しない。</summary>
+    /// <summary>条件式の <c>defined</c> と <c>__has_feature</c> (<c>__has_extension</c>) を読む。被演算子の名前は展開しない。</summary>
     private bool TryReadConditionOperator(ShaderSyntaxToken token, int floor, ImmutableArray<ShaderSyntaxToken>.Builder output)
     {
-        if (token.Text == "__has_feature"
+        if (token.Text is "__has_feature" or "__has_extension"
             && _options.Language is { } language
             && PeekAhead(floor, 4) is [_, { Kind: ShaderSyntaxKind.OpenParenToken }, { Kind: ShaderSyntaxKind.IdentifierToken } feature, { Kind: ShaderSyntaxKind.CloseParenToken }]
             && language.HasFeature(feature.Text) is { } present)

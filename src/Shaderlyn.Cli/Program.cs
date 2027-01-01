@@ -114,6 +114,11 @@ public static class Program
             return await GenerateUnityAsync(options, unityOutput, output, errorOutput).ConfigureAwait(false);
         }
 
+        if (options.DxcGenerateOutputPath is { } dxcOutput)
+        {
+            return await GenerateDxcHeadersAsync(settings, dxcOutput, output, errorOutput).ConfigureAwait(false);
+        }
+
         if (!AnalysisEnvironments.TryCreate(settings, out IAnalysisEnvironment? environment))
         {
             await errorOutput.WriteLineAsync(AnalysisEnvironments.DescribeUnknown(settings.Environment, environments)).ConfigureAwait(false);
@@ -181,6 +186,7 @@ public static class Program
         await ReportUnsupportedFilesAsync(options, unsupportedFiles, errorOutput).ConfigureAwait(false);
         await ReportStaleUnrealGenerationAsync(groups, errorOutput).ConfigureAwait(false);
         await ReportMismatchedUnityGenerationAsync(groups, errorOutput).ConfigureAwait(false);
+        await ReportMismatchedDxcHeadersAsync(groups, errorOutput).ConfigureAwait(false);
 
         if (options.InspectOutputPath is { } inspectOutputPath)
         {
@@ -196,13 +202,22 @@ public static class Program
                     .ConfigureAwait(false);
             }
 
+            EffectiveSettings inspectedSettings = inspected.Settings.ByUnrealShaderPlatform[0];
+            IAnalysisEnvironment inspectedEnvironment = EnvironmentFor(inspected, inspectedSettings);
+
+            if (inspected.Settings.ByUnrealShaderPlatform.Length > 1)
+            {
+                await errorOutput.WriteLineAsync($"--inspect は 1 つのシェーダープラットフォームの結果だけを書きます ({inspectedSettings.Configuration.UnrealShaderPlatform})。").ConfigureAwait(false);
+            }
+
             return await WriteInspectionAsync(
-                inspected.Options, inspected.Settings, inspected.Environment, analyzers, inspected.Files, inspectOutputPath, output, errorOutput, cancellationToken)
+                inspected.Options, inspectedSettings, inspectedEnvironment, analyzers, inspected.Files, inspectOutputPath, output, errorOutput, cancellationToken)
                 .ConfigureAwait(false);
         }
 
         AnalysisTimings? timings = options.ReportTimings ? new AnalysisTimings() : null;
-        SemanticsOptions semanticsOptions = SemanticsSetup.Create(options, settings, timings);
+        EffectiveSettings firstSettings = settings.ByUnrealShaderPlatform[0];
+        SemanticsOptions semanticsOptions = SemanticsSetup.Create(options, firstSettings, timings);
         AnalysisCache? cache = await LoadCacheAsync(options, groups, analyzers, errorOutput).ConfigureAwait(false);
         bool cacheWritable = await CheckCacheWritableAsync(options, errorOutput).ConfigureAwait(false);
 
@@ -234,16 +249,23 @@ public static class Program
 
             foreach (AnalysisSetting group in groups)
             {
-                // 既定の解析設定は、上で作った解析の設定をそのまま使う (解析設定が 1 つなら今までと同じ)。
-                SemanticsOptions groupSemantics = ReferenceEquals(group, primary) || ReferenceEquals(group.Settings, settings)
-                    ? semanticsOptions
-                    : SemanticsSetup.Create(group.Options, group.Settings, timings);
+                List<(string Platform, AnalysisResult Result)> perPlatform = [];
 
-                AnalysisRunner runner = new(
-                    analyzers, group.Settings.AnalyzerOptions, groupSemantics, timings, cache, group.Environment);
+                foreach (EffectiveSettings platform in group.Settings.ByUnrealShaderPlatform)
+                {
+                    // 既定の解析設定は、上で作った解析の設定をそのまま使う (解析設定が 1 つなら今までと同じ)。
+                    SemanticsOptions groupSemantics = ReferenceEquals(platform, firstSettings)
+                        ? semanticsOptions
+                        : SemanticsSetup.Create(group.Options, platform, timings);
+                    string name = platform.IsOneOfUnrealShaderPlatforms ? platform.Configuration.UnrealShaderPlatform! : string.Empty;
 
-                AnalysisResult groupResult = await runner.RunAsync(group.Files, cancellationToken).ConfigureAwait(false);
-                perGroup.Add(groupResult);
+                    AnalysisRunner runner = new(
+                        analyzers, platform.AnalyzerOptions, groupSemantics, timings, cache, EnvironmentFor(group, platform), name);
+
+                    perPlatform.Add((name, await runner.RunAsync(group.Files, cancellationToken).ConfigureAwait(false)));
+                }
+
+                perGroup.Add(perPlatform.Count == 1 ? perPlatform[0].Result : AnalysisResult.MergeShaderPlatforms(perPlatform));
             }
 
             // 解析設定をまたいでも、同じ指摘は 1 件にまとめて並べ直す (同じヘッダを 2 つの解析設定が取り込むことがある)。
@@ -741,13 +763,129 @@ public static class Program
             ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):0.0} MB")
             : string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.0} KB");
 
-    /// <summary>Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。</summary>
+    /// <summary>DXC に組み込まれたヘッダを取り出して書き出す (<c>--dxc-generate</c>)。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
     /// <param name="outputDirectory">書き出す先。</param>
     /// <param name="output">通常の出力先。</param>
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
     /// <returns>終了コード。</returns>
+    private static async Task<ExitCode> GenerateDxcHeadersAsync(
+        EffectiveSettings settings,
+        string outputDirectory,
+        TextWriter output,
+        TextWriter errorOutput)
+    {
+        string? location = settings.Configuration.HlslDxcPath;
+
+        if (DxcHeaderGenerator.Locate(location) is not { } dxc)
+        {
+            await errorOutput.WriteLineAsync(location is null
+                ? "--dxc-generate には DXC が必要です。設定ファイルの hlsl: dxc に DXC のフォルダーを書くか、dxc を PATH に置いてください。"
+                : $"hlsl: dxc の場所に dxc と dxcompiler が見つかりません: {location}").ConfigureAwait(false);
+            return ExitCode.ToolError;
+        }
+
+        string fullOutput = Path.GetFullPath(outputDirectory);
+
+        try
+        {
+            if (DxcHeaderGenerator.Extract(dxc.Compiler, out string? extractError) is not { } headers)
+            {
+                await errorOutput.WriteLineAsync($"{extractError} ({dxc.Compiler})").ConfigureAwait(false);
+                return ExitCode.ToolError;
+            }
+
+            DxcHeaderGenerator.Write(headers, fullOutput);
+
+            if (!DxcHeaderGenerator.Verify(dxc.Executable, headers, fullOutput, out string? verifyError))
+            {
+                // 確かめられなかったヘッダは、解析に使わないよう消す。
+                foreach (DxcHeaderGenerator.Header header in headers)
+                {
+                    File.Delete(Path.Combine(fullOutput, header.Name.Replace('/', Path.DirectorySeparatorChar)));
+                }
+
+                await errorOutput.WriteLineAsync($"取り出したヘッダを確認できませんでした: {verifyError} ({dxc.Compiler})").ConfigureAwait(false);
+                return ExitCode.ToolError;
+            }
+
+            await output.WriteLineAsync($"DXC の組み込みのヘッダ {headers.Count} 個を {fullOutput} に出力しました ({dxc.Compiler})。").ConfigureAwait(false);
+
+            foreach (DxcHeaderGenerator.Header header in headers)
+            {
+                await output.WriteLineAsync($"  {header.Name}").ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await errorOutput.WriteLineAsync($"書き出せませんでした: {FileErrorDescriber.Describe(exception, fullOutput)}").ConfigureAwait(false);
+            return ExitCode.ToolError;
+        }
+
+        if (!string.Equals(settings.Configuration.HlslGeneratedDirectory is { } configured ? Path.GetFullPath(configured) : null, fullOutput, StringComparison.OrdinalIgnoreCase))
+        {
+            await output.WriteLineAsync($"解析に使用するには、設定ファイルの hlsl: generated に {fullOutput} を指定してください。").ConfigureAwait(false);
+        }
+
+        return ExitCode.Success;
+    }
+
+    /// <summary>1 つのシェーダープラットフォームの設定で解析する環境を返す。</summary>
+    /// <param name="group">解析設定。</param>
+    /// <param name="platform"><paramref name="group"/> の設定を、シェーダープラットフォームで分けたもの。</param>
+    private static IAnalysisEnvironment EnvironmentFor(AnalysisSetting group, EffectiveSettings platform)
+        => !ReferenceEquals(platform, group.Settings) && AnalysisEnvironments.TryCreate(platform, out IAnalysisEnvironment? environment)
+            ? environment
+            : group.Environment;
+
+    /// <summary>Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。</summary>
+    /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
+    /// <param name="outputDirectory">書き出す先。シェーダープラットフォームを複数指定した場合は、その名前のフォルダーを中に作る。</param>
+    /// <param name="output">通常の出力先。</param>
+    /// <param name="errorOutput">エラーメッセージの出力先。</param>
+    /// <returns>終了コード。</returns>
     private static async Task<ExitCode> GenerateUnrealAsync(
+        EffectiveSettings settings,
+        string outputDirectory,
+        TextWriter output,
+        TextWriter errorOutput)
+    {
+        string fullOutput = Path.GetFullPath(outputDirectory);
+
+        foreach (EffectiveSettings platform in settings.ByUnrealShaderPlatform)
+        {
+            string directory = fullOutput;
+
+            if (platform.IsOneOfUnrealShaderPlatforms)
+            {
+                directory = Path.Combine(fullOutput, platform.Configuration.UnrealShaderPlatform!);
+                await output.WriteLineAsync($"{platform.Configuration.UnrealShaderPlatform}:").ConfigureAwait(false);
+            }
+
+            ExitCode code = await GenerateUnrealPlatformAsync(platform, directory, output, errorOutput).ConfigureAwait(false);
+
+            if (code != ExitCode.Success)
+            {
+                return code;
+            }
+        }
+
+        if (!string.Equals(settings.Configuration.UnrealGeneratedDirectory is { } configured ? Path.GetFullPath(configured) : null, fullOutput, StringComparison.OrdinalIgnoreCase))
+        {
+            await output.WriteLineAsync("解析に使用するには、設定ファイルの unreal: に次を書いてください:").ConfigureAwait(false);
+            await output.WriteLineAsync($"  generated: {fullOutput.Replace('\\', '/')}").ConfigureAwait(false);
+        }
+
+        return ExitCode.Success;
+    }
+
+    /// <summary>1 つのシェーダープラットフォームの取り込みを作って書き出す。</summary>
+    /// <param name="settings">1 つのシェーダープラットフォームの設定。</param>
+    /// <param name="outputDirectory">書き出す先。</param>
+    /// <param name="output">通常の出力先。</param>
+    /// <param name="errorOutput">エラーメッセージの出力先。</param>
+    /// <returns>終了コード。</returns>
+    private static async Task<ExitCode> GenerateUnrealPlatformAsync(
         EffectiveSettings settings,
         string outputDirectory,
         TextWriter output,
@@ -773,6 +911,7 @@ public static class Program
         }
 
         string fullOutput = Path.GetFullPath(outputDirectory);
+        string shaderPlatform = SemanticsSetup.CreateUnreal(settings).ShaderPlatform;
         Unreal.UnrealUniformBufferGeneration generation;
         string? materialTemplate;
 
@@ -781,17 +920,18 @@ public static class Program
             generation = Unreal.UnrealUniformBufferGenerator.Generate(
                 roots,
                 fullOutput,
-                Unreal.UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, Unreal.UnrealShaderLanguageVersions.DefaultShaderPlatform),
+                Unreal.UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, shaderPlatform),
                 Unreal.UnrealConsoleVariables.ReadOverrides(engine, configuration.UnrealProjectDirectory),
 
                 // 解析で解決できない頂点ファクトリ (仮想パスを割り当てていないプラグインのもの) は、構成を切り替えるシンボルに入れない。
-                ShaderFileResolver(settings));
+                ShaderFileResolver(settings),
+                shaderPlatform);
 
             // マテリアルのシェーダーが取り込む Material.ush / VertexFactory.ush の代わり。
             materialTemplate = Unreal.UnrealMaterialGenerator.Write(fullOutput, engine);
 
             // 生成した後に ini や C++ を変えたら、解析を始めるときに伝える (ReportStaleUnrealGenerationAsync)。
-            Unreal.UnrealGenerationStamp.Write(fullOutput, engine, configuration.UnrealProjectDirectory, roots);
+            Unreal.UnrealGenerationStamp.Write(fullOutput, engine, configuration.UnrealProjectDirectory, roots, shaderPlatform);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -838,12 +978,6 @@ public static class Program
         if (!generation.UnknownTypes.IsEmpty)
         {
             report.AppendLine(CultureInfo.InvariantCulture, $"知らない C++ の型 (float4 として書いた): {string.Join(", ", generation.UnknownTypes)}");
-        }
-
-        if (!string.Equals(configuration.UnrealGeneratedDirectory is { } configured ? Path.GetFullPath(configured) : null, fullOutput, StringComparison.OrdinalIgnoreCase))
-        {
-            report.AppendLine("解析に使用するには、設定ファイルの unreal: に次を書いてください:");
-            report.AppendLine(CultureInfo.InvariantCulture, $"  generated: {fullOutput.Replace('\\', '/')}");
         }
 
         await output.WriteAsync(report.ToString()).ConfigureAwait(false);
@@ -1033,16 +1167,14 @@ public static class Program
     /// </remarks>
     private static async Task ReportStaleUnrealGenerationAsync(ImmutableArray<AnalysisSetting> groups, TextWriter errorOutput)
     {
-        IEnumerable<string> directories = groups
+        IEnumerable<EffectiveSettings> platforms = groups
             .Where(g => !g.Files.IsEmpty && g.Settings.Environment == Unreal.UnrealOptions.EnvironmentName)
-            .Select(g => g.Settings.Configuration.UnrealGeneratedDirectory)
-            .OfType<string>()
-            .Select(Path.GetFullPath)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .SelectMany(g => g.Settings.ByUnrealShaderPlatform)
+            .DistinctBy(s => (s.Configuration.UnrealGeneratedDirectory?.ToUpperInvariant(), s.Configuration.UnrealShaderPlatform));
 
-        foreach (string directory in directories)
+        foreach (EffectiveSettings platform in platforms)
         {
-            if (Unreal.UnrealGenerationStamp.Check(directory)?.Describe() is { } message)
+            if (SemanticsSetup.DescribeUnrealGeneration(platform) is { } message)
             {
                 await errorOutput.WriteLineAsync(message).ConfigureAwait(false);
             }
@@ -1071,6 +1203,33 @@ public static class Program
             if (UnityIncludeGeneration.DescribeMismatch(generated, project) is { } message)
             {
                 await errorOutput.WriteLineAsync(message).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary><c>--dxc-generate</c> で取り出したヘッダが、現在の DXC と一致しない場合に伝える (<see cref="DxcHeaderGenerator.DescribeMismatch"/>)。</summary>
+    /// <param name="groups">解析設定。</param>
+    /// <param name="errorOutput">標準エラー。解析結果 (JSON や SARIF) には混ぜない。</param>
+    /// <returns>非同期操作。</returns>
+    private static async Task ReportMismatchedDxcHeadersAsync(ImmutableArray<AnalysisSetting> groups, TextWriter errorOutput)
+    {
+        IEnumerable<(string Generated, string? Dxc)> pairs = groups
+            .Where(g => !g.Files.IsEmpty && g.Settings.Configuration.HlslGeneratedDirectory is not null)
+            .Select(g => (Path.GetFullPath(g.Settings.Configuration.HlslGeneratedDirectory!), g.Settings.Configuration.HlslDxcPath))
+            .Distinct();
+
+        foreach ((string generated, string? dxc) in pairs)
+        {
+            try
+            {
+                if (DxcHeaderGenerator.DescribeMismatch(generated, dxc) is { } message)
+                {
+                    await errorOutput.WriteLineAsync(message).ConfigureAwait(false);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                await errorOutput.WriteLineAsync($"hlsl: generated のヘッダを確認できませんでした: {exception.Message}").ConfigureAwait(false);
             }
         }
     }

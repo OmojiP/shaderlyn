@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Shaderlyn.CFamily.Syntax;
 
@@ -28,6 +29,9 @@ public sealed class IdentifierExpressionSyntax(ShaderSyntaxToken identifier) : E
 
     /// <summary>識別子の文字列。</summary>
     public string Name => Identifier.Text;
+
+    /// <summary>先頭に <c>::</c> を付けて、大域の名前を指定しているか (<c>::f(x)</c>)。</summary>
+    internal bool IsGloballyQualified { get; init; }
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
@@ -61,6 +65,9 @@ public sealed class GenericNameExpressionSyntax(
 
     /// <summary>型引数のトークン (区切りのカンマを含む)。</summary>
     public ImmutableArray<ShaderSyntaxToken> TypeArguments { get; } = typeArguments;
+
+    /// <summary>名前の前の修飾 (<c>hlsl::is_same&lt;T, U&gt;</c> の <c>hlsl</c> と <c>::</c>)。無ければ空。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> QualifierTokens { get; init; } = [];
 
     /// <summary>閉じ山括弧。</summary>
     public ShaderSyntaxToken CloseAngle { get; } = closeAngle;
@@ -304,7 +311,13 @@ public sealed class InvocationExpressionSyntax(
 
     /// <summary>区切りのカンマを除いた引数の式。</summary>
     public IEnumerable<ExpressionSyntax> ArgumentExpressions
-        => Arguments.Select(a => a.Node).OfType<ExpressionSyntax>();
+        => _argumentExpressions ??= Arguments.Select(a => a.Node).OfType<ExpressionSyntax>().ToArray();
+
+    /// <summary><see cref="ArgumentExpressions"/> を、複製せずに配列として返す。</summary>
+    internal ImmutableArray<ExpressionSyntax> ArgumentArray
+        => ImmutableCollectionsMarshal.AsImmutableArray(_argumentExpressions ??= Arguments.Select(a => a.Node).OfType<ExpressionSyntax>().ToArray());
+
+    private ExpressionSyntax[]? _argumentExpressions;
 
     /// <summary>呼び出し対象が単純な名前の場合、その名前。それ以外は <see langword="null"/>。</summary>
     /// <remarks>「この関数は使わない」というルールが対象を特定するために使う。</remarks>

@@ -73,7 +73,7 @@ internal sealed class GodotExpressionAnalyzer : SemanticRuleAnalyzer
                     break;
 
                 case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax callee }
-                    when callee.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+                    when callee.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
                          && function.Name == callee.Name
                          && binder.ResolveName(callee).Kind == DeclaredNameKind.NotFound:
                     Report(GodotRuleDescriptors.Recursion, callee.Identifier, $"関数 '{callee.Name}' は自分自身を呼べません (再帰は使用できません)。");

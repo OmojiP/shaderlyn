@@ -65,6 +65,13 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                 return found.Length == 1 || (found.Length == 2 && found.Count(f => f.Body is not null) == 1) ? found.First(f => f.Body is not null || found.Length == 1) : null;
             }
 
+            // 多重定義がある場合は、仮引数の型が同じものを、存在しない場合は微分の属性が最も弱いものを選ぶ。
+            FunctionDeclarationSyntax? FindSubstituted(string name, FunctionDeclarationSyntax substitute)
+                => Find(name, substitute.Parent) is { } single ? single
+                    : all.Where(f => f.Name == name && ReferenceEquals(f.Parent, substitute.Parent))
+                        .OrderBy(f => f.ParameterList.Select(p => TypeText(p.Type)).SequenceEqual(substitute.ParameterList.Select(p => TypeText(p.Type))) ? 0 : 1)
+                        .ThenBy(DifferentiabilityLevel).FirstOrDefault();
+
             // 微分の属性で指した関数の名前 (微分の関数として微分の文脈で使う)。
             HashSet<string> derivatives = [.. all.SelectMany(f => f.Attributes)
                 .Where(a => a.Name.Contains("Derivative", StringComparison.Ordinal) || a.Name.Contains("PrimalSubstitute", StringComparison.Ordinal))
@@ -72,6 +79,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
 
             // 微分する関数 (fwd_diff(f)・bwd_diff(f) で微分するもの)。
             ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+            ShaderSyntaxToken[] noDiffs = [.. tokens.Where(t => t.Text == "no_diff")];
             HashSet<string> differentiated = new(StringComparer.Ordinal);
 
             for (int i = 0; i + 3 < tokens.Length; i++)
@@ -80,6 +88,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                     && tokens[i + 2].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i + 3].Kind == ShaderSyntaxKind.CloseParenToken)
                 {
                     differentiated.Add(tokens[i + 2].Text);
+                }
+                else if (tokens[i].Text is "fwd_diff" or "bwd_diff" or "__fwd_diff" or "__bwd_diff" && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken && tokens[i + 2].Kind == ShaderSyntaxKind.CloseParenToken)
+                {
+                    Report(tokens[i], $"{tokens[i].Text} には、微分する関数の名前を書いてください ({tokens[i].Text}(f)(…))。");
                 }
             }
 
@@ -96,11 +108,16 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
             CheckNonExportedDerivatives(compilation, program, all, Report);
             CheckDifferentiableRequirements(compilation, program, context);
             CheckNonDifferentiableCalls(compilation, program, all, tokens, context);
+            CheckLostDerivatives(compilation, program, all, tokens, context);
+            CheckDifferentiatedFunctions(compilation, program, all, tokens, Report);
+            CheckFunctionExtensions(all, tokens, compilation.Environment is Semantics.Environments.SlangEnvironment { ExperimentalFeatures: true }, Report);
+            CheckExtensionTargets(compilation, program, all, tokens, Report);
 
             foreach (FunctionDeclarationSyntax function in all)
             {
                 CheckRequirementDerivatives(function, requirements, IsRequirement(function), Report);
                 CheckConstRef(function, Report);
+                CheckDerivativeGenerics(function, all, Report);
                 CheckBackwardCalls(function, tokens, differentiated, Report);
 
                 foreach (AttributeSyntax attribute in function.Attributes)
@@ -108,12 +125,19 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                     // [PrimalSubstituteOf(f)] の関数は、f と同じか強い微分の属性が必要 (前向き < 後ろ向き。E31158)。
                     if (attribute.Name == "PrimalSubstituteOf"
                         && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } substituted]
-                        && Find(substituted.Text, function.Parent) is { } original
+                        && FindSubstituted(substituted.Text, function) is { } original
                         && DifferentiabilityLevel(original) is var required and > 0 and < 3
                         && DifferentiabilityLevel(function) < required)
                     {
                         Report(attribute.NameToken,
                             $"'{original.Name}' は{(required == 2 ? "後ろ向き" : "前向き")}に微分する関数なので、置き換える関数 '{function.Name}' にも [{(required == 2 ? "Differentiable" : "ForwardDifferentiable")}] を書いてください。");
+                        continue;
+                    }
+
+                    // vector<T, N> と T のどちらの多重定義も候補になる、ジェネリックの関数 (E31148)。
+                    if (attribute is { Name: "BackwardDerivativeOf" or "PrimalSubstituteOf", ArgumentTokens: [{ Kind: ShaderSyntaxKind.IdentifierToken } overloaded] } && AcceptsVectorAndAny(program, all, overloaded.Text, function))
+                    {
+                        Report(attribute.NameToken, $"'{overloaded.Text}' には、ジェネリックの多重定義が複数存在するため、対象の関数を特定できません。関数の名前を分けてください。");
                         continue;
                     }
 
@@ -148,7 +172,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                     }
                 }
 
-                CheckNoDiff(function, program.Tree.PreprocessResult.Tokens, derivatives.Contains(function.Name), Report);
+                CheckNoDiff(function, program.Tree.PreprocessResult.Tokens, noDiffs, derivatives.Contains(function.Name), Report);
             }
         }
     }
@@ -588,15 +612,14 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
 
     /// <summary>関数の本体の no_diff を見る。</summary>
     /// <remarks>構文木は no_diff を残さないので、本体の範囲のトークンを読む。</remarks>
-    private static void CheckNoDiff(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> all, bool isDerivative, Action<ShaderSyntaxToken, string> report)
+    private static void CheckNoDiff(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> all, ShaderSyntaxToken[] noDiffs, bool isDerivative, Action<ShaderSyntaxToken, string> report)
     {
-        if (function.Body is not { } body || !all.Any(t => t.Text == "no_diff"))
+        if (function.Body is not { } body || !noDiffs.Any(IsInBody))
         {
             return;
         }
 
-        ShaderSyntaxToken[] tokens = [.. all.Where(t => ReferenceEquals(t.Source, body.OpenBrace.Source)
-                                                         && t.Span.Start > body.OpenBrace.Span.Start && t.Span.Start < body.CloseBrace.Span.Start)];
+        ShaderSyntaxToken[] tokens = [.. all.Where(IsInBody)];
         // 微分する関数・微分の関数 (属性で微分を書いたもの、ほかの関数の微分の属性で指したもの)・微分するとみなす関数。
         bool differentiable = isDerivative
                               || function.Attributes.Any(a => a.Name.Contains("Differentiable", StringComparison.Ordinal) || a.Name.Contains("Derivative", StringComparison.Ordinal)
@@ -638,5 +661,8 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                 report(tokens[i], $"微分しない関数 '{function.Name}' の中では、no_diff は使用できません。");
             }
         }
+
+        bool IsInBody(ShaderSyntaxToken token)
+            => ReferenceEquals(token.Source, body.OpenBrace.Source) && token.Span.Start > body.OpenBrace.Span.Start && token.Span.Start < body.CloseBrace.Span.Start;
     }
 }

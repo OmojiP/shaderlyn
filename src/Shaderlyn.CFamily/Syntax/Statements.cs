@@ -3,7 +3,11 @@ using System.Collections.Immutable;
 namespace Shaderlyn.CFamily.Syntax;
 
 /// <summary>文の基底クラス。</summary>
-public abstract class StatementSyntax : ShaderSyntaxNode;
+public abstract class StatementSyntax : ShaderSyntaxNode
+{
+    /// <summary>文の前に書いた属性。ループと分岐の文では、<c>Attributes</c> と同じ属性になる。</summary>
+    internal ImmutableArray<AttributeSyntax> LeadingAttributes { get; set; } = [];
+}
 
 /// <summary>波括弧で囲まれた文の並び。</summary>
 /// <param name="openBrace">開き波括弧。</param>

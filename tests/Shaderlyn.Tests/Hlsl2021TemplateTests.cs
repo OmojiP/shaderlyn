@@ -373,7 +373,7 @@ public sealed class Hlsl2021TemplateTests
 
         Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "HL0345");
         Assert.Equal(
-            "template の関数 'Sum3' の型引数を推論できません。第 1 引数 (float4) は仮引数 vector<T, 3> の形と一致しません。仮引数の形に合う値を渡してください。",
+            "'Sum3' の呼び出しに当てはまる関数がありません。第 1 引数の float4 は、仮引数の vector<T, 3> の形と一致しません。仮引数の形に合う値を渡してください。",
             diagnostic.GetMessage());
     }
 
@@ -390,12 +390,12 @@ public sealed class Hlsl2021TemplateTests
 
         Assert.Equal(2, messages.Length);
         Assert.Equal(
-            "template の関数 'MaxOf' の型引数 T を推論できません。第 1 引数 (float) と第 2 引数 (half) で T の型が一致しません。"
-            + "実引数の型を揃えるか、MaxOf<float>(...) のように型引数を書いてください。",
+            "'MaxOf' の呼び出しに当てはまる関数がありません。テンプレートの引数 T が、第 1 引数では float、第 2 引数では half になり、一致しません。"
+            + "実引数の型を同じにするか、MaxOf<float>(...) のように、テンプレートの引数を書いてください。",
             messages[0]);
         Assert.Equal(
-            "template の関数 'MaxOf' の型引数 T を推論できません。第 1 引数 (1.0) と第 2 引数 (float) で T の型が一致しません。"
-            + "1.0 のように f の付かない小数は、float とは別の型として推論されます。1.0f と書くか、MaxOf<float>(...) のように型引数を書いてください。",
+            "'MaxOf' の呼び出しに当てはまる関数がありません。テンプレートの引数 T が、第 1 引数では literal float、第 2 引数では float になり、一致しません。"
+            + "1.0 のように f の付かない小数は、float とは別の型として推論されます。1.0f と書くか、MaxOf<float>(...) のように、テンプレートの引数を書いてください。",
             messages[1]);
     }
 

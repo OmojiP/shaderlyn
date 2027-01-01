@@ -4,6 +4,7 @@ using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
@@ -80,12 +81,20 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         {
             if (node is MemberAccessExpressionSyntax access)
             {
+                ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+
+                // 名前空間と変数が同じ名前の場合、slangc は名前空間のメンバーも検索する。
+                if (access.Target is IdentifierExpressionSyntax target && binder.NamesOfSeveralKinds.Contains(target.Name) && binder.ResolveName(target).Kind != DeclaredNameKind.Local)
+                {
+                    continue;
+                }
+
                 AnalyzeAccess(
                     context,
                     compilation,
                     condition,
                     structs.TryGetValue(program.BlockKey, out Dictionary<string, StructInfo>? own) ? own : [],
-                    compilation.GetExpressionTypeBinder(program),
+                    binder,
                     access,
                     program,
                     reported,
@@ -97,6 +106,43 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         {
             context.ReportDiagnostic(diagnostic);
         }
+    }
+
+    /// <summary>HLSL の、構造体の名前を通した参照 (<c>S::x</c>) を検査する。テンプレートの構造体は、TemplateInstanceAnalyzer が検査する。</summary>
+    private static void AnalyzeStaticMember(
+        SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
+        Dictionary<string, StructInfo> structs,
+        ExpressionTypeBinder binder,
+        MemberAccessExpressionSyntax access,
+        AnalyzedProgram program,
+        ReportedLocations reported)
+    {
+        if (binder.TypeSystem is not HlslTypeSystem
+            || access.Target is not IdentifierExpressionSyntax { Name: { } written }
+            || (structs.ContainsKey(written) ? written : program.Tree.Root.TypeAliases.GetValueOrDefault(written)) is not { } name
+            || !structs.TryGetValue(name, out StructInfo structure)
+            || FindMember(structs, structure, access.Name, depth: 0, includeMethods: true) != MemberLookup.Missing
+            // 型と列挙子の宣言は、メンバーの表に含まれない。
+            || compilation.Programs.Concat(compilation.SymbolVariants).Append(program).Any(p => p.Tree.Root.DescendantNodesAndSelf().Any(n => n switch
+            {
+                StructDeclarationSyntax declared => declared.Name == name && declared.Members.Any(m => m is EnumDeclarationSyntax { IsScoped: true } enumeration ? enumeration.Name == access.Name
+                    : m is not (VariableDeclarationSyntax or FunctionDeclarationSyntax) && m.DescendantTokens().Any(t => t.Text == access.Name)),
+                NamespaceDeclarationSyntax space => space.Name == name,
+                _ => false,
+            }))
+            || access.GetLocation() is not { } location
+            || !reported.Add(location))
+        {
+            return;
+        }
+
+        context.ReportDiagnostic(Diagnostic.Create(
+            HlslRuleDescriptors.MemberNotFound,
+            location,
+            $"構造体 '{name}'",
+            $"メンバー '{access.Name}' ",
+            DescribeCandidates(AllMembers(structs, structure, includeMethods: true), "メンバー")));
     }
 
     /// <summary>メンバー参照 1 か所を検査する。</summary>
@@ -146,13 +192,15 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
                     DescribeCandidates(enumeration.Members, "列挙子")));
             }
 
+            AnalyzeStaticMember(context, compilation, structs, binder, access, program, reported);
+
             return;
         }
 
         // メソッド呼び出しは形が違う。テクスチャの Sample などがこれに当たる。構造体のメソッドだけを見る。
         if (IsMethodCall(access))
         {
-            AnalyzeMethodCall(context, structs, binder, access, compilation.IsSlang ? SlangOpenTypes.Of(compilation) : null, reported);
+            AnalyzeMethodCall(context, compilation, structs, binder, access, reported);
             return;
         }
 
@@ -185,7 +233,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         // 対象の型が分からないなら報告しない。
         // 分からないものを根拠に「メンバーが無い」と言ってはならない。
         // 構成によって型が変わる名前なら、構成ごとに型を求めて検査する。
-        if (binder.GetEvaluatorFor(access).Evaluate(access.Target) is not { } typeName)
+        if (binder.GetEvaluatorFor(access).EvaluateReceiver(access.Target) is not { } typeName)
         {
             if (program.AnalyzedCondition.IsAlways)
             {
@@ -198,12 +246,25 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         if (structs.TryGetValue(typeName, out StructInfo structure))
         {
             // Slang の、メンバーが extension や property から来うる型は見ない (SlangOpenTypes)。
-            if (compilation.IsSlang && SlangOpenTypes.Of(compilation).Contains(typeName))
+            if (compilation.IsSlang && SlangOpenTypes.Of(compilation).MayHaveMember(typeName, access.Name)
+                && !Slang.SlangExtensionApplicability.CannotApply(compilation, binder, access))
             {
                 return;
             }
 
             AnalyzeStructMember(context, structs, typeName, structure, access, program, reported, reports);
+            return;
+        }
+
+        // レイトレーシングの組み込みの構造体。
+        if (binder.TypeSystem is HlslTypeSystem && !binder.IsStructType(typeName) && HlslBuiltInStructs.FieldsOf(typeName) is { } builtIn)
+        {
+            if (!builtIn.ContainsKey(access.Name) && access.GetLocation() is { } builtInLocation && reported.Add(builtInLocation))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    HlslRuleDescriptors.MemberNotFound, builtInLocation, $"構造体 '{typeName}'", $"メンバー '{access.Name}' ", DescribeCandidates(builtIn.Keys.ToHashSet(StringComparer.Ordinal), "メンバー")));
+            }
+
             return;
         }
 
@@ -310,18 +371,18 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>構造体のメソッドの呼び出し (HLSL 2021 の <c>s.Get()</c>) で、そのメソッドがあるかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="structs">このシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="access">呼び出しの対象の参照。</param>
-    /// <param name="openTypes">メンバーが extension などから来うるので、見ない型 (Slang)。Slang でなければ <see langword="null"/>。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>フィールドと同じ名前なら報告しない (フィールドを呼ぶ誤りは扱わない)。基底を引けない構造体では「無い」とは言わない。</remarks>
     private static void AnalyzeMethodCall(
         SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
         Dictionary<string, StructInfo> structs,
         ExpressionTypeBinder binder,
         MemberAccessExpressionSyntax access,
-        IReadOnlySet<string>? openTypes,
         ReportedLocations reported)
     {
         if (binder.TypeSystem is GlslTypeSystem glsl && access.Name == "length")
@@ -347,9 +408,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         }
 
         if (access.DotToken.Kind != ShaderSyntaxKind.DotToken
-            || binder.GetEvaluatorFor(access).Evaluate(access.Target) is not { } typeName
+            || binder.GetEvaluatorFor(access).EvaluateReceiver(access.Target) is not { } typeName
             || !structs.TryGetValue(typeName, out StructInfo structure)
-            || openTypes?.Contains(typeName) == true
+            || (compilation.IsSlang && SlangOpenTypes.Of(compilation).MayHaveMember(typeName, access.Name)
+                && !Slang.SlangExtensionApplicability.CannotApply(compilation, binder, access))
             || FindMember(structs, structure, access.Name, depth: 0, includeMethods: true) != MemberLookup.Missing
             || access.GetLocation() is not { } location
             || !reported.Add(location))
@@ -499,16 +561,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         string note = "",
         (AnalyzedProgram Program, ConditionMap Conditions)? copy = null)
     {
-        if (!types.TryDescribeNumeric(typeName, out ShaderNumericShape shape))
-        {
-            return false;
-        }
-
-        string? error = shape.Kind == ShaderNumericKind.Matrix
-            ? DescribeMatrixSwizzleError(access.Name, shape)
-            : DescribeSwizzleError(access.Name, shape.Columns, types.ComponentNameSets);
-
-        if (error is not { } reason || access.GetLocation() is not { } location)
+        if (DescribeComponentError(types, typeName, access.Name) is not { } reason || access.GetLocation() is not { } location)
         {
             return false;
         }
@@ -535,6 +588,15 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             HlslRuleDescriptors.MemberNotFound, location, typeName, $"成分 {access.Name} ", note + reason));
         return true;
     }
+
+    /// <summary>数値の型の成分の取り出しとして成り立たない理由。成り立つ場合と、数値の型でない場合は <see langword="null"/>。</summary>
+    internal static string? DescribeComponentError(ShaderTypeSystem types, string typeName, string name)
+        => !types.TryDescribeNumeric(typeName, out ShaderNumericShape shape) ? null
+            : shape.Kind == ShaderNumericKind.Matrix ? DescribeMatrixSwizzleError(name, shape)
+            : DescribeSwizzleError(types is SlangTypeSystem && name.All(c => "xyzwrgba".Contains(c, StringComparison.Ordinal))
+                // slangc は、位置と色の名前を混ぜたスウィズルも受け付ける。
+                ? string.Concat(name.Select(c => c switch { 'r' => 'x', 'g' => 'y', 'b' => 'z', 'a' => 'w', _ => c }))
+                : name, shape.Columns, types.ComponentNameSets);
 
     /// <summary>行列の成分の取り出しとして成り立たない理由を返す。</summary>
     /// <param name="name">取り出そうとしている成分名。</param>

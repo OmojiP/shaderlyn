@@ -6,8 +6,12 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl;
 using Shaderlyn.Glsl.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
@@ -15,7 +19,8 @@ namespace Shaderlyn.Rules;
 /// <remarks>
 /// 関数は同一シグネチャの実装が複数ある場合に報告する。変数は <c>switch</c> の本体を単一の範囲とし、
 /// 仮引数は関数の最外ブロックと同じ範囲として判定する。
-/// FXC の <c>for</c> 初期化変数は囲むブロックに含める。後から宣言された初期化変数は X3078 の警告にとどまる。
+/// FXC の <c>for</c> 初期化変数は囲むブロックに含める。後から宣言された初期化変数は X3078 の警告にとどまる。DXC では、ループの本体のブロックに含める。
+/// HLSL では、変数と関数は同じ名前の空間にある。FXC では、構造体も同じ名前の空間にある。
 /// </remarks>
 internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
 {
@@ -51,10 +56,14 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// <param name="SharesFunctionNames">
     /// 変数と関数が同じ名前の空間にあるか。GLSL の 1.10 以外 (glslang は 1.10 だけ名前の空間を分ける。ShaderLang.cpp の setSeparateNameSpaces)。
     /// </param>
+    /// <param name="SharesTypeNames">型と、変数と関数が同じ名前の空間にあるか (FXC の、関数の外の宣言)。</param>
     /// <param name="ReportAt">
     /// 後の宣言として報告するときの位置。省けば <paramref name="Location"/>。
     /// GLSL のブロックのインスタンスと名前の無いブロックのメンバーは、glslang と同じくブロックの名前の位置で報告する。
     /// </param>
+    /// <param name="DirectionlessShape">DXC の関数の、<c>out</c> と <c>inout</c> を区別しない形。</param>
+    /// <param name="SharesMangledName">DXC のライブラリに出力される関数の定義か。<c>out</c> と <c>inout</c> だけが異なる定義は、出力する名前が重複する。</param>
+    /// <param name="AliasedType">typedef の別名の型 (<see cref="HlslAliasedTypes"/>)。特定できない場合は <see langword="null"/>。</param>
     private readonly record struct Declared(
         string Name,
         Location Location,
@@ -64,10 +73,17 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         bool IsGlsl = false,
         bool IsFunction = false,
         bool SharesFunctionNames = false,
-        Location? ReportAt = null);
+        bool SharesTypeNames = false,
+        Location? ReportAt = null,
+        string? DirectionlessShape = null,
+        bool SharesMangledName = false,
+        string? AliasedType = null);
 
     /// <summary>GLSL の関数の宣言だけ (プロトタイプ) の形の頭に付ける印。変数とだけぶつかる。</summary>
     private const string PrototypePrefix = "<prototype>";
+
+    /// <summary>HLSL の typedef の別名の形。</summary>
+    private const string TypedefShape = "<typedef>";
 
     /// <summary>GLSL のブロックの名前の形の頭に付ける印。後ろに記憶域 (uniform など) を付ける。ブロックの名前どうしは、記憶域が同じときだけぶつかる (SameName)。</summary>
     private const string BlockPrefix = "<block>";
@@ -117,7 +133,9 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         // コードブロックを見分ける番号。
         // コンピュートシェーダーはカーネルごとに別のコードとして組み立てられ、どれも同じ位置から始まる。
         // 位置だけで見分けると、別のカーネルの宣言どうしを同じ範囲のものとして突き合わせてしまう。
+        HashSet<Location> reportedBuiltIns = [];
         Dictionary<(int Start, string? Kernel), int> blocks = [];
+        bool isHlsl = compilation.TypeSystem is HlslTypeSystem && !compilation.IsSlang;
 
         foreach (AnalyzedProgram program in compilation.Programs.Concat(compilation.SymbolVariants))
         {
@@ -142,6 +160,10 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                 configurations.Add(configuration.Value);
             }
 
+            HlslCompilerSet compilers = isHlsl && program.Tree.Language is HlslLanguageOptions dialect ? HlslCompilerSets.Of(dialect) : HlslCompilerSet.None;
+            HlslAliasedTypes aliased = new(program.Tree);
+            HashSet<string> aliases = compilers == HlslCompilerSet.Fxc ? AliasesOf(program.Tree) : [];
+
             foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
             {
                 if (!compilation.IsReportable(declaration))
@@ -154,6 +176,43 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                 // 関数の中は、波括弧ごとに別の範囲として集める。switch の本体も 1 つの範囲である。
                 foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
                 {
+                    // DXC が std に用意する型。
+                    if (compilers.HasFlag(HlslCompilerSet.Dxc)
+                        && node.Parent is NamespaceDeclarationSyntax { Name: "std", Parent: CompilationUnitSyntax }
+                        && (node is TemplateDeclarationSyntax template ? template.Declaration : node) is StructDeclarationSyntax { Name: "is_same" or "true_type" or "false_type", NameToken: { } builtIn }
+                        && reportedBuiltIns.Add(builtIn.GetLocation()))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.BuiltInRedeclaration, builtIn.GetLocation(), $"'std::{builtIn.Text}' は、DXC の組み込みの型として宣言されています。{HlslCompilerSet.Dxc.Suffix(compilers)}"));
+                    }
+
+                    if (compilers != HlslCompilerSet.None && node is StructDeclarationSyntax structure)
+                    {
+                        foreach (DeclarationSyntax member in structure.Members.Where(m => m is VariableDeclarationSyntax or FunctionDeclarationSyntax))
+                        {
+                            Collect(member, KeyOf(structure.OpenBrace.GetLocation()));
+                        }
+                    }
+
+                    // 名前空間は、別の場所に書いた同じ名前の名前空間と 1 つの範囲になる。
+                    if (compilers != HlslCompilerSet.None && node is NamespaceDeclarationSyntax { Name.Length: > 0 } space)
+                    {
+                        string path = string.Join("::", space.Ancestors().OfType<NamespaceDeclarationSyntax>().Reverse().Append(space).Select(n => n.Name));
+
+                        foreach (DeclarationSyntax member in space.Members.Where(m => compilation.IsReportable(m)))
+                        {
+                            Collect(member, ("namespace " + path, 0));
+                        }
+                    }
+
+                    // enum class の列挙子は、その列挙型の範囲に入る。
+                    if (compilers != HlslCompilerSet.None && node is EnumDeclarationSyntax { IsScoped: true } enumeration)
+                    {
+                        foreach (EnumMemberSyntax member in enumeration.Members)
+                        {
+                            Add(DescribeMember(member, condition), KeyOf(enumeration.OpenBrace.GetLocation()));
+                        }
+                    }
+
                     (ShaderSyntaxToken open, ImmutableArray<StatementSyntax> statements) = node switch
                     {
                         BlockStatementSyntax body => (body.OpenBrace, body.Statements),
@@ -172,6 +231,12 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                         CollectParameters(function, KeyOf(open.GetLocation()));
                     }
 
+                    if (compilers == HlslCompilerSet.Dxc && node.Parent is ForStatementSyntax { Initializer: VariableDeclarationSyntax counter } loop && loop.Body == node
+                        && compilation.IsReportable(counter))
+                    {
+                        Collect(counter, KeyOf(open.GetLocation()));
+                    }
+
                     foreach (StatementSyntax statement in statements)
                     {
                         if (statement is LocalDeclarationStatementSyntax local
@@ -183,6 +248,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                         // for の初期化の変数は、囲む波括弧へ漏れる (HLSL)。GLSL では漏れない (ループの中だけの範囲)。
                         if (statement is ForStatementSyntax { Initializer: VariableDeclarationSyntax initializer }
                             && program.Tree.Language is not GlslLanguageOptions
+                            && compilers != HlslCompilerSet.Dxc
                             && compilation.IsReportable(initializer))
                         {
                             foreach (Declared declared in Describe(initializer, condition, glsl: false, sharesFunctionNames: false))
@@ -209,6 +275,18 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
 
             void Collect(DeclarationSyntax declaration, (string File, int Start) scope)
             {
+                if (compilers != HlslCompilerSet.None)
+                {
+                    foreach (Declared declared in DescribeHlsl(declaration, condition, compilers, aliases, aliased, isGlobal: scope == (string.Empty, 0)))
+                    {
+                        Add(declaration is FunctionDeclarationSyntax { IsDefinition: true, Parent: not StructDeclarationSyntax } function && !function.ModifierTokens.Any(m => m.Text == "static") && program.Unit.Target is { Stage: Shaderlyn.Semantics.Environments.HlslShaderStage.Library }
+                            ? declared with { SharesMangledName = compilers.HasFlag(HlslCompilerSet.Dxc) }
+                            : declared, scope);
+                    }
+
+                    return;
+                }
+
                 bool glsl = program.Tree.Language is GlslLanguageOptions;
                 bool sharesFunctionNames = program.Tree.Language is GlslLanguageOptions { Version: { } version } && version != 110;
 
@@ -308,7 +386,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                     function.Name,
                     function.NameToken.GetLocation(),
                     condition.GetCondition(function),
-                    DescribeShape(function),
+                    DescribeShape(function, HlslCompilerSet.None, []),
                     IsGlsl: glsl,
                     IsFunction: true,
                     SharesFunctionNames: sharesFunctionNames);
@@ -320,7 +398,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                     function.Name,
                     function.NameToken.GetLocation(),
                     condition.GetCondition(function),
-                    PrototypePrefix + DescribeShape(function),
+                    PrototypePrefix + DescribeShape(function, HlslCompilerSet.None, []),
                     IsGlsl: glsl,
                     IsFunction: true,
                     SharesFunctionNames: sharesFunctionNames);
@@ -419,6 +497,96 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>HLSL の宣言 1 つを、名前と形に分解する。</summary>
+    private static IEnumerable<Declared> DescribeHlsl(DeclarationSyntax declaration, ConditionMap condition, HlslCompilerSet compilers, HashSet<string> aliases, HlslAliasedTypes aliased, bool isGlobal)
+    {
+        switch (declaration)
+        {
+            // 構造体の外に書いたメソッドの定義は、関数の外の名前の空間に入らない。
+            case FunctionDeclarationSyntax { NameToken.IsMissing: false } function:
+                yield return new Declared(
+                    function.Name,
+                    function.NameToken.GetLocation(),
+                    condition.GetCondition(function),
+                    (function.IsDefinition ? string.Empty : PrototypePrefix) + DescribeShape(function, compilers, aliases),
+                    IsFunction: true,
+                    SharesFunctionNames: function.QualifierTokens.IsEmpty,
+                    SharesTypeNames: isGlobal && compilers.HasFlag(HlslCompilerSet.Fxc) && function.IsDefinition,
+                    DirectionlessShape: compilers.HasFlag(HlslCompilerSet.Dxc) && function.ParameterList.Any(CallCompatibility.IsWriteback) ? DescribeShape(function, HlslCompilerSet.Dxc, aliases).Replace("inout ", "out ", StringComparison.Ordinal) : null);
+                break;
+
+            case VariableDeclarationSyntax variable:
+                foreach (Declared declared in DescribeVariables(variable))
+                {
+                    yield return declared;
+                }
+
+                break;
+
+            // cbuffer のメンバーは、関数の外の変数と同じ名前の空間に入る。cbuffer の名前は、どの名前とも重複しない。
+            case ConstantBufferDeclarationSyntax buffer:
+                foreach (Declared declared in buffer.Fields.SelectMany(DescribeVariables))
+                {
+                    yield return declared;
+                }
+
+                break;
+
+            case StructDeclarationSyntax { NameToken: { IsMissing: false } name } structure:
+                yield return new Declared(
+                    structure.Name, name.GetLocation(), condition.GetCondition(structure), StructShape, SharesTypeNames: isGlobal && compilers.HasFlag(HlslCompilerSet.Fxc));
+                break;
+
+            // enum class でない列挙型の列挙子は、変数と同じ名前の空間に入る。
+            case EnumDeclarationSyntax enumeration:
+                if (enumeration.NameToken is { IsMissing: false } enumName)
+                {
+                    yield return new Declared(enumeration.Name, enumName.GetLocation(), condition.GetCondition(enumeration), StructShape);
+                }
+
+                if (!enumeration.IsScoped)
+                {
+                    foreach (EnumMemberSyntax member in enumeration.Members)
+                    {
+                        yield return DescribeMember(member, condition);
+                    }
+                }
+
+                break;
+
+            case TypedefDeclarationSyntax or IncompleteDeclarationSyntax { Tokens: [{ Text: "using" }, ..] }:
+                foreach ((ShaderSyntaxToken aliasName, string? type) in aliased.Describe(declaration))
+                {
+                    yield return new Declared(
+                        aliasName.Text, aliasName.GetLocation(), condition.GetCondition(declaration), TypedefShape, SharesTypeNames: compilers.HasFlag(HlslCompilerSet.Fxc), AliasedType: type);
+                }
+
+                break;
+        }
+
+        IEnumerable<Declared> DescribeVariables(VariableDeclarationSyntax variable) => variable.Variables
+            .Where(v => !v.NameToken.IsMissing && v.Name.Length > 0)
+            .Select(v => new Declared(
+                v.Name,
+                v.NameToken.GetLocation(),
+                condition.GetCondition(variable),
+                string.Empty,
+                SharesFunctionNames: true,
+                SharesTypeNames: isGlobal && compilers.HasFlag(HlslCompilerSet.Fxc)));
+    }
+
+    private static Declared DescribeMember(EnumMemberSyntax member, ConditionMap condition)
+        => new(member.Name, member.NameToken.GetLocation(), condition.GetCondition(member), string.Empty, SharesFunctionNames: true);
+
+    /// <summary>関数の外で宣言した typedef の別名。</summary>
+    internal static HashSet<string> AliasesOf(ShaderSyntaxTree tree) => [.. tree.Root.Declarations.OfType<TypedefDeclarationSyntax>().Select(t => AliasOf(t)?.Text).OfType<string>()];
+
+    /// <summary>typedef の別名。複数の別名を宣言している場合は <see langword="null"/>。</summary>
+    private static ShaderSyntaxToken? AliasOf(TypedefDeclarationSyntax alias)
+        => alias.Tokens.Any(t => t.Kind == ShaderSyntaxKind.CommaToken)
+            ? null
+            : alias.Tokens.TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBracketToken).LastOrDefault() is { Kind: ShaderSyntaxKind.IdentifierToken } name ? name : null;
+
     /// <summary>名前の無いブロックの記憶域。<c>layout(…)</c> の外の最後の修飾子。</summary>
     private static string StorageOf(ImmutableArray<ShaderSyntaxToken> modifiers)
     {
@@ -444,13 +612,24 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>関数を、多重定義として区別する形で表す。</summary>
-    /// <returns>仮引数の型を並べた文字列。</returns>
+    /// <returns>構造体の外の定義の修飾 (<c>c_f3::</c>) と、仮引数の型を並べた文字列。</returns>
     /// <remarks>
-    /// 型引数 (<c>TLaneVector2D&lt;half, 3, …&gt;</c> と <c>&lt;half, 1, …&gt;</c>) と配列の次元 (<c>Complex a[N]</c> と <c>Complex a[2][N]</c>) が
-    /// 違えば別の多重定義である。型の名前だけで比べると、Unreal Engine の TSR や FFT のシェーダーを重複と報告していた。
+    /// 型引数 (<c>TLaneVector2D&lt;half, 3, …&gt;</c> と <c>&lt;half, 1, …&gt;</c>)、配列の長さ (<c>int2x3 e[1]</c> と <c>e[2]</c>)、
+    /// <c>groupshared</c> の仮引数 (HLSL 202x) が違えば別の多重定義である。別の構造体のメソッドの定義 (<c>c_f2::get</c> と <c>c_f3::get</c>) もぶつからない。
+    /// 長さを式で書いた配列は、書いた式の綴りで比べる。
+    /// HLSL では、<c>f(float)</c> と <c>f(inout float)</c> も別の多重定義である。
+    /// FXC では、typedef の別名と元の型も別の多重定義である。
     /// </remarks>
-    private static string DescribeShape(FunctionDeclarationSyntax function)
-        => string.Join(",", function.ParameterList.Select(p => p.Type.OverloadShape + new string('#', p.ArrayDimensions)));
+    internal static string DescribeShape(FunctionDeclarationSyntax function, HlslCompilerSet compilers, HashSet<string> aliases)
+        => string.Concat(function.QualifierTokens.Select(t => t.Text))
+           + string.Join(",", function.ParameterList.Where(p => p.Type.Name != "void").Select(p =>
+               (p.ModifierTokens.Any(m => m.Text == "groupshared") ? "groupshared " : string.Empty)
+               + (compilers == HlslCompilerSet.None ? string.Empty : CallCompatibility.DescribeHlslModifiers(p, fxc: compilers == HlslCompilerSet.Fxc) + " ")
+               + (aliases.Contains(p.Type.NameToken.Text) ? "typedef " : string.Empty)
+               + (p.Type.OverloadShape == "dword" ? "uint" : p.Type.OverloadShape)
+               + string.Concat(p.ArrayRankTokens.Select(t => t.Text))
+               + string.Concat(p.Type.ArrayRanks.Select(t => t.Text))))
+           + (function.IsConstMethod ? " const" : string.Empty);
 
     /// <summary>同じ名前の宣言をつき合わせて報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>
@@ -521,7 +700,8 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// </summary>
     private static bool SameName(Declared earlier, Declared later)
     {
-        static bool IsVariable(Declared declared) => !declared.IsFunction && declared.Shape != StructShape;
+        static bool IsVariable(Declared declared) => !declared.IsFunction && declared.Shape is not (StructShape or TypedefShape);
+        static bool IsType(Declared declared) => declared.Shape is StructShape or TypedefShape;
         static bool IsBlock(Declared declared) => declared.Shape.StartsWith(BlockPrefix, StringComparison.Ordinal);
 
         if (IsBlock(earlier) || IsBlock(later))
@@ -533,6 +713,24 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                 : other.IsFunction ? other.SharesFunctionNames : IsVariable(other);
         }
 
+        if (earlier.Shape == TypedefShape)
+        {
+            // DXC は、同じ型の別名の再宣言を受け付ける。
+            return later.Shape == TypedefShape
+                ? earlier.SharesTypeNames || (earlier.AliasedType is { } first && later.AliasedType is { } second && first != second)
+                : !later.IsFunction || later.SharesFunctionNames;
+        }
+
+        if (IsType(earlier) != IsType(later))
+        {
+            return earlier.SharesTypeNames && later.SharesTypeNames && later.Shape != TypedefShape;
+        }
+
+        if (earlier.DirectionlessShape is { } directionless && directionless == later.DirectionlessShape && DiffersOnlyInFirst(earlier.Shape, later.Shape) is { } onlyFirst)
+        {
+            return !onlyFirst || (earlier.SharesMangledName && later.SharesMangledName);
+        }
+
         if (string.Equals(earlier.Shape, later.Shape, StringComparison.Ordinal))
         {
             // 仮引数の無い関数と変数は、どちらも形が空になる。GLSL の 1.10 では、関数と変数の名前の空間が分かれている。
@@ -542,6 +740,18 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
 
         return earlier.SharesFunctionNames && later.SharesFunctionNames
                && (IsVariable(earlier) && later.IsFunction || IsVariable(later) && earlier.IsFunction);
+    }
+
+    /// <summary>仮引数の <c>out</c> と <c>inout</c> だけが異なる 2 つの関数の、異なる位置。</summary>
+    /// <returns>最初の仮引数だけが異なるか。どの仮引数も同じ場合は <see langword="null"/>。</returns>
+    /// <remarks>DXC は、2 番目以降の仮引数の違いを宣言の重複として扱う。最初の仮引数だけが異なる場合は、出力する名前が重複するまで受け付ける。</remarks>
+    private static bool? DiffersOnlyInFirst(string earlier, string later)
+    {
+        string[] left = [.. ParametersOf(earlier)];
+        string[] right = [.. ParametersOf(later)];
+        return left.SequenceEqual(right) || left.Length != right.Length ? null : left.Skip(1).SequenceEqual(right.Skip(1));
+
+        static string[] ParametersOf(string shape) => (shape.StartsWith(PrototypePrefix, StringComparison.Ordinal) ? shape[PrototypePrefix.Length..] : shape).Split(',');
     }
 
     /// <summary>2 つの宣言が同時に存在する構成があるかを判定する。</summary>

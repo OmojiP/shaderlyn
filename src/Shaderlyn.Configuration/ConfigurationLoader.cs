@@ -44,10 +44,13 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownGraphicsApis = ["dx11", "dx12", "vulkan", "metal", "gles3", "glcore"];
 
     /// <summary><c>unreal:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations"];
+    private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations", "shader-platform"];
+
+    /// <summary><c>unreal: shader-platform</c> に書ける値。</summary>
+    private static readonly string[] KnownUnrealShaderPlatforms = ["PCD3D_SM6", "VULKAN_SM6"];
 
     /// <summary><c>hlsl:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types"];
+    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types", "payload-qualifiers", "default-linkage", "backwards-compatibility", "dxc", "generated"];
 
     /// <summary><c>glsl:</c> の節で認識するキー。</summary>
     private static readonly string[] KnownGlslKeys = ["compiler", "target", "spirv", "auto-map-locations", "auto-map-bindings"];
@@ -56,10 +59,13 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownGlslTargets = ["vulkan", "vulkan1.0", "vulkan1.1", "vulkan1.2", "vulkan1.3", "vulkan1.4", "opengl"];
 
     /// <summary><c>slang:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownSlangKeys = ["target", "unscoped-enums", "experimental-features", "generic-entry-points"];
+    private static readonly string[] KnownSlangKeys = ["target", "version", "unscoped-enums", "allow-glsl", "experimental-features", "generic-entry-points", "capabilities"];
 
     /// <summary><c>slang: target</c> に書ける値 (slangc の <c>-target</c> の名前)。</summary>
-    private static readonly string[] KnownSlangTargets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
+    private static readonly string[] KnownSlangTargets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp", "torch"];
+
+    /// <summary><c>slang: version</c> に書ける値 (slangc の <c>-std</c> の名前)。</summary>
+    private static readonly string[] KnownSlangVersions = ["2018", "2025", "2026", "202a", "202b", "202c", "legacy", "latest"];
 
     /// <summary><c>godot:</c> の節で認識するキー。</summary>
     private static readonly string[] KnownGodotKeys = ["project", "renderer"];
@@ -77,15 +83,15 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownStages =
     [
         "vertex", "fragment", "pixel", "compute", "geometry", "hull", "domain", "mesh", "amplification",
-        "raygeneration", "intersection", "anyhit", "closesthit", "miss", "callable",
+        "raygeneration", "intersection", "anyhit", "closesthit", "miss", "callable", "node",
     ];
 
     /// <summary><c>symbols:</c> の要素で認識するキー。</summary>
     private static readonly string[] KnownSymbolKeys = ["name", "values", "one-of", "at-most-one"];
 
-    /// <summary>コンパイルのターゲットの形 (<c>ps_6_6</c>)。</summary>
+    /// <summary>コンパイルのターゲットの形 (<c>ps_6_6</c>。リンクするまでシェーダーモデルを決めないライブラリの <c>lib_6_x</c> も)。</summary>
     private static readonly System.Text.RegularExpressions.Regex TargetPattern =
-        new("^(ps|vs|gs|hs|ds|cs|lib|ms|as)_[0-9]+_[0-9]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new("^((ps|vs|gs|hs|ds|cs|lib|ms|as)_[0-9]+_[0-9]+|lib_[0-9]+_x)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>指定したフォルダーから上へ辿って設定ファイルを探す。</summary>
     /// <param name="startDirectory">探索を開始するフォルダー。</param>
@@ -216,7 +222,7 @@ internal static class ConfigurationLoader
             ReportNonScalars(root, string.Empty, "version", "environment", "profile");
             ReportNonScalars(unity, "unity: の ", "profile", "project", "editor", "generated", "version", "shader-compiler-backend");
             ReportNonScalars(unreal, "unreal: の ", "engine", "project");
-            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types");
+            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "payload-qualifiers", "default-linkage", "backwards-compatibility", "dxc", "generated");
 
             YamlMapping? glsl = ReadSection("glsl");
 
@@ -243,7 +249,7 @@ internal static class ConfigurationLoader
                 ReportUnknownKeys(slang, KnownSlangKeys, "slang:");
             }
 
-            ReportNonScalars(slang, "slang: の ", "target", "unscoped-enums", "experimental-features", "generic-entry-points");
+            ReportNonScalars(slang, "slang: の ", "target", "version", "unscoped-enums", "allow-glsl", "experimental-features", "generic-entry-points");
 
             (ImmutableArray<ConfiguredSymbol> symbols, ImmutableArray<ConfiguredSymbolGroup> groups) = ReadSymbols();
 
@@ -266,9 +272,15 @@ internal static class ConfigurationLoader
                 UnrealGeneratedDirectory = ResolvePath(ReadOptionalScalar(unreal, "generated")),
                 UnrealVirtualPaths = ReadVirtualPaths(unreal),
                 UnrealPermutations = ReadOptionalBoolean(unreal, "permutations", "unreal:"),
+                UnrealShaderPlatforms = ReadUnrealShaderPlatforms(unreal, hlsl),
                 HlslCompiler = ReadHlslCompiler(hlsl),
                 HlslVersion = ReadHlslVersion(hlsl),
                 HlslEnable16BitTypes = ReadHlslEnable16BitTypes(hlsl),
+                HlslPayloadQualifiers = ReadHlslPayloadQualifiers(hlsl),
+                HlslExternalLinkage = ReadHlslExternalLinkage(hlsl),
+                HlslBackwardsCompatibility = ReadOptionalBoolean(hlsl, "backwards-compatibility", "hlsl:"),
+                HlslDxcPath = ResolvePath(ReadOptionalScalar(hlsl, "dxc")),
+                HlslGeneratedDirectory = ResolvePath(ReadOptionalScalar(hlsl, "generated")),
                 GlslCompiler = ReadGlslCompiler(glsl),
                 GlslTarget = ReadGlslTarget(glsl),
                 GlslSpirv = ReadGlslSpirv(glsl),
@@ -276,10 +288,13 @@ internal static class ConfigurationLoader
                 GlslAutoMapBindings = ReadOptionalBoolean(glsl, "auto-map-bindings", "glsl:") ?? false,
                 GodotProjectPath = ResolvePath(ReadOptionalScalar(godot, "project")),
                 GodotRenderer = ReadGodotRenderer(godot),
-                SlangTarget = ReadSlangTarget(slang),
+                SlangTarget = ReadSlangName(slang, "target", KnownSlangTargets),
+                SlangVersion = ReadSlangName(slang, "version", KnownSlangVersions),
                 SlangUnscopedEnums = ReadOptionalBoolean(slang, "unscoped-enums", "slang:") ?? false,
+                SlangAllowGlsl = ReadOptionalBoolean(slang, "allow-glsl", "slang:") ?? false,
                 SlangExperimentalFeatures = ReadOptionalBoolean(slang, "experimental-features", "slang:") ?? false,
                 SlangGenericEntryPoints = ReadOptionalBoolean(slang, "generic-entry-points", "slang:") ?? false,
+                SlangCapabilities = slang is null ? [] : ReadStringSequence(slang, "capabilities"),
                 Symbols = symbols,
                 SymbolGroups = groups,
                 Units = CheckSixteenBitTargets(ReadUnits(symbols, groups), ReadHlslEnable16BitTypesQuietly(hlsl)),
@@ -515,6 +530,46 @@ internal static class ConfigurationLoader
             return enabled;
         }
 
+        /// <summary>ペイロードのアクセス修飾子を必須にするか (<c>hlsl: payload-qualifiers</c>) を読み込む。</summary>
+        private bool? ReadHlslPayloadQualifiers(YamlMapping? hlsl)
+        {
+            if (hlsl is null || !hlsl.TryGetScalar("payload-qualifiers", out YamlScalar? value) || value.Value.Length == 0)
+            {
+                return null;
+            }
+
+            if (value.TryGetBoolean(out bool enabled))
+            {
+                return enabled;
+            }
+
+            problems.Add(new ConfigurationProblem(
+                value.Line, $"hlsl: の payload-qualifiers には true か false を指定してください ('{value.Value}')。"));
+            return null;
+        }
+
+        private bool? ReadHlslExternalLinkage(YamlMapping? hlsl)
+        {
+            if (hlsl is null || !hlsl.TryGetScalar("default-linkage", out YamlScalar? linkage) || linkage.Value.Length == 0)
+            {
+                return null;
+            }
+
+            switch (linkage.Value.Trim().ToLowerInvariant())
+            {
+                case "external":
+                    return true;
+
+                case "internal":
+                    return false;
+
+                default:
+                    problems.Add(new ConfigurationProblem(
+                        linkage.Line, $"hlsl: の default-linkage には internal か external を指定してください ('{linkage.Value}')。"));
+                    return null;
+            }
+        }
+
         /// <summary>16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。</summary>
         /// <param name="units">コンパイル単位。</param>
         /// <param name="enabled">16 ビットの型を使うか。</param>
@@ -542,6 +597,59 @@ internal static class ConfigurationLoader
             }
 
             return units;
+        }
+
+        /// <summary>シェーダープラットフォーム (<c>unreal: shader-platform</c>) を読む。</summary>
+        /// <param name="unreal"><c>unreal:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <param name="hlsl"><c>hlsl:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <returns>指定した順のシェーダープラットフォーム。指定が無い場合は空。</returns>
+        private ImmutableArray<string> ReadUnrealShaderPlatforms(YamlMapping? unreal, YamlMapping? hlsl)
+        {
+            if (unreal is null || !unreal.TryGet("shader-platform", out YamlNode? node))
+            {
+                return [];
+            }
+
+            ImmutableArray<string>.Builder platforms = ImmutableArray.CreateBuilder<string>();
+
+            foreach (YamlNode item in node is YamlSequence sequence ? [.. sequence.Items] : new[] { node })
+            {
+                if (item is not YamlScalar scalar)
+                {
+                    problems.Add(new ConfigurationProblem(item.Line, "unreal: の shader-platform には値か、値の並びを指定してください。"));
+                }
+                else if (scalar.Value.Length > 0 && ReadUnrealShaderPlatform(scalar) is { } platform && !platforms.Contains(platform))
+                {
+                    platforms.Add(platform);
+                }
+            }
+
+            if (platforms.Contains("VULKAN_SM6") && hlsl is not null && hlsl.TryGetScalar("compiler", out YamlScalar? compiler) && string.Equals(compiler.Value.Trim(), "fxc", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add(new ConfigurationProblem(compiler.Line, "unreal: の shader-platform が VULKAN_SM6 の場合は、hlsl: の compiler に fxc を指定できません。VULKAN_SM6 は DXC として解析します。"));
+            }
+
+            return platforms.ToImmutable();
+        }
+
+        /// <summary>シェーダープラットフォームの名前を読む。</summary>
+        /// <param name="platform">書かれた値。</param>
+        /// <returns><c>PCD3D_SM6</c> か <c>VULKAN_SM6</c>。対応していない名前の場合は <see langword="null"/>。</returns>
+        private string? ReadUnrealShaderPlatform(YamlScalar platform)
+        {
+            string value = platform.Value.Trim().ToUpperInvariant();
+
+            // ターゲットのシェーダーフォーマットの名前 (SF_VULKAN_SM6) でも指定できる。
+            value = value.StartsWith("SF_", StringComparison.Ordinal) ? value[3..] : value;
+
+            if (!KnownUnrealShaderPlatforms.Contains(value))
+            {
+                problems.Add(new ConfigurationProblem(
+                    platform.Line, $"unreal: の shader-platform には {string.Join(" / ", KnownUnrealShaderPlatforms)} のどれかを指定してください ('{platform.Value}')。"));
+                return null;
+            }
+
+            return value;
         }
 
         /// <summary>コンパイラ (<c>hlsl: compiler</c>) を読む。</summary>
@@ -610,25 +718,27 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>Slang のコンパイル先 (<c>slang: target</c>) を読む。</summary>
-        /// <param name="slang"><c>slang:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>コンパイル先の名前。指定が無いか読めなければ <see langword="null"/>。</returns>
-        private string? ReadSlangTarget(YamlMapping? slang)
+        /// <summary><c>slang:</c> の節の、決まった名前から選ぶ項目を読み込む。</summary>
+        /// <param name="slang"><c>slang:</c> の節。存在しない場合は <see langword="null"/>。</param>
+        /// <param name="key">項目の名前。</param>
+        /// <param name="known">指定できる名前。</param>
+        /// <returns>小文字にした名前。指定が存在しないか、指定できない名前の場合は <see langword="null"/>。</returns>
+        private string? ReadSlangName(YamlMapping? slang, string key, string[] known)
         {
-            if (slang is null || !slang.TryGetScalar("target", out YamlScalar? target) || target.Value.Length == 0)
+            if (slang is null || !slang.TryGetScalar(key, out YamlScalar? name) || name.Value.Length == 0)
             {
                 return null;
             }
 
-            string value = target.Value.Trim().ToLowerInvariant();
+            string value = name.Value.Trim().ToLowerInvariant();
 
-            if (KnownSlangTargets.Contains(value))
+            if (known.Contains(value))
             {
                 return value;
             }
 
             problems.Add(new ConfigurationProblem(
-                target.Line, $"slang: の target には {string.Join(" / ", KnownSlangTargets)} のどれかを指定してください ('{target.Value}')。"));
+                name.Line, $"slang: の {key} には {string.Join(" / ", known)} のどれかを指定してください ('{name.Value}')。"));
             return null;
         }
 
@@ -848,8 +958,14 @@ internal static class ConfigurationLoader
                 return value;
             }
 
+            // 確定前の次のバージョン (DXC の -HV 202x)。DXC は __HLSL_VERSION を 2029 にする。
+            if (version.Value == "202x")
+            {
+                return 2029;
+            }
+
             problems.Add(new ConfigurationProblem(
-                version.Line, $"hlsl: の version には 2016 / 2017 / 2018 / 2021 のどれかを指定してください ('{version.Value}')。"));
+                version.Line, $"hlsl: の version には 2016 / 2017 / 2018 / 2021 / 202x のどれかを指定してください ('{version.Value}')。"));
             return null;
         }
 

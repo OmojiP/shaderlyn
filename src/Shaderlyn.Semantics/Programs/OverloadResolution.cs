@@ -155,7 +155,7 @@ internal static class OverloadResolver
             return new OverloadResolution(OverloadResolutionStatus.NotDeclared, null, [], []);
         }
 
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
         ImmutableArray<FunctionDeclarationSyntax> fitting =
             [.. candidates.Where(c => CallCompatibility.AcceptsArgumentCount(c.ParameterList, arguments.Length))];
@@ -277,7 +277,7 @@ internal static class OverloadResolver
                 return false;
             }
 
-            if (writeback && !CallCompatibility.IsAssignable(arguments[index]))
+            if (writeback && !CallCompatibility.IsAssignable(arguments[index], castsKeepVariable: types is HlslTypeSystem))
             {
                 return false;
             }

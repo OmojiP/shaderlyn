@@ -78,7 +78,7 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
 
             PointerType? OfType(TypeSyntax type)
             {
-                if (type.IsPointer && type.PointerTokens.Length == 1 && type.OpenAngle is null && type.NestedTypeTokens.IsDefaultOrEmpty)
+                if (type.IsPointer && type.PointerTokens.Length == 1 && type.PointeeRanks.IsEmpty && type.OpenAngle is null && type.NestedTypeTokens.IsDefaultOrEmpty)
                 {
                     return new PointerType(type.NameToken.Text, "ReadWrite", "Device");
                 }
@@ -125,6 +125,20 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                     }
                     : null;
 
+            static bool IsTypeParameter(ShaderSyntaxNode node, string name)
+                => node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { GenericParameterTokens: { IsDefaultOrEmpty: false } parameters } && parameters.Any(t => t.Text == name);
+
+            // groupshared の変数か、その配列の要素か。
+            bool IsGroupShared(ExpressionSyntax place)
+                => (place is ElementAccessExpressionSyntax element ? element.Target : place) is IdentifierExpressionSyntax identifier
+                   && binder.ResolveName(identifier).Candidates is [var candidate] && (place == identifier || candidate.Type.IsArray)
+                   && (candidate.Declarator switch
+                   {
+                       VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => declaration.ModifierTokens.AddRange(declaration.Type.ModifierTokens),
+                       ParameterSyntax parameter => parameter.ModifierTokens.AddRange(parameter.Type.ModifierTokens),
+                       _ => [],
+                   }).Any(t => t.Text == "groupshared");
+
             HashSet<string> interfaceNames = [.. root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
                 .Where(t => t.Keyword.Text == "interface" && t.NameToken is not null).Select(t => t.NameToken!.Text)];
 
@@ -168,6 +182,15 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                                 continue;
                             }
 
+                            // T* と Ptr<int> は、デバイスのメモリを指す。int* などの組み込みの型と構造体は、SG0510 が報告する。
+                            if (target.Space == "Device" && !variable.IsArray && (!declaration.Type.IsPointer || IsTypeParameter(declaration, target.Element))
+                                && variable.Initializer is InvocationExpressionSyntax { TargetName: "__getAddress" } taken && taken.ArgumentExpressions.ToArray() is [var place] && IsGroupShared(place))
+                            {
+                                Report(HlslRuleDescriptors.ValueNotConvertible, taken, target.ToString(), new PointerType(target.Element, "ReadWrite", "GroupShared").ToString(),
+                                    "groupshared の変数のアドレスには、AddressSpace::GroupShared のポインターを使用してください。");
+                                continue;
+                            }
+
                             if (variable.Initializer is { } initializer && !variable.IsArray && OfValue(initializer) is { } source && source != target)
                             {
                                 Report(HlslRuleDescriptors.ValueNotConvertible, initializer, target.ToString(), source.ToString(),
@@ -192,6 +215,15 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                             Report(SlangRuleDescriptors.AddressNotTakable, addressed, $"GPU のコンパイル先では、局所変数と仮引数 ('{local.Name}') のアドレスは取れません。");
                         }
 
+                        break;
+
+                    // Ptr<int, Access::ReadWrite, AddressSpace::GroupShared>(p) (p はデバイスのメモリのポインター)。アドレス空間は、型変換を書いても変えられない (E30080)。
+                    case InvocationExpressionSyntax converted when converted.ArgumentExpressions.ToArray() is [var argument] && OfValue(converted) is { } to && OfValue(argument) is { } from && to.Space != from.Space:
+                        Report(HlslRuleDescriptors.ValueNotConvertible, converted, to.ToString(), from.ToString(), "アドレス空間の違うポインターには変換できません。");
+                        break;
+
+                    case CastExpressionSyntax cast when OfType(cast.Type) is { } to && OfValue(cast.Operand) is { } from && to.Space != from.Space:
+                        Report(HlslRuleDescriptors.ValueNotConvertible, cast, to.ToString(), from.ToString(), "アドレス空間の違うポインターには変換できません。");
                         break;
 
                     case AssignmentExpressionSyntax assignment when ReadOnlyTarget(assignment.Left):

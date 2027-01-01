@@ -89,6 +89,9 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                 s => s.NameToken is { } name && index.TryGetValue(name, out int from) && index.TryGetValue(s.OpenBrace, out int to) && tokens[from..to].Any(t => t.Text == "where"),
                 Report);
 
+            // Differential の型をコンパイラが作成する構造体。
+            Dictionary<string, StructDeclarationSyntax> synthesized = new(StringComparer.Ordinal);
+
             foreach (StructDeclarationSyntax type in structs)
             {
                 if (type.Keyword.Text is not ("struct" or "class") || !index.TryGetValue(type.OpenBrace, out int open) || !index.TryGetValue(type.CloseBrace, out int close))
@@ -107,6 +110,13 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                 // typealias Differential = D; (型の直下)
                 string? differentialName = DifferentialName(tokens, open, close);
 
+                if (differentiable && differentialName is null && type.Keyword.Text == "struct" && type.GenericParameterTokens.IsDefaultOrEmpty && byName[type.Name] == type
+                    && !tokens.Skip(open).Take(close - open).Any(t => t.Text == "Differential")
+                    && !structs.Any(s => s.Keyword.Text == "extension"))
+                {
+                    synthesized[type.Name] = type;
+                }
+
                 StructDeclarationSyntax? differential = differentialName is not null && byName.TryGetValue(differentialName, out StructDeclarationSyntax? d) ? d : null;
 
                 // 微分の型 D の微分は D でなければならない (D の typealias Differential が別の型。E30096)。
@@ -119,6 +129,9 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                 {
                     Report(baseToken, $"{type.Name} の微分の型 {differentialName} の微分は、{differentialName} 自身でなければなりません ({differentialName} の Differential は {inner} です)。");
                 }
+
+                CheckGenericFields(type, differentiable, tokens, open, close, Report);
+
                 HashSet<string>? differentialFields = differential is null || !differential.GenericParameterTokens.IsDefaultOrEmpty
                     ? null
                     : [.. differential.Fields.SelectMany(f => f.Variables.Select(v => v.Name))];
@@ -138,7 +151,7 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
 
                     if (member is { } attribute)
                     {
-                        if (PlainType().IsMatch(typeName))
+                        if (PlainType().IsMatch(typeName) || ResourceElementTypeAnalyzer.IsResource(typeName) || IsPlainStructure(typeName))
                         {
                             Report(attribute.Name, $"[DerivativeMember] を書いたフィールドの型 ({typeName}) は、微分しない型です。");
                         }
@@ -162,6 +175,13 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                 }
             }
 
+            // 微分するインターフェイスに適合しない構造体。extension で適合させた型は除く。
+            bool IsPlainStructure(string name)
+                => byName.GetValueOrDefault(name) is { Keyword.Text: "struct" } plain && !Bases(plain, tokens, index).Any()
+                   && !root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>().Any(d => d.Tokens is [{ Text: "extension" or "__extension" }, ..] && d.Tokens.TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken).Any(t => t.Text == name || t.Kind == ShaderSyntaxKind.LessThanToken));
+
+            CheckSynthesizedMembers(compilation, program, synthesized, Report);
+
             // 関数の外の変数の [DerivativeMember]。
             foreach (VariableDeclarationSyntax global in root.Declarations.OfType<VariableDeclarationSyntax>())
             {
@@ -169,6 +189,46 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                 {
                     Report(attribute.Name, "[DerivativeMember] は、型のフィールドにだけ書けます。");
                 }
+            }
+        }
+    }
+
+    /// <summary>自分自身を <c>Differential</c> にしたジェネリックの構造体の、型引数の型のフィールド。微分した値 (<c>T.Differential</c>) を入れられない。</summary>
+    private static void CheckGenericFields(StructDeclarationSyntax type, bool differentiable, ImmutableArray<ShaderSyntaxToken> tokens, int open, int close, Action<ShaderSyntaxToken, string> report)
+    {
+        if (!differentiable || type.Keyword.Text != "struct" || type.GenericParameterTokens.IsDefaultOrEmpty)
+        {
+            return;
+        }
+
+        ShaderSyntaxToken[] body = [.. tokens.Skip(open).Take(close - open)];
+
+        // typedef V<T> Differential; と typealias Differential = V<T>;。微分の関数を自分で書いた場合は、フィールドごとの計算を作成しない。
+        int at = Array.FindIndex(body, t => t.Text == "Differential");
+
+        if (at < 2 || body.Any(t => t.Text is "dadd" or "dzero")
+            || !(body[at - 1].Text == "typealias" ? body.Skip(at + 1).Take(2).Any(t => t.Text == type.Name) : body.Take(at).Reverse().TakeWhile(t => t.Kind != ShaderSyntaxKind.SemicolonToken).Any(t => t.Text == "typedef") && body.Take(at).Reverse().TakeWhile(t => t.Text != "typedef").LastOrDefault()?.Text == type.Name))
+        {
+            return;
+        }
+
+        // where T.Differential == T を書いた型と、微分できない型引数は対象にしない。
+        ShaderSyntaxToken[] header = [.. tokens.Take(open).Reverse().TakeWhile(t => t != type.NameToken).Reverse()];
+
+        if (header.Zip(header.Skip(1)).Any(p => p.First.Text == "Differential" && p.Second.Kind == ShaderSyntaxKind.EqualsEqualsToken))
+        {
+            return;
+        }
+
+        string[] parameters = [.. SlangGenericNames.Of(type.GenericParameterTokens)
+            .Where(p => type.GenericParameterTokens.SkipWhile(t => t.Text != p).TakeWhile(t => t.Kind != ShaderSyntaxKind.CommaToken).Any(t => t.Text is "IDifferentiable" or "IFloat" or "__BuiltinFloatingPointType"))];
+
+        foreach (VariableDeclarationSyntax field in type.Fields.Where(f => parameters.Contains(f.Type.NameToken.Text) && f.Type.OpenAngle is null && !f.Type.IsPointer
+                     && !f.ModifierTokens.Concat(f.Type.ModifierTokens).Any(t => t.Text is "static" or "const" or "no_diff")))
+        {
+            foreach (VariableDeclaratorSyntax variable in field.Variables)
+            {
+                report(variable.NameToken, $"フィールド '{variable.Name}' を微分した値の型は {field.Type.NameToken.Text}.Differential なので、{type.Name} 自身を Differential にできません。Differential の宣言を削除するか、no_diff を付けてください。");
             }
         }
     }

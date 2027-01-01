@@ -12,6 +12,8 @@ namespace Shaderlyn.Rules.Slang;
 /// 適合する構造体のフィールドから別のインターフェイスに依存辺を張る。
 /// 配列・<c>Optional</c>・入れ子の構造体もたどる。
 /// 循環で値のサイズが確定しないインターフェイスは E41002、循環に戻るフィールドを持つ適合型は E41003 に相当する。
+/// slangc と同じく、エントリポイントから届くコードで使用される適合 (値をインターフェイスの型やジェネリックの型の仮引数へ渡すもの) だけを数える。
+/// 使用されない適合は動的なディスパッチの値に入らないので、循環していても値の大きさは決まる。
 /// </remarks>
 internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
 {
@@ -45,9 +47,14 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            CheckInheritance();
+            CheckEnumerations();
+
             // 構造体ごとの、フィールドからたどれるインターフェイスと、適合するインターフェイス。
             Dictionary<string, HashSet<string>> reached = structs.ToDictionary(s => s.Key, s => FieldInterfaces(s.Value, interfaces, structs), StringComparer.Ordinal);
-            Dictionary<string, string[]> conforms = structs.ToDictionary(s => s.Key, s => Bases(s.Value).Where(interfaces.ContainsKey).ToArray(), StringComparer.Ordinal);
+            Dictionary<string, string[]> declared = structs.ToDictionary(s => s.Key, s => Bases(s.Value).Where(interfaces.ContainsKey).ToArray(), StringComparer.Ordinal);
+            HashSet<string> used = UsedConformances(compilation, program, interfaces, declared);
+            Dictionary<string, string[]> conforms = declared.Where(c => used.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
 
             Dictionary<string, HashSet<string>> edges = interfaces.Keys.ToDictionary(i => i, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
 
@@ -74,6 +81,47 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            // enum E : I<E> の I が型引数を制約する場合は、E の適合を調べるために E の適合が必要になる (E40002)。
+            void CheckEnumerations()
+            {
+                foreach (EnumDeclarationSyntax enumeration in program.Tree.Root.DescendantNodesAndSelf().OfType<EnumDeclarationSyntax>().Where(e => e.NameToken is not null))
+                {
+                    ShaderSyntaxToken[] header = [.. enumeration.DescendantTokens().TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken)];
+                    int colon = Array.FindIndex(header, t => t.Kind == ShaderSyntaxKind.ColonToken);
+
+                    if (colon >= 0 && colon + 3 < header.Length && header[colon + 2].Kind == ShaderSyntaxKind.LessThanToken && header.Skip(colon + 3).Any(t => t.Text == enumeration.NameToken!.Text)
+                        && interfaces.TryGetValue(header[colon + 1].Text, out StructDeclarationSyntax? conformed)
+                        && IsConstrained(conformed))
+                    {
+                        Report(enumeration.NameToken!, $"'{enumeration.NameToken!.Text}' は、自分自身を型引数にした '{conformed.Name}' に適合できません。'{conformed.Name}' の型引数の制約を調べるために、'{enumeration.NameToken.Text}' の適合が必要になります。");
+                    }
+                }
+            }
+
+            // where T : I か <T : I> の制約を持つか。
+            bool IsConstrained(StructDeclarationSyntax type)
+            {
+                ImmutableArray<ShaderSyntaxToken> source = program.Tree.PreprocessResult.Tokens;
+                int start = source.IndexOf(type.NameToken!), end = source.IndexOf(type.OpenBrace);
+                return start >= 0 && end > start && (type.GenericParameterTokens.Any(t => t.Kind == ShaderSyntaxKind.ColonToken) || source[start..end].Any(t => t.Text == "where"));
+            }
+
+            // 自分自身を継承するインターフェイス。slangc は、循環の中で最初に宣言したものだけを報告する。
+            void CheckInheritance()
+            {
+                Dictionary<string, HashSet<string>> inherited = interfaces.ToDictionary(i => i.Key, i => Bases(i.Value).Where(interfaces.ContainsKey).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+                HashSet<string> visited = new(StringComparer.Ordinal);
+
+                foreach (string name in all.Select(s => s.NameToken!.Text).Where(n => interfaces.ContainsKey(n) && Reaches(inherited, n, n)))
+                {
+                    if (visited.Add(name))
+                    {
+                        visited.UnionWith(interfaces.Keys.Where(i => Reaches(inherited, name, i) && Reaches(inherited, i, name)));
+                        Report(interfaces[name].NameToken!, $"インターフェイス '{name}' の継承をたどると、'{name}' に戻ります。");
+                    }
+                }
+            }
+
             // 輪に入る構造体: 適合するインターフェイスへ、フィールドから戻るもの。
             HashSet<string> cyclicStructs = new(StringComparer.Ordinal);
 
@@ -97,6 +145,118 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>エントリポイントから届く関数の中で、値をインターフェイスの型かジェネリックの型の仮引数へ渡している構造体。</summary>
+    /// <remarks>エントリポイントが存在しない場合は空 (slangc もモジュールだけのコンパイルでは循環を誤りにしない)。</remarks>
+    private static HashSet<string> UsedConformances(
+        ShaderCompilation compilation,
+        AnalyzedProgram program,
+        Dictionary<string, StructDeclarationSyntax> interfaces,
+        Dictionary<string, string[]> conforms)
+    {
+        HashSet<string> used = new(StringComparer.Ordinal);
+        FunctionDeclarationSyntax[] functions = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Body is not null)];
+        HashSet<string> entryNames = [.. program.EntryPoints.Select(e => e.Name)];
+        FunctionDeclarationSyntax[] entries = [.. functions.Where(f => entryNames.Contains(f.Name) || f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))];
+
+        if (entries.Length == 0)
+        {
+            return used;
+        }
+
+        HashSet<FunctionDeclarationSyntax> reachable = [.. entries];
+
+        foreach (FunctionDeclarationSyntax entry in entries)
+        {
+            reachable.UnionWith(compilation.EnumerateCallees(entry, program, int.MaxValue).Select(c => c.Function));
+        }
+
+        ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+
+        // Optional<I> や I[] のように、インターフェイスの値を持つ型か。
+        bool HoldsInterface(string? typeName)
+            => typeName is not null && typeName.Split(['<', '>', ',', '[', ']', ' '], StringSplitOptions.RemoveEmptyEntries).Any(interfaces.ContainsKey);
+
+        void Mark(ExpressionSyntax? value)
+        {
+            if (value is InitializerListExpressionSyntax list)
+            {
+                foreach (ExpressionSyntax element in list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>())
+                {
+                    Mark(element);
+                }
+            }
+            else if (value is not null)
+            {
+                // 型が求まらない式は、式に書いた構造体の名前で判断する。
+                if (binder.GetEvaluatorFor(value).Evaluate(value) is { } type)
+                {
+                    if (conforms.ContainsKey(type))
+                    {
+                        used.Add(type);
+                    }
+                }
+                else
+                {
+                    used.UnionWith(value.DescendantTokens().Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken && conforms.ContainsKey(t.Text)).Select(t => t.Text));
+                }
+            }
+        }
+
+        foreach (FunctionDeclarationSyntax function in reachable)
+        {
+            bool returnsInterface = HoldsInterface(function.ReturnType.Name);
+
+            foreach (Shaderlyn.Core.Syntax.SyntaxNode node in function.Body!.DescendantNodesAndSelf())
+            {
+                switch (node)
+                {
+                    case ReturnStatementSyntax ret when returnsInterface:
+                        Mark(ret.Expression);
+                        break;
+                    case VariableDeclarationSyntax declaration when HoldsInterface(declaration.Type.Name):
+                        foreach (VariableDeclaratorSyntax variable in declaration.Variables)
+                        {
+                            Mark(variable.Initializer);
+                        }
+
+                        break;
+                    case AssignmentExpressionSyntax assignment when HoldsInterface(binder.GetEvaluatorFor(assignment).Evaluate(assignment.Left)):
+                        Mark(assignment.Right);
+                        break;
+                    case InvocationExpressionSyntax call:
+                        used.UnionWith(call.TypeArgumentTokens.Where(t => conforms.ContainsKey(t.Text)).Select(t => t.Text));
+
+                        if (call.TargetName is not { } name)
+                        {
+                            break;
+                        }
+
+                        ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
+
+                        foreach (FunctionDeclarationSyntax callee in compilation.GetFunctionDeclarations(name, program))
+                        {
+                            ParameterSyntax[] parameters = [.. callee.ParameterList];
+                            HashSet<string> generics = [.. callee.GenericParameterTokens.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text)];
+
+                            for (int i = 0; i < parameters.Length && i < arguments.Length; i++)
+                            {
+                                string parameterType = parameters[i].Type.Name;
+
+                                if (HoldsInterface(parameterType) || (generics.Contains(parameterType) && !conforms.ContainsKey(parameterType)))
+                                {
+                                    Mark(arguments[i]);
+                                }
+                            }
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        return used;
     }
 
     /// <summary>構造体のフィールド (入れ子の構造体のフィールドを含む) の、インターフェイス型。</summary>

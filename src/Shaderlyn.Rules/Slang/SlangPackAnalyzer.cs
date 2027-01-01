@@ -11,7 +11,7 @@ namespace Shaderlyn.Rules.Slang;
 /// <remarks>
 /// ジェネリック仮引数と <c>where</c> は構文木に含まれないため、トークン列から <c>nonempty</c> の制約と、空になりうる値の先頭・末尾の使用を調べる。
 /// </remarks>
-internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangPackAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
@@ -147,6 +147,7 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
             }
 
             CheckCountConstraints(tokens, Report);
+            CheckConstraints(program, compilation, tokens, Report);
 
             // foo() (nonempty を求める並びが実引数から空に決まる呼び出し。E30440)
             for (int i = 1; i + 1 < tokens.Length; i++)
@@ -162,6 +163,8 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            CheckMemberPacks(compilation, program, Report);
+
             // expand (x + 1) (each の無い expand。E30105) と、each の無い型の仮引数の each T (E30103)。
             for (int i = 0; i + 1 < tokens.Length; i++)
             {
@@ -169,6 +172,18 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
                     && !tokens.Skip(i + 2).Take(close - i - 2).Any(t => t.Text == "each"))
                 {
                     Report(tokens[i], "expand の式に each が存在しないので、何を広げるか決まりません。");
+                }
+            }
+
+            // expand vector<int, each __trimLast(S)> の、値の並び (let each S) を短くしたもの。型引数の中では、定数として扱われない。
+            for (int i = 2; i + 4 < tokens.Length; i++)
+            {
+                if (tokens[i].Text == "each" && (tokens[i - 1].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.LessThanToken || tokens[i - 1].Text == "expand")
+                    && tokens[i + 1].Text is "__trimFirst" or "__trimLast" && tokens[i + 2].Kind == ShaderSyntaxKind.OpenParenToken
+                    && functions.LastOrDefault(f => i > f.Start && i < f.End) is { Start: var start } owner && owner.Packs is not null
+                    && Enumerable.Range(Math.Max(0, start - 80), Math.Min(80, start)).Any(j => tokens[j].Text == "let" && tokens[j + 1].Text == "each" && tokens[j + 2].Text == tokens[i + 3].Text))
+                {
+                    Report(tokens[i], $"値の並び '{tokens[i + 3].Text}' に {tokens[i + 1].Text} を適用した結果は、expand の型引数に使用できません。");
                 }
             }
 

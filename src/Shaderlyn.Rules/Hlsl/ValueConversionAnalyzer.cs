@@ -4,7 +4,9 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl.Parsing;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Slang;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
@@ -61,6 +63,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         ConditionMap conditions = compilation.GetConditionMap();
 
         Dictionary<AnalyzedProgram, ProgramStructs> structsByProgram = [];
+        FxcReachability fxc = new(compilation);
+        Dictionary<(AnalyzedProgram, HlslCompiler), HlslReturnFlow> flows = [];
 
         foreach ((DeclarationSyntax declaration, AnalyzedProgram program) in compilation.EnumerateRuleDeclarations())
         {
@@ -76,22 +80,106 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            if (declaration is not FunctionDeclarationSyntax { Body: not null } function)
+            // HLSL と Slang は、関数の外の変数の初期化子 (Slang はフィールドも) と既定の引数にも、関数の中と同じ型変換を検査する。
+            if (compilation.IsSlang || program.Tree.Language is HlslLanguageOptions)
+            {
+                AnalyzeOutsideFunctions(context, compilation, program, conditions, declaration, structs, reported);
+            }
+
+            foreach (FunctionDeclarationSyntax function in FunctionsIn(declaration, program))
+            {
+                // FXC は、エントリポイントから届かない関数の値を返さない経路を誤りにしない (DXC は誤りにする)。
+                if (fxc.IsCompiled(program, function))
+                {
+                    AnalyzeReturnPaths(context, compilation, program, function, flows, reported);
+                }
+
+                AnalyzeFunction(
+                    context, compilation, program, conditions, compilation.GetExpressionTypeBinder(program), function, structs, reported);
+            }
+        }
+
+        HashSet<(string, int)> rejected = compilation.Environment is Shaderlyn.Semantics.Environments.SlangEnvironment { Target: "spirv" or "glsl" or "wgsl" }
+            ? [.. compilation.Programs.SelectMany(p => FindCalledFunctions(compilation, p)).Select(f => f.NameToken.GetLocation()).OfType<Location>().Select(l => (l.FilePath, l.Span.Start))]
+            : [];
+
+        foreach (Diagnostic diagnostic in reported.BuildConditional())
+        {
+            // glslang と slangc (E41010) は値を返さない経路を許容するため、警告にする。slangc は、SPIR-V・GLSL・WGSL に含まれる関数だけを誤りにする (E41009)。
+            context.ReportDiagnostic((compilation.IsGlsl || compilation.IsSlang) && diagnostic.Descriptor == HlslRuleDescriptors.MissingReturn && !rejected.Contains((diagnostic.Location.FilePath, diagnostic.Location.Span.Start))
+                ? diagnostic.WithSeverity(DiagnosticSeverity.Warning)
+                : diagnostic);
+        }
+    }
+
+    /// <summary>エントリポイントから確実に呼び出され、ジェネリックの仮引数とコンパイル先の分岐を使用しない関数。</summary>
+    private static IEnumerable<FunctionDeclarationSyntax> FindCalledFunctions(ShaderCompilation compilation, AnalyzedProgram program)
+    {
+        Slang.SlangExecutedCode executed = new(compilation, program);
+        Dictionary<(FunctionDeclarationSyntax, int), bool> reached = [];
+
+        bool IsReached(FunctionDeclarationSyntax function, int depth)
+        {
+            if (!reached.TryGetValue((function, depth), out bool result))
+            {
+                result = executed.IsCalled(function, caller => depth < 8 && IsReached(caller, depth + 1));
+                reached.Add((function, depth), result);
+            }
+
+            return result;
+        }
+
+        return program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
+            .Where(f => f.Body is { } body && IsReached(f, 0)
+                        && !body.DescendantTokens().Any(t => t.Text is "__target_switch" or "__stage_switch" or "__intrinsic_asm" or "throw" or "spirv_asm" || f.GenericParameterTokens.Any(g => g.Text == t.Text)));
+    }
+
+    /// <summary>宣言に含まれる、本体を持つ関数を列挙する。HLSL と Slang では、構造体のメソッドと名前空間・template の中の関数を含む。</summary>
+    private static IEnumerable<FunctionDeclarationSyntax> FunctionsIn(DeclarationSyntax declaration, AnalyzedProgram program)
+    {
+        if (declaration is FunctionDeclarationSyntax { Body: not null } function)
+        {
+            return [function];
+        }
+
+        // 関数の中の構造体のメソッドは、囲む関数と一緒に検査する。
+        return program.Tree.Language is HlslLanguageOptions or SlangLanguageOptions
+            ? declaration.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
+                .Where(f => f.Body is not null && !f.Ancestors().OfType<FunctionDeclarationSyntax>().Any())
+            : [];
+    }
+
+    /// <summary>関数の外の変数とフィールドの初期化子、既定の引数を検査する。</summary>
+    private static void AnalyzeOutsideFunctions(
+        SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
+        AnalyzedProgram program,
+        ConditionMap conditions,
+        DeclarationSyntax declaration,
+        ProgramStructs structs,
+        ReportedLocations reported)
+    {
+        ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+
+        foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
+        {
+            if (node is not ShaderSyntaxNode { } written || !compilation.IsReportable(written))
             {
                 continue;
             }
 
-            AnalyzeReturnPaths(context, compilation, program, function, reported);
-            AnalyzeFunction(
-                context, compilation, program, conditions, compilation.GetExpressionTypeBinder(program), function, structs, reported);
-        }
+            switch (node)
+            {
+                // template の引数で決まる型は特定できない。
+                case VariableDeclarationSyntax variable when !variable.Ancestors().Any(a => a is FunctionDeclarationSyntax or TemplateDeclarationSyntax)
+                                                             && (compilation.IsSlang || variable.Parent is not StructDeclarationSyntax):
+                    AnalyzeInitializers(context, compilation, program, conditions, binder, variable, structs.For(variable, conditions), reported);
+                    break;
 
-        foreach (Diagnostic diagnostic in reported.BuildConditional())
-        {
-            // glslang と slangc (E41010) は値を返さない経路を許容するため、警告にする。
-            context.ReportDiagnostic((compilation.IsGlsl || compilation.IsSlang) && diagnostic.Descriptor == HlslRuleDescriptors.MissingReturn
-                ? diagnostic.WithSeverity(DiagnosticSeverity.Warning)
-                : diagnostic);
+                case ParameterSyntax { DefaultValue: { } value and not InitializerListExpressionSyntax, IsArray: false } parameter when !parameter.Ancestors().OfType<TemplateDeclarationSyntax>().Any():
+                    Check(context, conditions, binder, value, parameter.Type.Name, $"{parameter.Type.Name} の仮引数 '{parameter.Name}'", reported);
+                    break;
+            }
         }
     }
 
@@ -106,6 +194,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         ProgramStructs structs,
         ReportedLocations reported)
     {
+        StructDeclarationSyntax[] locals = [.. function.DescendantNodesAndSelf().OfType<LocalDeclarationStatementSyntax>().Select(s => s.Declaration).OfType<StructDeclarationSyntax>().Where(s => s.Name.Length > 0)];
+
         foreach (SyntaxNode node in function.DescendantNodesAndSelf())
         {
             if (!compilation.IsReportable((ShaderSyntaxNode)node))
@@ -116,7 +206,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             switch (node)
             {
                 case VariableDeclarationSyntax declaration:
-                    AnalyzeInitializers(context, compilation, program, conditions, binder, declaration, structs.For(declaration, conditions), reported);
+                    AnalyzeInitializers(context, compilation, program, conditions, binder, declaration, WithLocalStructures(structs.For(declaration, conditions), locals, declaration), reported);
                     break;
 
                 case AssignmentExpressionSyntax assignment:
@@ -124,7 +214,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                     break;
 
                 // ローカル構造体のメソッドは、外側の関数とは戻り値の型が異なりうる。
-                case ReturnStatementSyntax statement when ReferenceEquals(statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault(), function):
+                case ReturnStatementSyntax statement when ReferenceEquals(statement.FirstAncestorOrDefault<FunctionDeclarationSyntax>(), function):
                     AnalyzeReturn(context, conditions, binder, function, statement, reported);
                     break;
 
@@ -134,12 +224,63 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>宣言から参照できる、関数の中で宣言した構造体を加える。同じ名前の構造体を 2 つ以上参照できる場合は、どれを指すかを特定できないため除く。</summary>
+    private static IReadOnlyDictionary<string, StructDeclarationSyntax> WithLocalStructures(
+        IReadOnlyDictionary<string, StructDeclarationSyntax> structs, StructDeclarationSyntax[] locals, VariableDeclarationSyntax declaration)
+    {
+        if (locals.Length == 0)
+        {
+            return structs;
+        }
+
+        Dictionary<string, StructDeclarationSyntax> visible = new(structs, StringComparer.Ordinal);
+
+        foreach (IGrouping<string, StructDeclarationSyntax> named in locals.Where(s => s.Parent?.Parent is { } block && declaration.Ancestors().Contains(block)).GroupBy(s => s.Name, StringComparer.Ordinal))
+        {
+            _ = visible.Remove(named.Key);
+
+            if (named.Count() == 1)
+            {
+                visible.Add(named.Key, named.First());
+            }
+        }
+
+        return visible;
+    }
+
+    /// <summary>template の関数のうち、実体化されるか、戻り値の型が void になるかを特定できないもの。</summary>
+    /// <remarks>DXC は、呼び出されて実体化された template の関数だけについて、値を返さない経路を検査する。</remarks>
+    private static bool IsUnverifiableTemplate(AnalyzedProgram program, FunctionDeclarationSyntax function)
+    {
+        TemplateDeclarationSyntax[] templates = [.. function.Ancestors().OfType<TemplateDeclarationSyntax>()];
+
+        if (templates.Length == 0)
+        {
+            return false;
+        }
+
+        if (!function.ReturnType.QualifierTokens.IsEmpty
+            || !function.ReturnType.NestedTypeTokens.IsEmpty
+            || templates.Any(t => t.ParameterNames.Contains(function.ReturnType.Name)))
+        {
+            return true;
+        }
+
+        FunctionDeclarationSyntax[] sameName = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Name == function.Name)];
+
+        return sameName.Length != 1
+            || !program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(i =>
+                (i.TargetName ?? (i.Target as MemberAccessExpressionSyntax)?.Name) == function.Name
+                && !i.Ancestors().OfType<TemplateDeclarationSyntax>().Any());
+    }
+
     /// <summary>別々の構成に属する return を同時に評価すると、値を返さない経路を見逃す。</summary>
     private static void AnalyzeReturnPaths(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
         AnalyzedProgram program,
         FunctionDeclarationSyntax function,
+        Dictionary<(AnalyzedProgram, HlslCompiler), HlslReturnFlow> flows,
         ReportedLocations reported)
     {
         string returnType = function.ReturnType.Name;
@@ -149,7 +290,10 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             || function.NameToken.GetLocation() is not { } location
             || ReachesErrorInside(program, body)
             // Slang では __return_val への書き込みで戻り値を指定できる。
-            || (compilation.IsSlang && body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == "__return_val")))
+            || (compilation.IsSlang && body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == "__return_val"))
+            // auto の関数に値を返す return が無ければ、戻り値の型は void になる (DXC)。
+            || (program.Tree.Language is HlslLanguageOptions && IsUnverifiableTemplate(program, function))
+            || (returnType == "auto" && !body.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Any(statement => statement.Expression is not null)))
         {
             return;
         }
@@ -165,7 +309,37 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (FindConfigurationsWithoutReturn(compilation, program, function, body) is not { } missing)
+        SymbolCondition? found;
+        string suffix = string.Empty;
+
+        // 到達する経路の規則は、Slang と DXC で同じである (slangc 2026.19)。
+        if (program.Tree.Language is HlslLanguageOptions or SlangLanguageOptions)
+        {
+            HlslCompilerSet compilers = program.Tree.Language is HlslLanguageOptions language ? HlslCompilerSets.Of(language) : HlslCompilerSet.Dxc;
+            SymbolCondition? FindFor(HlslCompiler compiler)
+            {
+                if (!flows.TryGetValue((program, compiler), out HlslReturnFlow? flow))
+                {
+                    flow = flows[(program, compiler)] = new HlslReturnFlow(compilation, program, compiler);
+                }
+
+                return FindConfigurationsWithoutReturn(compilation, program, function, body, conditionOf => flow.ReachesEnd(body, conditionOf));
+            }
+
+            bool dxc = compilers.HasFlag(HlslCompilerSet.Dxc);
+            found = FindFor(dxc ? HlslCompiler.Dxc : HlslCompiler.Fxc);
+
+            if (found is not null && dxc && compilers.HasFlag(HlslCompilerSet.Fxc) && FindFor(HlslCompiler.Fxc) is null)
+            {
+                suffix = HlslCompilerSet.Dxc.Suffix(compilers);
+            }
+        }
+        else
+        {
+            found = FindConfigurationsWithoutReturn(compilation, program, function, body, conditionOf => ControlFlow.ExitCondition(body, conditionOf).Negate());
+        }
+
+        if (found is not { } missing)
         {
             return;
         }
@@ -178,7 +352,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             HlslRuleDescriptors.MissingReturn,
             location,
             $"{name}\u0001{returnType}",
-            when => [name, returnType, when.IsAlways ? string.Empty : $" (構成：{when} のとき)"]);
+            when => [name, returnType, (when.IsAlways ? string.Empty : $" (構成：{when} のとき)") + suffix]);
     }
 
     /// <summary>#error に到達した構成はコンパイルできないため、戻り値の欠落を報告しない (Unreal の PostfilterInput)。</summary>
@@ -201,17 +375,21 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="program">関数がある木。</param>
     /// <param name="function">関数。関数自身が存在しない構成は数えない。</param>
     /// <param name="body">関数の本体。</param>
+    /// <param name="reachesEnd">文の出現条件を返す関数を受け取り、値を返さずに末尾へ到達する条件を求める関数。</param>
     /// <returns>そういう構成の条件。どの構成でも必ず返すなら <see langword="null"/>。</returns>
     private static SymbolCondition? FindConfigurationsWithoutReturn(
         ShaderCompilation compilation,
         AnalyzedProgram program,
         FunctionDeclarationSyntax function,
-        BlockStatementSyntax body)
+        BlockStatementSyntax body,
+        Func<Func<ShaderSyntaxNode, SymbolCondition>, SymbolCondition> reachesEnd)
     {
+        SymbolCondition? WithoutConditions() => reachesEnd(static _ => SymbolCondition.Always).IsNever ? null : SymbolCondition.Always;
+
         // 出現条件は既定の木を基準とする。バリアントの木は展開済みの構成としてそのまま判定する。
         if (!program.EnabledSymbols.IsDefaultOrEmpty)
         {
-            return ControlFlow.AlwaysExits(body) ? null : SymbolCondition.Always;
+            return WithoutConditions();
         }
 
         ConditionMap conditions = compilation.GetConditionMap();
@@ -221,12 +399,12 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         SymbolCondition scope = compilation.GetEffectiveCondition(function.ReturnType, program)
             .And(compilation.GetTreeConfiguration(program))
             .And(program.AnalyzedCondition);
-        SymbolCondition exits = ControlFlow.ExitCondition(body, statement => compilation.GetEffectiveCondition(statement, program));
-        SymbolCondition missing = scope.And(exits.Negate());
+        SymbolCondition ends = reachesEnd(statement => compilation.GetEffectiveCondition(statement, program));
+        SymbolCondition missing = scope.And(ends);
 
         if (scope.IsUnknown || missing.IsUnknown)
         {
-            return ControlFlow.AlwaysExits(body) ? null : SymbolCondition.Always;
+            return WithoutConditions();
         }
 
         if (!conditions.IsPossible(missing))
@@ -234,7 +412,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return null;
         }
 
-        if (!conditions.IsPossible(scope.And(exits)))
+        if (!conditions.IsPossible(scope.And(ends.Negate())))
         {
             return SymbolCondition.Always;
         }
@@ -309,6 +487,15 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                             HlslRuleDescriptors.InitializerCountMismatch, mismatchLocation, mismatch.What, mismatch.Wrote, mismatch.Need, string.Empty));
                     }
 
+                    continue;
+                }
+
+                // Slang は、1 つの行列から、行と列の少ない行列を初期化できる。
+                if (compilation.IsSlang && !variable.IsArray && list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().ToArray() is [var only]
+                    && binder.TypeSystem.TryDescribeNumeric(declaration.Type.Name, out ShaderNumericShape matrix) && matrix.Kind == ShaderNumericKind.Matrix
+                    && binder.TypeSystem.TryDescribeNumeric(binder.GetEvaluatorFor(only).Evaluate(only), out ShaderNumericShape larger)
+                    && Slang.SlangShapeConversion.IsConvertible(larger, matrix) is not false)
+                {
                     continue;
                 }
 
@@ -431,11 +618,18 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         ReportedLocations reported)
     {
         ConditionMap conditions = compilation.GetConditionMap();
-        SymbolCondition declared = conditions.GetCondition(declaration);
+        SymbolCondition writtenAt = conditions.GetCondition(declaration);
+        SymbolCondition declared = writtenAt;
+
+        // 選んだ構造体が存在しない構成では、別の写しが使用されるため、メンバーを数えられない。
+        foreach (StructDeclarationSyntax structure in StructuresOf(declaration.Type.Name, structs, []))
+        {
+            declared = declared.And(ConditionOf(structure, conditions));
+        }
 
         if (declared.IsUnknown
             || CountRequiredComponents(compilation.TypeSystem, conditions, binder, declaration, variable, structs) is not { } required
-            || CountWrittenComponents(conditions, binder, list) is not { } written
+            || CountWrittenComponents(conditions, binder, compilation.IsSlang || program.Tree.Language is not Shaderlyn.Hlsl.Parsing.HlslLanguageOptions ? null : new HlslAggregateTypes(compilation, program), list) is not { } written
             || list.GetLocation() is not { } location
             || reported.Contains(location))
         {
@@ -473,7 +667,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
 
         // 構成ごとの複製はソース位置が同じなので、対象を区別できるように診断に条件を付ける。
-        SymbolCondition shown = conditions.Simplify(failed == considered ? declared : mismatched);
+        SymbolCondition shown = conditions.Simplify(failed == considered ? writtenAt : mismatched);
         string where = shown.IsAlways ? string.Empty : $" (構成：{shown} のとき)";
 
         reported.Add(location);
@@ -581,6 +775,42 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         // シンボルを名前の順にビットとした数で比べる。有効なシンボルのうち、片方にしか無い名前の最も後ろのものが後の側にある。
         static bool ComesFirst(ImmutableHashSet<string> enabled, ImmutableHashSet<string> other)
             => enabled.SymmetricExcept(other).Max(StringComparer.Ordinal) is { } last && other.Contains(last);
+    }
+
+    /// <summary>構造体と、いずれかのフィールドが存在する条件。</summary>
+    /// <remarks>フィールドの型のマクロが構成ごとに異なると、同じ位置の写しがフィールドを条件ごとに分けて持ち、構造体の条件だけでは区別できない (Unity の <c>real</c>)。</remarks>
+    private static SymbolCondition ConditionOf(StructDeclarationSyntax structure, ConditionMap conditions)
+    {
+        SymbolCondition present = conditions.GetCondition(structure);
+        SymbolCondition fields = SymbolCondition.Never;
+        bool hasField = false;
+
+        foreach (VariableDeclarationSyntax field in structure.Fields)
+        {
+            hasField = true;
+            fields = fields.Or(conditions.GetCondition(field));
+
+            if (fields.IsAlways || fields.IsUnknown)
+            {
+                return present;
+            }
+        }
+
+        return hasField ? present.And(fields) : present;
+    }
+
+    /// <summary>型の成分を数えるときに参照する構造体。基底とフィールドの構造体も含む。</summary>
+    private static HashSet<StructDeclarationSyntax> StructuresOf(string typeName, IReadOnlyDictionary<string, StructDeclarationSyntax> structs, HashSet<StructDeclarationSyntax> found)
+    {
+        if (structs.TryGetValue(typeName, out StructDeclarationSyntax? structure) && found.Add(structure))
+        {
+            foreach (string inner in structure.Fields.Where(f => !f.HasModifier("static")).Select(f => f.Type.Name).Append(structure.BaseTypeName).OfType<string>())
+            {
+                StructuresOf(inner, structs, found);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>代入先が必要とする成分の個数を求める。</summary>
@@ -691,10 +921,26 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return counts;
         }
 
-        if (depth >= MaxStructDepth || !structs.TryGetValue(typeName, out StructDeclarationSyntax? structure))
+        return structs.TryGetValue(typeName, out StructDeclarationSyntax? structure)
+            ? CountStructureComponents(types, conditions, binder, structure, structs, depth)
+            : null;
+    }
+
+    /// <summary>構造体 1 つの成分の個数を、出現条件ごとに求める。求められない場合は <see langword="null"/>。</summary>
+    private static Dictionary<SymbolCondition, int>? CountStructureComponents(
+        ShaderTypeSystem types,
+        ConditionMap conditions,
+        ExpressionTypeBinder binder,
+        StructDeclarationSyntax structure,
+        IReadOnlyDictionary<string, StructDeclarationSyntax> structs,
+        int depth)
+    {
+        if (depth >= MaxStructDepth)
         {
             return null;
         }
+
+        Dictionary<SymbolCondition, int> counts = [];
 
         // 基底構造体のフィールドを先に数える。基底を解決できない場合、派生型の成分数も不明。
         if (structure.BaseTypeName is { } baseName)
@@ -710,8 +956,21 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        foreach (VariableDeclarationSyntax field in structure.Fields)
+        foreach (DeclarationSyntax field in structure.Members)
         {
+            // struct { … } s; のように、型の宣言に続けて書いたメンバーも数える。
+            ImmutableArray<VariableDeclaratorSyntax> members = field switch
+            {
+                VariableDeclarationSyntax variables when !variables.HasModifier("static") => [.. variables.Variables],
+                StructDeclarationSyntax inline => [.. inline.Declarators.Select(d => d.ToNodeOrToken().Node).OfType<VariableDeclaratorSyntax>()],
+                _ => [],
+            };
+
+            if (members.IsEmpty)
+            {
+                continue;
+            }
+
             SymbolCondition condition = conditions.GetCondition(field);
 
             if (condition.IsUnknown)
@@ -719,12 +978,14 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 return null;
             }
 
-            if (CountElementComponents(types, conditions, binder, field.Type.Name, structs, depth + 1) is not { } perMember)
+            if ((field is StructDeclarationSyntax nested
+                    ? CountStructureComponents(types, conditions, binder, nested, structs, depth + 1)
+                    : CountElementComponents(types, conditions, binder, ((VariableDeclarationSyntax)field).Type.Name, structs, depth + 1)) is not { } perMember)
             {
                 return null;
             }
 
-            foreach (VariableDeclaratorSyntax member in field.Variables)
+            foreach (VariableDeclaratorSyntax member in members)
             {
                 // 長さは構成ごとに求める (条件ごとの定数)。値の条件は個数の条件に掛ける。
                 ImmutableArray<ConstantChoice> lengths = member.IsArray
@@ -750,12 +1011,14 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// <summary>波括弧の中に書かれた成分の個数を数える。</summary>
     /// <param name="conditions">ノードの出現条件。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="aggregates">構造体と配列の成分を数える仕組み。HLSL 以外では <see langword="null"/>。</param>
     /// <param name="list">対象の初期化子リスト。</param>
     /// <returns>出現条件ごとの個数。1 つでも型が分からない要素があれば <see langword="null"/>。</returns>
     /// <remarks>代入先のメンバーと同じく、条件ごとに分けて数える。</remarks>
     private static Dictionary<SymbolCondition, int>? CountWrittenComponents(
         ConditionMap conditions,
         ExpressionTypeBinder binder,
+        HlslAggregateTypes? aggregates,
         InitializerListExpressionSyntax list)
     {
         Dictionary<SymbolCondition, int> counts = [];
@@ -776,7 +1039,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
             if (element is InitializerListExpressionSyntax nested)
             {
-                if (CountWrittenComponents(conditions, binder, nested) is not { } inner)
+                if (CountWrittenComponents(conditions, binder, aggregates, nested) is not { } inner)
                 {
                     return null;
                 }
@@ -790,7 +1053,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            if (binder.CountComponents(element) is not { } written)
+            if ((binder.CountComponents(element) ?? aggregates?.CountComponents(element)) is not { } written)
             {
                 return null;
             }
@@ -921,7 +1184,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>型システムはファイル全体の拡張を参照するため、使用箇所で GL_EXT_shader_implicit_conversions が有効かも確認する。</summary>
-    private static bool IsConvertibleAt(ExpressionTypeBinder binder, string? valueType, string? targetType, ShaderSyntaxNode at)
+    internal static bool IsConvertibleAt(ExpressionTypeBinder binder, string? valueType, string? targetType, ShaderSyntaxNode at)
         => binder.TypeSystem.IsConvertible(valueType, targetType)
            && !(binder.TypeSystem is GlslTypeSystem glsl && glsl.NeedsImplicitConversionsExtension(valueType, targetType)
                 && at.DescendantTokens().FirstOrDefault() is { } token
@@ -1090,6 +1353,24 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
+        // Slang の __init は、作成する構造体か、それから派生した構造体の値を返せる。
+        if (binder.TypeSystem is SlangTypeSystem && function.Name == "__init")
+        {
+            StructDeclarationSyntax? owner = function.FirstAncestorOrDefault<StructDeclarationSyntax>();
+
+            if (owner is not null
+                && !owner.DescendantTokens().Any(t => t.Text == "__implicit_conversion")
+                && binder.GetEvaluatorFor(value).Evaluate(value) is { } created
+                && created != owner.Name
+                && (binder.TypeSystem.TryDescribeNumeric(created, out _) || (binder.IsStructType(created) && binder.IsDerivedFrom(created, owner.Name) is false))
+                && reported.Add(location))
+            {
+                Report(context, function.Name, owner.Name, $"{created} を返しています", location);
+            }
+
+            return;
+        }
+
         if (isVoid)
         {
             // Slang は void 関数で void の式を返せる。
@@ -1099,9 +1380,26 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
+            string suffix = string.Empty;
+
+            // DXC は void の関数で void の式を返せる。型を特定できない呼び出しも、void の可能性がある。
+            if (binder.Program.Tree.Language is HlslLanguageOptions language
+                && HlslCompilerSets.Of(language) is var compilers
+                && compilers.HasFlag(HlslCompilerSet.Dxc)
+                && binder.GetEvaluatorFor(value).Evaluate(value) is var valueOfVoid
+                && (valueOfVoid == VoidTypeName || (valueOfVoid is null && value is InvocationExpressionSyntax)))
+            {
+                if (valueOfVoid is null || !compilers.HasFlag(HlslCompilerSet.Fxc))
+                {
+                    return;
+                }
+
+                suffix = HlslCompilerSet.Fxc.Suffix(compilers);
+            }
+
             if (reported.Add(location))
             {
-                Report(context, function.Name, returnType, "値を返しています", location);
+                Report(context, function.Name, returnType, "値を返しています" + suffix, location);
             }
 
             return;
@@ -1212,7 +1510,9 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
         foreach (StructDeclarationSyntax structure in program.Structs)
         {
-            if (structure.Name.Length > 0 && compilation.IsReportable(structure))
+            // 構文木にしなかったメンバー (名前の無いビットフィールド int : 0; など) を持つ構造体は、初期化子の要素の数が決まらない。
+            // DXC は名前の無いビットフィールドも初期化子の要素として数える。
+            if (structure.Name.Length > 0 && compilation.IsReportable(structure) && !structure.Members.Any(m => m is IncompleteDeclarationSyntax incomplete && incomplete.Tokens.Any(t => t.Kind != ShaderSyntaxKind.SemicolonToken)))
             {
                 if (structs.TryGetValue(structure.Name, out StructDeclarationSyntax? earlier))
                 {
@@ -1296,7 +1596,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         {
             if (!_present.TryGetValue(structure, out SymbolCondition present))
             {
-                present = conditions.GetCondition(structure);
+                present = ConditionOf(structure, conditions);
                 _present[structure] = present;
             }
 

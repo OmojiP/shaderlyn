@@ -1,9 +1,12 @@
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Preprocessing;
+using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Rules;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Conditional;
 
 namespace Shaderlyn.Unity.Rules;
 
@@ -33,6 +36,7 @@ internal sealed class PragmaOnceAnalyzer : SemanticRuleAnalyzer
 
         // 同じファイルが Pass ごとに取り込まれる。位置で 1 つにまとめる。
         HashSet<(string File, int Start)> reported = [];
+        Dictionary<string, string> repeated = FindRepeatedDeclarations(compilation);
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
@@ -48,8 +52,50 @@ internal sealed class PragmaOnceAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                context.ReportDiagnostic(Diagnostic.Create(UnityRuleDescriptors.PragmaOnceIgnored, location));
+                context.ReportDiagnostic(repeated.TryGetValue(location.FilePath, out string? name)
+                    ? Diagnostic.Create(UnityRuleDescriptors.PragmaOnceIgnored, location, $"このファイルは 2 度取り込まれるため、'{name}' が再定義のエラーになります。").WithSeverity(DiagnosticSeverity.Error)
+                    : Diagnostic.Create(UnityRuleDescriptors.PragmaOnceIgnored, location, "このファイルを 2 度取り込むと、中の宣言が再定義のエラーになります。"));
             }
         }
+    }
+
+    /// <summary>1 つのコードに、同じ位置の宣言が 2 つ以上含まれるファイルと、その宣言の名前を集める。</summary>
+    private static Dictionary<string, string> FindRepeatedDeclarations(ShaderCompilation compilation)
+    {
+        Dictionary<string, string> repeated = new(StringComparer.Ordinal);
+        ConditionMap conditions = compilation.GetConditionMap();
+
+        foreach (AnalyzedProgram program in compilation.Programs)
+        {
+            Dictionary<(string File, int Start), SymbolCondition> seen = [];
+
+            foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
+            {
+                string? name = declaration switch
+                {
+                    FunctionDeclarationSyntax { IsDefinition: true } function => function.Name,
+                    StructDeclarationSyntax structure => structure.Name,
+                    _ => null,
+                };
+
+                if (name is not { Length: > 0 } || declaration.GetLocation() is not { } location || !compilation.IsUserFile(location.FilePath))
+                {
+                    continue;
+                }
+
+                SymbolCondition condition = conditions.GetCondition(declaration);
+                (string File, int Start) key = (location.FilePath, location.Span.Start);
+
+                // 2 つの宣言が別の構成のものなら、再定義にならない。
+                if (seen.TryGetValue(key, out SymbolCondition other) && !condition.IsUnknown && !other.IsUnknown && conditions.IsPossible(condition.And(other)))
+                {
+                    repeated.TryAdd(location.FilePath, name);
+                }
+
+                seen[key] = condition;
+            }
+        }
+
+        return repeated;
     }
 }

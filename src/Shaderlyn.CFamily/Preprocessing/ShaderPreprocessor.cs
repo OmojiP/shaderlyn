@@ -39,11 +39,12 @@ internal sealed partial class ShaderPreprocessor
         _expander = new MacroExpander(_table, _space, options, IsUserFile, HoldsByDefault, _records.Diagnostics.Add)
         {
             OnConstantMacro = _records.ConstantMacros.Add,
+            OnFallbackMacro = _records.FallbackMacroUses.Add,
             OnValueSymbol = _records.ValueSymbols.Add,
             OnTooManyChoices = _records.SymbolsToFix.Add,
             OnConditionName = _records.ConditionalIdentifiers.Add,
         };
-        _conditions = new ConditionReader(_expander, _space, options.GlslRules);
+        _conditions = new ConditionReader(_expander, _space, options);
     }
 
     /// <summary>ソーステキストを前処理する。</summary>
@@ -72,6 +73,7 @@ internal sealed partial class ShaderPreprocessor
 
     private PreprocessResult CreateResult(NodeSequence nodes)
     {
+        RemoveUnconditionalRedefinitions();
         AddWholeRecords();
         UnitNormalizer normalizer = new(_space, CompiledConfigurations());
         ConditionalOutput output = ConditionalOutput.Create(normalizer.Normalize(nodes), _space);
@@ -101,6 +103,8 @@ internal sealed partial class ShaderPreprocessor
             declined)
         {
             InactiveRegions = [.. _records.InactiveRegions],
+            UserHeaderInactiveRegions = [.. _records.UserHeaderInactiveRegions],
+            FallbackMacroUses = [.. _records.FallbackMacroUses],
             IgnoredPragmas = ignoredPragmas,
             RecordedDirectives = output.Directives,
             UndefinedConditionIdentifiers = [.. _records.UndefinedConditionIdentifiers],
@@ -192,6 +196,7 @@ internal sealed partial class ShaderPreprocessor
         return new MacroDefinition(name, nameToken, isFunctionLike: false, [], isVariadic: false, [.. body])
         {
             IsSymbolValue = isSymbolValue,
+            IsCallSiteText = !isSymbolValue && _options.CallSiteMacros.Contains(name),
         };
     }
 
@@ -251,6 +256,7 @@ internal sealed partial class ShaderPreprocessor
 
         ShaderPreprocessor whole = new(_options with { BothBranchSymbols = _options.DeclaredSymbols.Union(_options.BothBranchSymbols), IncludeCache = null });
         whole.CollectBranches(_root!);
+        whole.RemoveUnconditionalRedefinitions();
 
         // 同時に有効なときだけ起きる再定義は、この木では見つからない。
         _records.Diagnostics.AddRange(whole._records.Diagnostics

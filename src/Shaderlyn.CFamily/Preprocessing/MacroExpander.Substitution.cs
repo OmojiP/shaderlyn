@@ -44,7 +44,19 @@ internal sealed partial class MacroExpander
 
             if (i + 2 < body.Length && body[i + 1].Kind == ShaderSyntaxKind.HashHashToken)
             {
-                result.AddRange(PasteChain(body, bindings, callSite, ref i));
+                // 利用者のマクロの連結で作った名前は、どの定義にも書かれていないため、呼び出し位置を報告する。
+                bool isOwn = token.MacroDefinitionSpan is not null && _isUserFile(callSite.Source.FilePath);
+
+                foreach (ShaderSyntaxToken pasted in PasteChain(body, bindings, callSite, ref i))
+                {
+                    if (isOwn && pasted.IsFromMacroExpansion && pasted.Kind == ShaderSyntaxKind.IdentifierToken)
+                    {
+                        argumentSpans[result.Count] = callSite.Span;
+                    }
+
+                    result.Add(pasted);
+                }
+
                 continue;
             }
 
@@ -319,6 +331,23 @@ internal sealed partial class MacroExpander
         bool ownCallSite = _isUserFile(callSite.Source.FilePath);
 
         return [.. tokens.Select(t => t.RelocateToMacroCallSite(callSite.Source, callSite.Span, ownCallSite))];
+    }
+
+    /// <summary>設定で与えたマクロの本体を、呼び出し位置に書かれたトークンとして返す。</summary>
+    private ImmutableArray<ShaderSyntaxToken> WriteAtCallSite(ImmutableArray<ShaderSyntaxToken> body, ShaderSyntaxToken callSite)
+    {
+        if (!_isUserFile(callSite.Source.FilePath))
+        {
+            return RelocateTokens(body, callSite);
+        }
+
+        TextSpan? written = callSite.MacroArgumentSpan ?? (callSite.IsFromMacroExpansion ? null : callSite.Span);
+
+        return
+        [
+            .. body.Select(token => token.RelocateToMacroCallSite(callSite.Source, callSite.Span, argumentSpan: written))
+                .Select(token => callSite is { MacroDefinitionSpan: { } span, MacroDefinitionSource: { } source } ? token.WithMacroDefinitionSpan(span, source) : token),
+        ];
     }
 
     /// <summary>利用者のファイルに書かれたマクロの本体のトークンに、本体での位置を付けて返す。</summary>

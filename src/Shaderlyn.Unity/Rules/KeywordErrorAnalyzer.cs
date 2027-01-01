@@ -6,15 +6,14 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>キーワードの構成が <c>#error</c> に到達することを報告する (UN0103)。</summary>
+/// <summary>Unity がコンパイルする構成が <c>#error</c> に到達することを報告する (UN0103)。</summary>
 /// <remarks>
 /// <para>
 /// Unity は <c>multi_compile</c> / <c>shader_feature</c> で宣言したキーワードの構成をすべてコンパイルするので、
 /// 到達すればコンパイルに失敗する。Unreal や汎用の HLSL と違い、誤りとして伝える。
 /// </para>
 /// <para>
-/// どの構成でも到達するもの (条件が常に真) は、解析のマクロの状態が実際と違うためのことが多いので、
-/// ここでは伝えず CF0104 (情報) に任せる。
+/// どの構成でも到達するものは、マクロがすべて特定できている場合だけ報告する。それ以外は CF0104 (情報) が伝える。
 /// </para>
 /// </remarks>
 internal sealed class KeywordErrorAnalyzer : SemanticRuleAnalyzer
@@ -32,7 +31,7 @@ internal sealed class KeywordErrorAnalyzer : SemanticRuleAnalyzer
 
         foreach (ErrorConfigurationAnalyzer.ErrorConfigurationReport report in ErrorConfigurationAnalyzer.Describe(compilation))
         {
-            if (report.Condition.IsAlways)
+            if (report.Condition.IsAlways && !report.KnowsAllMacros)
             {
                 continue;
             }

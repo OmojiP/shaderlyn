@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
@@ -9,6 +10,7 @@ using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -38,6 +40,14 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <summary>宣言なしで使える名前。</summary>
     /// <remarks>真偽値のリテラルは構文の上では識別子と同じ形をしている。</remarks>
     private static readonly string[] AlwaysAvailable = ["true", "false"];
+
+    /// <summary>DXC が引数の式を評価する属性。ほかの属性の引数は、宣言のない名前でも誤りにしない。</summary>
+    private static readonly HashSet<string> EvaluatedAttributes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "numthreads", "wavesize", "domain", "maxvertexcount", "maxtessfactor", "rootsignature", "outputcontrolpoints", "instance", "patchconstantfunc", "partitioning", "outputtopology",
+        "nodemaxrecursiondepth", "nodemaxdispatchgrid", "nodedispatchgrid", "nodelocalrootargumentstableindex", "nodeid", "nodeshareinputof", "maxrecords", "nodearraysize",
+        "branch", "flatten", "call", "forcecase", "fastopt", "allow_uav_condition",
+    };
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -74,7 +84,24 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         Dictionary<AnalyzedProgram, HashSet<string>> typeNames = [];
         Dictionary<AnalyzedProgram, Glsl.GlslExtensionTimeline> timelines = [];
         HashSet<string>? slangTypeNames = null;
+        HashSet<string>? slangTokenNames = null;
+        HlslDeclaredTypes hlslTypes = new(compilation);
         Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? slangPositions = null;
+
+        // 取り込んだヘッダのどれも定義していないマクロ。構文木は、代替の定義で展開して作っている。
+        foreach (AnalyzedProgram program in compilation.Programs)
+        {
+            if (compilation.Environment is IHlslEnvironment environment && environment.KnowsAllMacros(program))
+            {
+                foreach (ShaderSyntaxToken token in program.Tree.PreprocessResult.FallbackMacroUses)
+                {
+                    if (compilation.IsReportable(token) && token.GetLocation() is { } macroLocation)
+                    {
+                        undeclaredTypes.TryAdd((macroLocation.FilePath, macroLocation.Span.Start), (macroLocation, token.Text, "どこにも"));
+                    }
+                }
+            }
+        }
 
         // 報告できるのは利用者が書いたコードだけである。
         // 展開後の木の大半はヘッダで、そこを歩いても 1 件も見つからない。
@@ -85,6 +112,26 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 && access.Target.GetLocation() is { } qualifier)
             {
                 qualifiers.Add((qualifier.FilePath, qualifier.Span.Start));
+
+                if (program.Tree.Language is HlslLanguageOptions
+                    && !compilation.IsSlang
+                    && compilation.IsReportable(access.NameToken)
+                    && compilation.HasCompleteDependenciesAt(access)
+                    && hlslTypes.NamespacesOf(program).LacksMember(access)
+                    && access.NameToken.GetLocation() is { } memberLocation)
+                {
+                    undeclaredTypes.TryAdd((memberLocation.FilePath, memberLocation.Span.Start), (memberLocation, access.Name, "この名前空間に"));
+                }
+                else if (program.Tree.Language is HlslLanguageOptions
+                         && !compilation.IsSlang
+                         && access.Target is IdentifierExpressionSyntax value
+                         && compilation.IsReportable(value.Identifier)
+                         && compilation.HasCompleteDependenciesAt(access)
+                         && (hlslTypes.NamespacesOf(program).IsValueOnly(value) || hlslTypes.IsNestedElsewhere(program, value.Identifier, value)))
+                {
+                    undeclaredTypes.TryAdd((qualifier.FilePath, qualifier.Span.Start), (qualifier, value.Name, ":: の左に使用できる型か名前空間として"));
+                }
+
                 continue;
             }
 
@@ -119,6 +166,45 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            if (node is TypeSyntax { QualifierTokens.IsDefaultOrEmpty: false } qualified && program.Tree.Language is HlslLanguageOptions)
+            {
+                if (hlslTypes.FindMissingQualified(program, qualified) is { } absent
+                    && compilation.IsReportable(absent)
+                    && compilation.HasCompleteDependenciesAt(node)
+                    && absent.GetLocation() is { } absentLocation)
+                {
+                    undeclaredTypes.TryAdd((absentLocation.FilePath, absentLocation.Span.Start), (absentLocation, absent.Text, "どこにも"));
+                }
+
+                continue;
+            }
+
+            if (program.Tree.Language is HlslLanguageOptions && HlslTypeName(node) is { } hlslType)
+            {
+                if (compilation.IsReportable(hlslType)
+                    && compilation.HasCompleteDependenciesAt(node)
+                    && hlslTypes.DescribeMissing(program, hlslType, node) is { } missingType
+                    && hlslType.GetLocation() is { } hlslLocation)
+                {
+                    undeclaredTypes.TryAdd((hlslLocation.FilePath, hlslLocation.Span.Start), (hlslLocation, hlslType.Text, missingType));
+                }
+
+                foreach (ShaderSyntaxToken used in HlslTemplateArgumentNames(node))
+                {
+                    if (compilation.IsReportable(used)
+                        && (!compilation.AllDeclaredNames.Contains(used.Text) || hlslTypes.IsNestedElsewhere(program, used, node))
+                        && !compilation.TypeSystem.IsKnownConstant(used.Text)
+                        && compilation.HasCompleteDependenciesAt(node)
+                        && hlslTypes.DescribeMissing(program, used, node) is { } missingArgument
+                        && used.GetLocation() is { } usedLocation)
+                    {
+                        undeclaredTypes.TryAdd((usedLocation.FilePath, usedLocation.Span.Start), (usedLocation, used.Text, missingArgument));
+                    }
+                }
+
+                continue;
+            }
+
             // Slang の型の名前 (NotAType x;、struct S : INotExist)。組み込みの型でも、どこかで宣言した型 (取り込んだモジュールを含む) でも、
             // 読み飛ばした宣言の名前 (ジェネリックの仮引数・typealias・associatedtype) でもないものは、slangc が「undefined identifier」(E30015) にする。
             if (compilation.IsSlang
@@ -130,6 +216,23 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             {
                 undeclaredTypes.TryAdd((slangLocation.FilePath, slangLocation.Span.Start), (slangLocation, slangType.NameToken.Text, "どこにも"));
                 continue;
+            }
+
+            // Slang の型引数 (StructuredBuffer<Foo>・f<Foo>(…)) と、typedef の元の型。
+            if (compilation.IsSlang && compilation.HasCompleteDependenciesAt(node))
+            {
+                foreach (ShaderSyntaxToken used in SlangTypeArguments(node))
+                {
+                    if (compilation.IsReportable(used)
+                        && !compilation.AllDeclaredNames.Contains(used.Text)
+                        && !compilation.TypeSystem.IsKnownConstant(used.Text)
+                        && IsUndeclaredSlangType(compilation, program, used.Text, ref slangTypeNames, ignoreUnanalyzed: node is GenericNameExpressionSyntax)
+                        && (node is not GenericNameExpressionSyntax || !(slangTokenNames ??= SlangTokenDeclaredNames(compilation)).Contains(used.Text))
+                        && used.GetLocation() is { } usedLocation)
+                    {
+                        undeclaredTypes.TryAdd((usedLocation.FilePath, usedLocation.Span.Start), (usedLocation, used.Text, "どこにも"));
+                    }
+                }
             }
 
             // Slang の関数の throws の型と、ジェネリックの制約 (<T : IFoo>・where T : IFoo) の型。構文木に残らないので、トークンの並びから読む。
@@ -148,13 +251,109 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            if (node is AttributeSyntax attribute && !compilation.IsSlang && program.Tree.Language is HlslLanguageOptions attributed)
+            {
+                // 式の部分の名前だけを調べる (名前空間の修飾と、成分の名前を除く)。
+                foreach (ShaderSyntaxToken used in attribute.ArgumentTokens.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken
+                    && (i == 0 || attribute.ArgumentTokens[i - 1].Kind is not (ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.DotToken))
+                    && (i == attribute.ArgumentTokens.Length - 1 || attribute.ArgumentTokens[i + 1].Kind != ShaderSyntaxKind.ColonColonToken)))
+                {
+                    if ((HlslCompilerSets.Of(attributed).HasFlag(HlslCompilerSet.Fxc) || EvaluatedAttributes.Contains(attribute.Name))
+                        && !AlwaysAvailable.Contains(used.Text)
+                        && compilation.IsReportable(used)
+                        && compilation.HasCompleteDependenciesAt(attribute)
+                        && !compilation.AllDeclaredNames.Contains(used.Text)
+                        && !compilation.TypeSystem.IsKnownConstant(used.Text)
+                        && !compilation.TypeSystem.IsKnownFunction(used.Text, program.Tree)
+                        && !compilation.TypeSystem.IsBuiltInTypeName(used.Text)
+                        && !compilation.UnanalyzedIdentifiers.Contains(used.Text)
+                        && !compilation.Environment.IsDefinedByEngine(used.Text)
+                        && used.GetLocation() is { } usedLocation)
+                    {
+                        undeclaredTypes.TryAdd((usedLocation.FilePath, usedLocation.Span.Start), (usedLocation, used.Text, "どこにも"));
+                    }
+                }
+
+                continue;
+            }
+
+            if (node is VariableDeclaratorSyntax { IsArray: true } array && program.Tree.Language is HlslLanguageOptions && !compilation.IsSlang)
+            {
+                foreach (ShaderSyntaxToken length in array.AllArrayRanks.Where((t, i) => i == 0 || array.AllArrayRanks[i - 1].Kind != ShaderSyntaxKind.ColonColonToken))
+                {
+                    if (compilation.IsReportable(length)
+                        && compilation.HasCompleteDependenciesAt(array)
+                        && (hlslTypes.NamespacesOf(program).HidesLength(length, array) || hlslTypes.IsMemberElsewhere(program, length, array))
+                        && length.GetLocation() is { } lengthLocation)
+                    {
+                        undeclaredTypes.TryAdd((lengthLocation.FilePath, lengthLocation.Span.Start), (lengthLocation, length.Text, "この位置から参照できる範囲に"));
+                    }
+                }
+
+                continue;
+            }
+
             if (node is IdentifierExpressionSyntax identifier)
             {
-                AnalyzeIdentifier(compilation, program, declared, identifier, qualifiers, uses);
+                if (program.Tree.Language is HlslLanguageOptions
+                    && !compilation.IsSlang
+                    && compilation.IsReportable(identifier)
+                    && compilation.HasCompleteDependenciesAt(identifier)
+                    && (hlslTypes.NamespacesOf(program).Hides(identifier) || hlslTypes.IsMemberElsewhere(program, identifier.Identifier, identifier))
+                    && identifier.GetLocation() is { } hiddenLocation)
+                {
+                    undeclaredTypes.TryAdd((hiddenLocation.FilePath, hiddenLocation.Span.Start), (hiddenLocation, identifier.Name, "この位置から参照できる範囲に"));
+                    continue;
+                }
+
+                AnalyzeIdentifier(compilation, program, declared, hlslTypes, identifier, qualifiers, uses);
 
                 if ((compilation.IsGlsl || compilation.IsGodot) && FindDeclaredLater(compilation, program, identifier) is { } later)
                 {
                     declaredLater.TryAdd((later.FilePath, later.Span.Start), (later, identifier.Name));
+                }
+            }
+        }
+
+        // using X; と using namespace X; の X が、ほかの場所に現れない名前の場合は、名前空間も宣言されていない。
+        if (compilation.IsSlang && compilation.HasCompleteDependencies)
+        {
+            foreach (AnalyzedProgram program in compilation.Programs)
+            {
+                ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+
+                for (int i = 0; i + 2 < tokens.Length; i++)
+                {
+                    if ((tokens[i].Text == "using" || (tokens[i].Text == "namespace" && i > 0 && tokens[i - 1].Text == "using"))
+                        && (i == 0 || tokens[i - 1].Kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken || tokens[i - 1].Text == "using")
+                        && tokens[i + 1] is { Kind: ShaderSyntaxKind.IdentifierToken } space && tokens[i + 2].Kind == ShaderSyntaxKind.SemicolonToken
+                        && compilation.IsReportable(space)
+                        && !tokens.Where((t, k) => t.Text == space.Text && (k == 0 || !(tokens[k - 1].Text == "using" || (k > 1 && tokens[k - 2].Text == "using")))).Any()
+                        && !compilation.TypeSystem.IsKnownConstant(space.Text) && !compilation.TypeSystem.IsKnownFunction(space.Text, program.Tree)
+                        // 標準ライブラリの名前空間。
+                        && space.Text is not ("vk" or "linalg")
+                        && space.GetLocation() is { } spaceLocation)
+                    {
+                        undeclaredTypes.TryAdd((spaceLocation.FilePath, spaceLocation.Span.Start), (spaceLocation, space.Text, "どこにも"));
+                    }
+                }
+            }
+        }
+
+        // typealias X = Foo; は構文木に残らないため、宣言の外側のトークンの並びから解析する。
+        if (compilation.IsSlang && compilation.HasCompleteDependencies)
+        {
+            foreach (AnalyzedProgram program in compilation.Programs)
+            {
+                foreach (ShaderSyntaxToken aliased in SlangAliasedTypes(program.Tree.PreprocessResult.Tokens))
+                {
+                    if (compilation.IsReportable(aliased)
+                        && IsUndeclaredSlangType(compilation, program, aliased.Text, ref slangTypeNames, ignoreUnanalyzed: true)
+                        && !(slangTokenNames ??= SlangTokenDeclaredNames(compilation)).Contains(aliased.Text)
+                        && aliased.GetLocation() is { } aliasedLocation)
+                    {
+                        undeclaredTypes.TryAdd((aliasedLocation.FilePath, aliasedLocation.Span.Start), (aliasedLocation, aliased.Text, "どこにも"));
+                    }
                 }
             }
         }
@@ -179,6 +378,44 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                     use.Name,
                     missing.IsAlways ? "どこにも" : $" 構成：{missing} のとき"));
             }
+        }
+    }
+
+    /// <summary>利用者が宣言したテンプレートの引数に、名前だけを書いたトークン。</summary>
+    private static IEnumerable<ShaderSyntaxToken> HlslTemplateArgumentNames(ShaderSyntaxNode node)
+        => node is TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true, OpenAngle: not null } type && !HlslKeywords.IsKnownTypeName(type.NameToken.Text) && type.NameToken.Text is not ("vector" or "matrix" or "TextureBuffer")
+            ? type.TemplateArguments.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("true" or "false")
+                && (i == 0 || type.TemplateArguments[i - 1].Kind == ShaderSyntaxKind.CommaToken)
+                && (i == type.TemplateArguments.Length - 1 || type.TemplateArguments[i + 1].Kind == ShaderSyntaxKind.CommaToken))
+            : [];
+
+    /// <summary>HLSL の型の構文か <c>typedef</c> から、宣言を確認する型の名前を取り出す。</summary>
+    /// <returns><c>Buffer&lt;T&gt;</c> や <c>vector&lt;T, N&gt;</c> では、要素の型の名前。名前空間を指定した型の場合は <see langword="null"/>。</returns>
+    private static ShaderSyntaxToken? HlslTypeName(ShaderSyntaxNode node)
+    {
+        switch (node)
+        {
+            // RayQuery<RAY_FLAG_NONE> の実引数は定数である。
+            case TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true, NameToken.Text: "RayQuery" } query:
+                return query.NameToken;
+
+            case TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true } type:
+                return HlslKeywords.IsKnownTypeName(type.NameToken.Text) || type.NameToken.Text is "vector" or "matrix" or "TextureBuffer"
+                    ? type.TemplateArguments switch
+                    {
+                        { IsDefaultOrEmpty: true } => type.NameToken,
+                        [{ } only] => only,
+                        [{ } first, { Kind: ShaderSyntaxKind.CommaToken }, ..] => first,
+                        _ => null,
+                    }
+                    : type.NameToken;
+
+            case TypedefDeclarationSyntax typedef:
+                return typedef.Tokens.SkipWhile(t => t.Text is "struct" or "class" || HlslKeywords.TypePrefixModifiers.Contains(t.Text)).Take(2).ToArray()
+                    is [{ Kind: ShaderSyntaxKind.IdentifierToken } name, { Kind: ShaderSyntaxKind.IdentifierToken }] ? name : null;
+
+            default:
+                return null;
         }
     }
 
@@ -213,7 +450,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// </summary>
     /// <remarks>
     /// 構文解析はこれらを解析を省略した宣言の名前に入れる (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) ので、宣言されているかは読み飛ばした名前を除いて確かめる。
-    /// 関数と、囲む型のジェネリックの仮引数の名前は除く。<c>where</c> の型の側 (T) は見ず、<c>:</c> の後ろだけを見る。
+    /// 関数と、囲む型のジェネリックの仮引数の名前は除く。
     /// </remarks>
     private static IEnumerable<ShaderSyntaxToken> SlangSignatureTypes(AnalyzedProgram program, FunctionDeclarationSyntax function, ref Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? positions)
     {
@@ -274,6 +511,12 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 if (tokens[i].Text == "where")
                 {
                     constraint = true;
+
+                    // where U : IFoo の U。
+                    if (next && i + 2 < tokens.Length && tokens[i + 2].Kind == ShaderSyntaxKind.ColonToken)
+                    {
+                        found.Add(tokens[i + 1]);
+                    }
                 }
                 else if (next && (tokens[i].Text == "throws" || (constraint && tokens[i].Kind == ShaderSyntaxKind.ColonToken)))
                 {
@@ -287,8 +530,104 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>ジェネリックの仮引数の並び (<c>&lt;T : IFoo, let N : int&gt;</c>) の、仮引数の名前 (T・N)。: の後ろの型の名前は含まない。</summary>
     private static IEnumerable<string> ParameterNames(ImmutableArray<ShaderSyntaxToken> parameters)
-        => parameters.IsDefaultOrEmpty ? [] : parameters.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("let" or "each")
-                                                && (i == 0 || parameters[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || parameters[i - 1].Text is "let" or "each")).Select(t => t.Text);
+        => parameters.IsDefaultOrEmpty ? [] : parameters.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("let" or "each" or "typename")
+                                                && (i == 0 || parameters[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || parameters[i - 1].Text is "let" or "each" or "typename")).Select(t => t.Text);
+
+    /// <summary>Slang の型引数に、名前だけを書いたトークンと、typedef の元の型の名前のトークン。</summary>
+    private static IEnumerable<ShaderSyntaxToken> SlangTypeArguments(ShaderSyntaxNode node)
+    {
+        ImmutableArray<ShaderSyntaxToken> tokens = node switch
+        {
+            TypeSyntax type => type.TemplateArguments,
+            InvocationExpressionSyntax { HasTypeArguments: true } call => call.TypeArgumentTokens,
+            GenericNameExpressionSyntax generic => generic.TypeArguments,
+            TypedefDeclarationSyntax typedef => typedef.Tokens,
+            _ => [],
+        };
+
+        if (tokens.IsDefaultOrEmpty)
+        {
+            return [];
+        }
+
+        bool isTypedef = node is TypedefDeclarationSyntax;
+        return tokens.Where((_, i) => isTypedef
+            ? IsTypeArgument(tokens, i) || (i == 0 && tokens is [{ Kind: ShaderSyntaxKind.IdentifierToken, Text: not ("const" or "row_major" or "column_major" or "unsigned" or "signed" or "precise" or "volatile") }, { Kind: ShaderSyntaxKind.IdentifierToken }, ..])
+            : IsTypeArgument(tokens, i));
+    }
+
+    /// <summary>構文木に残らない Slang の宣言の名前 (typealias・associatedtype など) と、ジェネリックの仮引数の名前。</summary>
+    /// <remarks>宣言と使用を区別できない <c>&lt;</c> の並びの名前は、宣言したものとして扱う。</remarks>
+    internal static HashSet<string> SlangTokenDeclaredNames(ShaderCompilation compilation)
+    {
+        HashSet<string> names = new(StringComparer.Ordinal);
+
+        foreach (AnalyzedProgram tree in compilation.Programs.Concat(compilation.SymbolVariants))
+        {
+            ImmutableArray<ShaderSyntaxToken> tokens = tree.Tree.PreprocessResult.Tokens;
+
+            for (int i = 1; i < tokens.Length; i++)
+            {
+                if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
+                    && tokens[i - 1].Text is "typealias" or "associatedtype" or "type_param" or "typename" or "struct" or "class" or "interface" or "enum" or "let" or "each")
+                {
+                    names.Add(tokens[i].Text);
+                }
+
+                if (tokens[i].Kind != ShaderSyntaxKind.LessThanToken
+                    || !(tokens[i - 1].Text is "extension" or "__extension" or "__generic" or "__init" or "__subscript"
+                         || (i >= 2 && tokens[i - 2].Text is not ("return" or "else" or "case")
+                             && tokens[i - 2].Kind is not (ShaderSyntaxKind.EqualsToken or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.SemicolonToken
+                                 or ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.ColonToken or ShaderSyntaxKind.PlusToken))))
+                {
+                    continue;
+                }
+
+                int depth = 0;
+
+                for (int k = i; k < tokens.Length && k < i + 64; k++)
+                {
+                    depth += tokens[k].Kind switch { ShaderSyntaxKind.LessThanToken => 1, ShaderSyntaxKind.GreaterThanToken => -1, ShaderSyntaxKind.GreaterThanGreaterThanToken => -2, _ => 0 };
+
+                    if (tokens[k].Kind == ShaderSyntaxKind.IdentifierToken)
+                    {
+                        names.Add(tokens[k].Text);
+                    }
+
+                    if (depth <= 0)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>宣言の外側の <c>typealias X = Foo;</c> の、元の型の名前のトークン。</summary>
+    private static IEnumerable<ShaderSyntaxToken> SlangAliasedTypes(ImmutableArray<ShaderSyntaxToken> tokens)
+    {
+        int depth = 0;
+
+        for (int i = 0; i + 4 < tokens.Length; i++)
+        {
+            depth += tokens[i].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+
+            if (depth == 0 && tokens[i].Text == "typealias" && tokens[i + 1].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i + 2].Kind == ShaderSyntaxKind.EqualsToken
+                && tokens[i + 3].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i + 4].Kind == ShaderSyntaxKind.SemicolonToken)
+            {
+                yield return tokens[i + 3];
+            }
+        }
+    }
+
+    /// <summary>型引数の全体が 1 つの名前か、型引数を持つ型の名前か。</summary>
+    private static bool IsTypeArgument(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+        => tokens[index].Kind == ShaderSyntaxKind.IdentifierToken
+           && tokens[index].Text is not ("true" or "false" or "none" or "nullptr")
+           && (index == 0 ? tokens.Length == 1 || tokens[1].Kind is ShaderSyntaxKind.CommaToken : tokens[index - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken)
+           && (index + 1 == tokens.Length || tokens[index + 1].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken);
 
     /// <summary>Slang の型の名前が、どこにも宣言されていないか。</summary>
     /// <param name="compilation">対象のモデル。</param>
@@ -342,7 +681,9 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                             break;
 
                         case TypedefDeclarationSyntax typedef:
-                            cache.UnionWith(typedef.Tokens.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+                            // typedef Foo X; の Foo は宣言ではない。
+                            cache.UnionWith(typedef.Tokens.Skip(typedef.Tokens is [{ Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.LessThanToken }, ..] ? 1 : 0)
+                                .Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && !IsTypeArgument(typedef.Tokens, typedef.Tokens.IndexOf(t))).Select(t => t.Text));
                             break;
 
                         case TemplateDeclarationSyntax template:
@@ -357,8 +698,13 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                             cache.Add(bufferName.Text);
                             break;
 
+                        // typealias X = Foo; の Foo は宣言ではない。
+                        case IncompleteDeclarationSyntax { Tokens: [{ Text: "typealias" }, { } aliasName, { Kind: ShaderSyntaxKind.EqualsToken }, ..] }:
+                            cache.Add(aliasName.Text);
+                            break;
+
                         case IncompleteDeclarationSyntax incomplete:
-                            cache.UnionWith(incomplete.Tokens.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+                            cache.UnionWith(SlangOpenTypes.OutsideFunctionBodies(incomplete).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
                             break;
 
                         default:
@@ -474,11 +820,11 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return location;
     }
 
-    /// <summary>型引数を書いた組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>、<c>matrix&lt;T, 2, 2&gt;(…)</c>) の型の名前か。</summary>
+    /// <summary>型引数を書いた組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>、<c>matrix&lt;T, 2, 2&gt;(…)</c>、<c>RayQuery&lt;RAY_FLAG_FORCE_OPAQUE&gt;()</c>) の型の名前か。</summary>
     /// <param name="identifier">識別子。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     private static bool IsBuiltInTemplateConstruction(IdentifierExpressionSyntax identifier)
-        => identifier.Name is "vector" or "matrix"
+        => identifier.Name is "vector" or "matrix" or "RayQuery"
            && identifier.Parent is InvocationExpressionSyntax { OpenAngle: not null } invocation
            && ReferenceEquals(invocation.Target, identifier);
 
@@ -503,6 +849,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">識別子がある木。</param>
     /// <param name="declared">宣言されている名前。</param>
+    /// <param name="hlslTypes">HLSL の型と名前空間の宣言。</param>
     /// <param name="identifier">検査する識別子。</param>
     /// <param name="qualifiers">名前空間の修飾として現れた識別子の位置。</param>
     /// <param name="uses">位置ごとの、木ごとの使用。</param>
@@ -510,6 +857,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         ShaderCompilation compilation,
         AnalyzedProgram program,
         DeclaredNames declared,
+        HlslDeclaredTypes hlslTypes,
         IdentifierExpressionSyntax identifier,
         HashSet<(string File, int Start)> qualifiers,
         Dictionary<(string File, int Start), Uses> uses)
@@ -522,8 +870,13 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         // 組み込みは、その木の言語のバージョンとステージで使えるものだけを見る (GLSL の gl_FragCoord は頂点シェーダーに無い)。
         ShaderTypeSystem types = compilation.TypeSystem.ForTree(program.Tree);
 
+        // DXC の dx 名前空間の名前は、dx:: か、その位置で有効な using namespace dx がなければ参照できない。
+        bool lacksNamespace = program.Tree.Language is HlslLanguageOptions
+                              && identifier.Name is "HitObject" or "MaybeReorderThread"
+                              && !hlslTypes.NamespacesOf(program).Imports("dx", identifier.Identifier);
+
         // GLSL の、この構成に無い組み込みの関数の呼び出しと変数は、GL0001 / GL0002 が伝える (GlslBuiltinCallAnalyzer、GlslBuiltinRequirementAnalyzer)。
-        if (types.IsKnownFunction(identifier.Name, program.Tree)
+        if ((!lacksNamespace && types.IsKnownFunction(identifier.Name, program.Tree))
             || (invoked && types is GlslTypeSystem glsl && glsl.IsUnavailableBuiltinFunction(identifier.Name))
             || (!invoked && types is GlslTypeSystem glslVariables && glslVariables.IsUnavailableBuiltinVariable(identifier.Name))
             || (types.IsKnownConstant(identifier.Name)
@@ -542,7 +895,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             || !compilation.IsReportable(identifier)
             || !compilation.HasCompleteDependenciesAt(identifier)
             || identifier.GetLocation() is not { } location
-            || qualifiers.Contains((location.FilePath, location.Span.Start)))
+            || (!lacksNamespace && qualifiers.Contains((location.FilePath, location.Span.Start))))
         {
             return;
         }
@@ -580,6 +933,12 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             if (!visible && compilation.GetExpressionTypeBinder(program).ResolveName(identifier).Kind != DeclaredNameKind.NotFound)
             {
                 visible = true;
+            }
+
+            // 別の構造体のメンバーとしてだけ宣言された名前は、修飾せずに参照できない。
+            if (visible && IsOnlyMemberOfOtherStruct(compilation, program, identifier))
+            {
+                visible = false;
             }
         }
 
@@ -625,6 +984,48 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
 
         return resolution.Candidates.IsEmpty ? null : present;
+    }
+
+    /// <summary>名前が、参照の位置を囲む構造体とその基底に含まれないメンバーとしてだけ宣言されているか。</summary>
+    private static bool IsOnlyMemberOfOtherStruct(ShaderCompilation compilation, AnalyzedProgram program, IdentifierExpressionSyntax identifier)
+    {
+        if (!compilation.MemberOnlyOwners.TryGetValue(identifier.Name, out FrozenSet<string>? owners)
+            || compilation.UnanalyzedIdentifiers.Contains(identifier.Name)
+            || compilation.GetExpressionTypeBinder(program).ResolveName(identifier).Kind != DeclaredNameKind.NotFound)
+        {
+            return false;
+        }
+
+        Stack<string> pending = new(identifier.Ancestors().Select(a => a switch
+        {
+            FunctionDeclarationSyntax { OwnerName: { } owner } => owner,
+            StructDeclarationSyntax structure => structure.Name,
+            _ => null,
+        }).OfType<string>());
+        HashSet<string> visited = new(StringComparer.Ordinal);
+
+        while (pending.TryPop(out string? name))
+        {
+            if (!visited.Add(name))
+            {
+                continue;
+            }
+
+            StructDeclarationSyntax[] structures = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(s => s.Name == name)];
+
+            // 宣言が見つからない基底は、どのメンバーを持つかを特定できない。
+            if (owners.Contains(name) || structures.Length == 0)
+            {
+                return false;
+            }
+
+            foreach (TypeSyntax inherited in structures.SelectMany(s => s.BaseTypes))
+            {
+                pending.Push(inherited.NameToken.Text);
+            }
+        }
+
+        return true;
     }
 
     /// <summary>1 つの木での、1 つの位置の使用。</summary>
@@ -867,7 +1268,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <summary>構造体のメソッドの中かを判定する。メソッドの中では <c>this</c> が使える (DXC で確かめた)。</summary>
     /// <returns>構造体の中のメソッドか、構造体の外で定義したメソッド (<c>uint Wave::GetIndex()</c>) の中なら <see langword="true"/>。</returns>
     private static bool IsInsideMethod(SyntaxNode node)
-        => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+        => node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
            && (function.IsMethodDefinition || function.Ancestors().Any(a => a is StructDeclarationSyntax));
 
     /// <summary>変数の宣言が関数の中の変数かを判定する。構造体のフィールドは変数ではない。</summary>

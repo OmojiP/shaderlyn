@@ -18,6 +18,7 @@ namespace Shaderlyn.Rules.Slang;
 internal sealed class SlangConstants
 {
     private readonly Dictionary<(string Enum, string Member), long?> _members = [];
+    private readonly HashSet<string> _enums = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long?> _unscoped = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ExpressionSyntax?> _constants = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long?> _constantValues = new(StringComparer.Ordinal);
@@ -66,6 +67,7 @@ internal sealed class SlangConstants
     {
         long? next = 0;
         string name = enumeration.Name;
+        _enums.Add(name);
 
         foreach (EnumMemberSyntax member in enumeration.Members)
         {
@@ -102,11 +104,20 @@ internal sealed class SlangConstants
             case CastExpressionSyntax cast when IsIntegerType(cast.Type.Name) && !cast.Type.IsPointer:
                 return Truncate(Evaluate(cast.Operand, inside), cast.Type.Name);
 
+            case CastExpressionSyntax cast when !cast.Type.IsPointer && _enums.Contains(cast.Type.Name):
+                return Evaluate(cast.Operand, inside);
+
+            case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var enumName } } call when _enums.Contains(enumName) && call.ArgumentExpressions.Count() == 1:
+                return Evaluate(call.ArgumentExpressions.First(), inside);
+
             case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var typeName } } call when IsIntegerType(typeName) && call.ArgumentExpressions.Count() == 1 && call.ArgumentExpressions.First() is var argument:
                 return Truncate(Evaluate(argument, inside), typeName);
 
             case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target } access:
                 return _members.TryGetValue((target.Name, access.NameToken.Text), out long? member) ? member : null;
+
+            case IdentifierExpressionSyntax { Name: "true" or "false" } truth:
+                return truth.Name == "true" ? 1 : 0;
 
             case IdentifierExpressionSyntax identifier:
                 // 列挙型の中では、その列挙型の前の列挙子を修飾せずに書ける。
@@ -189,6 +200,9 @@ internal sealed class SlangConstants
         _constantValues[name] = value;
         return value;
     }
+
+    /// <summary>整数の型の値の範囲に切り詰める。</summary>
+    public static long TruncateTo(long value, string type) => Truncate(value, type) ?? value;
 
     /// <summary>型変換で切り詰める。値の決まらない型 (bool 以外の 64 ビット) はそのまま。</summary>
     private static long? Truncate(long? value, string type) => value is not { } v ? null : type switch

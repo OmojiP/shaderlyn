@@ -99,7 +99,7 @@ internal sealed class AnalysisCache
         {
             if (TryRestoreEntry(document, file) is { } entry)
             {
-                loaded[document.Sources[file.Source]] = entry;
+                loaded[KeyOf(document.Sources[file.Source], file.Scope)] = entry;
             }
         }
 
@@ -108,16 +108,19 @@ internal sealed class AnalysisCache
 
     /// <summary>前回の結果を使い回せるかを調べる。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
+    /// <param name="scope">同じファイルを複数の設定で解析する場合に、記録を分ける名前。分けない場合は空。</param>
     /// <param name="diagnostics">使い回せた場合の診断。</param>
     /// <returns>使い回せた場合は <see langword="true"/>。</returns>
     /// <remarks>ファイル自身の内容と、取り込むファイル一式にあるすべてのファイルの内容を突き合わせる。1 つでも違えば使い回さない。</remarks>
-    public bool TryGetDiagnostics(SourceText text, out ImmutableArray<Diagnostic> diagnostics)
+    public bool TryGetDiagnostics(SourceText text, string scope, out ImmutableArray<Diagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         diagnostics = [];
 
-        if (!_loaded.TryGetValue(Normalize(text.FilePath), out Entry? entry)
+        string key = KeyOf(Normalize(text.FilePath), scope);
+
+        if (!_loaded.TryGetValue(key, out Entry? entry)
             || !string.Equals(entry.Hash, HashContent(text.Content), StringComparison.Ordinal))
         {
             Interlocked.Increment(ref _misses);
@@ -152,7 +155,7 @@ internal sealed class AnalysisCache
         }
 
         // 次回の書き出しでも残るように、使い回した記録をそのまま持ち越す。
-        _fresh[Normalize(text.FilePath)] = entry;
+        _fresh[key] = entry;
         Interlocked.Increment(ref _hits);
         diagnostics = restored.MoveToImmutable();
         return true;
@@ -160,6 +163,7 @@ internal sealed class AnalysisCache
 
     /// <summary>解析結果を記録する。</summary>
     /// <param name="text">解析したソーステキスト。</param>
+    /// <param name="scope">同じファイルを複数の設定で解析する場合に、記録を分ける名前。分けない場合は空。</param>
     /// <param name="includePaths">解析中に解決した取り込み先。解決できなかったパスも含む。</param>
     /// <param name="diagnostics">そのファイルで報告された指摘。</param>
     /// <remarks>
@@ -176,7 +180,7 @@ internal sealed class AnalysisCache
     /// 位置を元のファイルの上に作り直しても同じ行を指す。
     /// </para>
     /// </remarks>
-    public void Store(SourceText text, ImmutableArray<string> includePaths, ImmutableArray<Diagnostic> diagnostics)
+    public void Store(SourceText text, string scope, ImmutableArray<string> includePaths, ImmutableArray<Diagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -209,7 +213,7 @@ internal sealed class AnalysisCache
             includes.Add(new IncludeStamp(normalized, HashFile(normalized)));
         }
 
-        _fresh[Normalize(text.FilePath)] = new Entry(
+        _fresh[KeyOf(Normalize(text.FilePath), scope)] = new Entry(
             HashContent(text.Content), includes.MoveToImmutable(), entries.MoveToImmutable());
     }
 
@@ -248,13 +252,16 @@ internal sealed class AnalysisCache
         foreach (KeyValuePair<string, Entry> pair in merged.OrderBy(p => p.Key, PathComparer))
         {
             // 消えたファイルの記録は捨てる。放っておくとキャッシュが際限なく育つ。
-            if (!File.Exists(pair.Key))
+            (string path, string? scope) = pair.Key.Split(ScopeSeparator) is [var file, var name] ? (file, name) : (pair.Key, null);
+
+            if (!File.Exists(path))
             {
                 continue;
             }
 
-            document.Files.Add(pair.Value.ToDocument(
-                Index(sources, pair.Key, document.Sources), sources, rules, document));
+            CachedFile record = pair.Value.ToDocument(Index(sources, path, document.Sources), sources, rules, document);
+            record.Scope = scope;
+            document.Files.Add(record);
         }
 
         return TryWrite(
@@ -382,6 +389,11 @@ internal sealed class AnalysisCache
                 return null;
             }
         });
+
+    /// <summary>パスと記録を分ける名前の区切り。パスに使用できない文字にする。</summary>
+    private const char ScopeSeparator = '\0';
+
+    private static string KeyOf(string path, string? scope) => string.IsNullOrEmpty(scope) ? path : $"{path}{ScopeSeparator}{scope}";
 
     /// <summary>パスを比較できる形に揃える。</summary>
     /// <returns>絶対パス。求められない場合は元のパス。</returns>

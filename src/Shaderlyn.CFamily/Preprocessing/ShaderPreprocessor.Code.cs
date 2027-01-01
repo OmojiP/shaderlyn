@@ -29,6 +29,13 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
+            if (token.IsAtLineStart && token.Text == _options.DefineAlias)
+            {
+                reader.Index++;
+                ProcessDefine(token, reader.TakeLine());
+                continue;
+            }
+
             if (_table.IsTracked(token.Text) || _expander.ExpandsUndefined(token.Text))
             {
                 ExpandInvocation(reader, output);

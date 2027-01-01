@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
@@ -65,9 +66,6 @@ internal sealed class UnitEnvironment
     /// <remarks><c>HLSLSupport.cginc</c> は、この API でだけ <c>STEREO_MULTIVIEW_ON</c> からマルチビューを有効にする。</remarks>
     private static readonly ImmutableHashSet<string> StereoMultiviewApis = ["SHADER_API_GLCORE", "SHADER_API_GLES3", "SHADER_API_VULKAN"];
 
-    /// <summary><c>SHADER_TARGET</c> が 45 以上ならどの API でも、45 未満では Vulkan と Metal (6.6 からは DX11・DX12 も) でだけ Unity が定義するマクロ (2022.3・6.3・6.6 で測定)。</summary>
-    private static readonly string[] AvailableMacros = ["SHADER_AVAILABLE_COMPUTE", "SHADER_AVAILABLE_RANDOMWRITE", "SHADER_AVAILABLE_MSAATEX"];
-
     private readonly UnityGraphicsTarget[] _targets;
     private readonly bool _apiAxis;
     private readonly bool _platformAxis;
@@ -101,13 +99,15 @@ internal sealed class UnitEnvironment
     /// <param name="axes">構成を切り替えるシンボルを作るか (エントリポイントの指定があるコードだけ)。</param>
     /// <param name="compileTargets">コンパイル先。include ファイルを単体で解析する場合は空。</param>
     /// <param name="userMacros">利用者が定義したマクロ。同じ名前は定義しない。</param>
+    /// <param name="required">どの構成でも要求する機能 (<see cref="UnityShaderFeatures"/>)。</param>
     /// <returns>環境。</returns>
     public static UnitEnvironment Create(
         UnityOptions options,
         IReadOnlyList<UnityGraphicsTarget> targets,
         bool axes,
         ImmutableArray<HlslCompileTarget> compileTargets,
-        ImmutableDictionary<string, string> userMacros)
+        ImmutableDictionary<string, string> userMacros,
+        IReadOnlyCollection<string> required)
     {
         // SHADER_API_D3D11 の組を先頭にし、DX11 を DX12 より先にする (既定の構成)。
         UnityGraphicsTarget[] ordered =
@@ -136,7 +136,7 @@ internal sealed class UnitEnvironment
         bool platformAxis = apiMacros.Any(m => ordered.Where(t => UnityGraphicsApis.MacroOf(t.Api) == m).Select(t => t.Platform).Distinct().Count() > 1);
 
         UnitEnvironment environment = new(ordered, apiMacros.Length > 1, platformAxis, dx12Axis, band == UnityVersionBand.Unity6_6OrLater);
-        environment.Build(options, apiMacros, compileTargets, userMacros);
+        environment.Build(options, apiMacros, compileTargets, userMacros, [.. required]);
         return environment;
     }
 
@@ -158,7 +158,7 @@ internal sealed class UnitEnvironment
             : api == UnityGraphicsApi.Direct3D12 && _dx12Defined ? true
             : null;
 
-    private void Build(UnityOptions options, string[] apiMacros, ImmutableArray<HlslCompileTarget> compileTargets, ImmutableDictionary<string, string> userMacros)
+    private void Build(UnityOptions options, string[] apiMacros, ImmutableArray<HlslCompileTarget> compileTargets, ImmutableDictionary<string, string> userMacros, ImmutableHashSet<string> required)
     {
         string[] platformMacros = [.. _targets.Select(t => UnityPlatforms.MacroOf(t.Platform)).Distinct(StringComparer.Ordinal)];
         List<string> optional = [];
@@ -272,24 +272,29 @@ internal sealed class UnitEnvironment
             }
         }
 
-        // SHADER_AVAILABLE_* は SHADER_TARGET と API で決まる。キーワードを添えた #pragma target は、SHADER_TARGET を構成ごとに変える (PrepareVariant)。
-        string[] available = [.. AvailableMacros.Where(name => !userMacros.ContainsKey(name))];
-        // Unity 6.6 からは、DX11・DX12 も SHADER_TARGET に関わらず定義する (新しく作ったプロジェクトで測定)。
-        bool d3dAlways = options.VersionBand == UnityVersionBand.Unity6_6OrLater;
-        UnityGraphicsTarget[] alwaysAvailable =
-        [
-            .. _targets.Where(t => t.Api is UnityGraphicsApi.Vulkan or UnityGraphicsApi.Metal
-                || (d3dAlways && t.Api is UnityGraphicsApi.Direct3D11 or UnityGraphicsApi.Direct3D12)),
-        ];
+        // SHADER_AVAILABLE_* は、API が対応する機能と、要求している機能で決まる。キーワードの条件で要求する機能は、構成ごとに加える (PrepareVariant)。
+        Dictionary<UnityGraphicsTarget, IReadOnlySet<string>> available = _targets.ToDictionary(
+            t => t,
+            t => (IReadOnlySet<string>)required.Union(UnityShaderFeatures.OfApi(t.Api, options.VersionBand)));
 
-        if (alwaysAvailable.Length == _targets.Length)
+        foreach (string feature in available.Values.SelectMany(set => set).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            available.ToList().ForEach(name => baseMacros[name] = "1");
-        }
-        else
-        {
-            string condition = alwaysAvailable.Length == 0 ? "SHADER_TARGET >= 45" : $"SHADER_TARGET >= 45 || {Or(alwaysAvailable.Select(Identity))}";
-            available.ToList().ForEach(name => Add(conditional, condition, name));
+            string name = UnityShaderFeatures.AvailableMacro(feature);
+            UnityGraphicsTarget[] defining = [.. _targets.Where(t => available[t].Contains(feature))];
+
+            if (userMacros.ContainsKey(name))
+            {
+                continue;
+            }
+
+            if (defining.Length == _targets.Length)
+            {
+                baseMacros[name] = "1";
+            }
+            else
+            {
+                Add(conditional, Or(defining.Select(Identity)), name);
+            }
         }
 
         CompileTargets = [.. compileTargets.Select(t => UnityGraphicsApis.TryParse(t.Platform, out UnityGraphicsApi api) ? t with { EnvironmentCondition = ApiCondition(api) } : t)];
@@ -342,6 +347,17 @@ internal sealed class UnitEnvironment
             }
 
             prelude.Append("#endif\n");
+        }
+
+        // SHADER_TARGET_AVAILABLE は、API が対応する値と SHADER_TARGET の大きい方になる。
+        IGrouping<int, UnityGraphicsTarget>[] levels = [.. _targets.GroupBy(t => UnityShaderFeatures.TargetOf(available[t]))];
+
+        foreach (IGrouping<int, UnityGraphicsTarget> level in levels)
+        {
+            string value = level.Key.ToString(CultureInfo.InvariantCulture);
+            prelude.Append("#if ").Append(levels.Length == 1 ? "1" : Or(level.Select(Identity)))
+                .Append("\n#if SHADER_TARGET > ").Append(value).Append("\n#define ").Append(UnityShaderFeatures.TargetAvailableMacro).Append(" SHADER_TARGET\n#else\n#define ")
+                .Append(UnityShaderFeatures.TargetAvailableMacro).Append(' ').Append(value).Append("\n#endif\n#endif\n");
         }
 
         Prelude = prelude.ToString();

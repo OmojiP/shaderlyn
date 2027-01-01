@@ -36,6 +36,8 @@ public sealed record HlslEnvironmentOptions
         : HlslDialect.Dxc(languageVersion) with
         {
             Enable16BitTypes = Enable16BitTypes,
+            PayloadQualifiers = PayloadQualifiers,
+            ExternalLinkage = ExternalLinkage,
             AcceptsHlsl2021Declarations = AcceptHlsl2021DeclarationsIn2018 && languageVersion < HlslLanguageVersion.Hlsl2021,
         };
 
@@ -61,6 +63,10 @@ public sealed record HlslEnvironmentOptions
     /// <remarks>設定で同じ名前を定義していれば、そちらを使う。Unreal Engine は、マテリアルのシェーダーに <c>IS_MATERIAL_SHADER=1</c> を定義する。</remarks>
     public Func<string, IIncludeResolver?, ImmutableDictionary<string, string>>? SelectUnitMacros { get; init; }
 
+    /// <summary><see cref="SelectUnitMacros"/> のマクロのうち、どれか 1 つだけを定義する組の接頭辞。</summary>
+    /// <remarks>設定の <c>defines</c> か <c>symbols</c> が組のほかの名前を選んでいる場合は、既定の名前を定義しない。</remarks>
+    internal string? ExclusiveUnitMacroPrefix { get; init; }
+
     /// <summary>単位ごとに取り込みの解決を差し替える手続き。引数は単位のファイルのパスと、取り込みを解決する手続き。</summary>
     /// <remarks>
     /// Unreal Engine は、uniform buffer の宣言を取り込む生成ファイル (<c>GeneratedUniformBuffers.ush</c>) の中身を、単位が名前で参照する uniform buffer だけにする。
@@ -83,6 +89,15 @@ public sealed record HlslEnvironmentOptions
     /// <summary>16 ビットの型を使うか (DXC の <c>-enable-16bit-types</c>)。立っていれば <c>__HLSL_ENABLE_16_BIT</c> を 1 で定義する。</summary>
     /// <remarks>DXC の版によって、このオプションでマクロを定義するかが違う (1.6 は定義しない)。設定で明示したときだけ定義する。</remarks>
     public bool Enable16BitTypes { get; init; }
+
+    /// <summary>ペイロードのアクセス修飾子を必須にするか (<see cref="HlslDialect.PayloadQualifiers"/>)。</summary>
+    internal bool? PayloadQualifiers { get; init; }
+
+    /// <summary>ライブラリの、修飾子のない関数を外部へ公開するか (<see cref="HlslDialect.ExternalLinkage"/>)。</summary>
+    internal bool ExternalLinkage { get; init; }
+
+    /// <summary>互換モードでコンパイルするか (DXC の <c>-Gec</c>、FXC の <c>/Gec</c>)。立っていれば、定数バッファの変数への書き込みを受け付けるものとして扱う。</summary>
+    public bool BackwardsCompatibility { get; init; }
 
     /// <summary>どの単位にも共通する構成の空間。単位ごとの指定 (<see cref="ShaderCompilationUnit.Variants"/>) があれば、そちらを使う。</summary>
     public VariantSpace Variants { get; init; } = VariantSpace.Empty;
@@ -107,6 +122,39 @@ public sealed record HlslEnvironmentOptions
     /// <summary>エンジンのシェーダーコンパイラが、どのシェーダーにも定義を足す関数の名前。</summary>
     /// <remarks><see cref="IShaderEnvironment.IsFunctionDefinedByEngine"/> を見ること。</remarks>
     public ImmutableHashSet<string> EngineDefinedFunctions { get; init; } = ImmutableHashSet<string>.Empty;
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsLongVectors"/>
+    internal bool SupportsLongVectors { get; init; } = true;
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsBooleanResources"/>
+    internal bool SupportsBooleanResources { get; init; } = true;
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsSizeOfEnumerations"/>
+    internal bool SupportsSizeOfEnumerations { get; init; } = true;
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsStructuresInTypedBuffers"/>
+    internal bool SupportsStructuresInTypedBuffers { get; init; }
+
+    /// <inheritdoc cref="IHlslEnvironment.GetDxilCompilerVersion"/>
+    internal int? DxilCompilerVersion { get; init; } = 110;
+
+    /// <summary><c>TextureBuffer</c> の配列を使用するシェーダーを、環境のコンパイラが処理できるか。</summary>
+    internal bool SupportsTextureBufferArrays { get; init; } = true;
+
+    /// <summary>DXC に渡すシェーダーモデル (6.6 → 66)。不明な場合は <see langword="null"/>。</summary>
+    internal int? DxcShaderModel { get; init; }
+
+    /// <summary>環境の前処理が、行頭で <c>#define</c> に置き換えるマクロの名前。存在しない場合は <see langword="null"/>。</summary>
+    internal string? DefineAlias { get; init; }
+
+    /// <summary>DXC で、DXIL ではなく SPIR-V を出力するか。</summary>
+    internal bool EmitsSpirv { get; init; }
+
+    /// <summary>SPIR-V に変換できない書き方を、環境の DXC で確認しているか。</summary>
+    internal bool HasMeasuredSpirvLimits { get; init; }
+
+    /// <summary>公開されている DXC に存在し、環境の DXC に存在しない関数・定数・名前空間の名前。</summary>
+    internal ImmutableHashSet<string> MissingBuiltIns { get; init; } = ImmutableHashSet<string>.Empty;
 }
 
 /// <summary>汎用の HLSL 環境。DXC で直接コンパイルする構成 (DirectX 12 のエンジン、独自エンジン) に使う。</summary>
@@ -153,6 +201,8 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
             PredefinedMacros = compilerMacros
                 .SetItems(Options.PredefinedMacros)
                 .SetItems(semantics.PredefinedMacros ?? ImmutableDictionary<string, string>.Empty),
+            CallSiteMacros = [.. semantics.PredefinedMacros?.Keys ?? []],
+            DefineAlias = Options.DefineAlias,
         };
     }
 
@@ -165,6 +215,11 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
     {
         ArgumentNullException.ThrowIfNull(unit);
         ArgumentNullException.ThrowIfNull(options);
+
+        if (Name == EnvironmentName && unit.ExtraMacros is { } unitDefines)
+        {
+            options = options with { CallSiteMacros = options.CallSiteMacros.Union(unitDefines.Keys) };
+        }
 
         if (Options.SelectUnitIncludeResolver is { } selectResolver && options.IncludeResolver is { } resolver)
         {
@@ -183,9 +238,13 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
         {
             ImmutableDictionary<string, string> macros = options.PredefinedMacros;
 
+            bool selected = Options.ExclusiveUnitMacroPrefix is { } prefix
+                && (macros.Any(m => m.Key.StartsWith(prefix, StringComparison.Ordinal) && m.Value != "0")
+                    || VariantsOf(unit).Declarations.Any(d => d.Name.StartsWith(prefix, StringComparison.Ordinal)));
+
             foreach ((string name, string value) in unitMacros)
             {
-                if (!macros.ContainsKey(name))
+                if (!macros.ContainsKey(name) && !(selected && name.StartsWith(Options.ExclusiveUnitMacroPrefix!, StringComparison.Ordinal)))
                 {
                     macros = macros.Add(name, value);
                 }
@@ -257,6 +316,32 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
 
     /// <inheritdoc/>
     public bool IsFunctionDefinedByEngine(string name) => Options.EngineDefinedFunctions.Contains(name);
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsLongVectors => Options.SupportsLongVectors;
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsBooleanResources => Options.SupportsBooleanResources;
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsSizeOfEnumerations => Options.SupportsSizeOfEnumerations;
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsStructuresInTypedBuffers => Options.SupportsStructuresInTypedBuffers;
+
+    /// <inheritdoc/>
+    /// <inheritdoc/>
+    int? IHlslEnvironment.GetDxilCompilerVersion(HlslCompileTarget? target) => Options.DxilCompilerVersion;
+
+    /// <inheritdoc/>
+    /// <remarks>ワークグラフのシェーダーは、環境の設定に関係なく 6.8 でコンパイルされるため、対象にしない。</remarks>
+    IEnumerable<(int Model, SymbolCondition When)> IHlslEnvironment.GetShaderModels(AnalyzedProgram program, HlslCompileTarget target)
+        => Options.DxcShaderModel is { } model && target.Dialect.Compiler == HlslCompiler.Dxc && !program.Tree.PreprocessResult.Tokens.Any(t => t.Text == "\"node\"")
+            ? [(model, SymbolCondition.Always)]
+            : [];
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.LacksBuiltIn(string name) => Options.MissingBuiltIns.Contains(name);
 
     /// <inheritdoc/>
     public ImmutableArray<string>? GetFunctionsDeclaredIn(string path)

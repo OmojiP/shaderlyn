@@ -120,6 +120,12 @@ internal sealed class FunctionDefinitionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
+        // 組み込み関数と同じ名前の定義が存在しない構成では、組み込み関数を呼び出す (URP が DXC の構成でだけ定義する tex2D など)。
+        if (!definition.IsNever && compilation.TypeSystem.IsKnownFunction(name, program.Tree))
+        {
+            return;
+        }
+
         // エントリポイントから届かない関数の中の呼び出しは、コンパイラが関数ごと捨てるので誤りにならない
         // (UE 5.5 の SubstrateSubsurface.ush の SubstrateSubsurfaceExtrasSetBaseColor。Substrate を使わない構成では、
         // 宣言だけの PackColorLinearToGamma2AlphaLinear を呼ぶが、どのエントリポイントからも呼ばれない)。

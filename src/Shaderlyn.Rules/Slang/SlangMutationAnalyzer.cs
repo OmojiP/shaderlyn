@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、書き換えられないメソッドの中でのフィールドへの書き込みと、読むだけの資源の要素への書き込みを検査する (SG0309)。</summary>
+/// <summary>Slang の、書き換えられないメソッドの中でのフィールド、読むだけの資源の要素、定数バッファと const の変数への書き込みを検査する (SG0309)。</summary>
 /// <remarks>
 /// <c>[mutating]</c> のないメソッドは、フィールドへの代入などで <c>this</c> を変更できない。
 /// コンストラクターと <c>static</c> メソッド・フィールドは除く。
@@ -100,7 +100,9 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                     }
                 }
 
-                if (fields.Count == 0)
+                bool hasAccessors = structure.Members.OfType<IncompleteDeclarationSyntax>().Any(m => m.Tokens.Any(t => t.Text == "property"));
+
+                if (fields.Count == 0 && !hasAccessors)
                 {
                     continue;
                 }
@@ -109,7 +111,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                 {
                     if (method.Body is null
                         || method.Name == "__init"
-                        || method.ModifierTokens.Any(t => t.Text is "static" or "__ref")
+                        || method.ModifierTokens.Any(t => t.Text is "static" or "__ref" or "mutating")
                         || method.Attributes.Any(a => a.Name is "mutating" or "__mutating" or "ref" || a.DescendantTokens().Any(t => t.Text is "mutating" or "__mutating"))
                         || IsMarkedMutating(method))
                     {
@@ -127,7 +129,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                         };
 
                         if (write is not var (at, target)
-                            || WrittenField(binder, types, userStructs, fields, target) is not { } name
+                            || (WrittenField(binder, types, userStructs, fields, target) ?? (hasAccessors ? WrittenProperty(binder, structure, target) : null)) is not { } name
                             || !compilation.IsReportable(at)
                             || at.GetLocation() is not { } location)
                         {
@@ -178,6 +180,16 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                 InvocationExpressionSyntax { TargetName: { } name } call when name.StartsWith("Interlocked", StringComparison.Ordinal) && call.ArgumentExpressions.FirstOrDefault() is { } destination
                     => [(destination.FirstToken!, destination, "Interlocked の関数で書き込めません")],
                 InvocationExpressionSyntax { TargetName: { } name } call
+                    when !writes.Keys.Any(k => k.Name == name) && HlslIntrinsicSignatures.Functions.TryGetValue(name, out IntrinsicOverload[]? overloads)
+                    => Written(call, [.. overloads.Select(o => o.Parameters.Select(p => p.Usage).ToArray())], $"'{name}' の out の実引数に渡せません"),
+                InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax method } call
+                    when binder.GetEvaluatorFor(method).Evaluate(method.Target) is { } owner
+                         && HlslMethodSignatures.Types.TryGetValue(owner, out var methods) && methods.TryGetValue(method.Name, out MethodOverload[]? overloads)
+                    => Written(call, [.. overloads.Select(o => o.Parameters.Select(p => p.Usage).ToArray())], $"'{method.Name}' の out の実引数に渡せません"),
+                InvocationExpressionSyntax call when HlslMemberCall.Find(compilation, program, call) is { Declarations: var methods, Name: var called }
+                    => call.ArgumentExpressions.Where((_, i) => methods.All(m => m.ParameterList.ElementAtOrDefault(i) is { } p && CallCompatibility.IsWriteback(p)))
+                        .Select(a => (a.FirstToken!, a, $"'{called}' の out / inout の実引数に渡せません")),
+                InvocationExpressionSyntax { TargetName: { } name } call
                     when writes.TryGetValue((name, call.ArgumentExpressions.Count()), out bool[]? flags)
                     => call.ArgumentExpressions.Select((argument, i) => (argument, i)).Where(a => flags[a.i]).Select(a => (a.argument.FirstToken!, a.argument, $"'{name}' の out / inout の実引数に渡せません")),
                 _ => [],
@@ -185,6 +197,12 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
 
             foreach ((ShaderSyntaxToken at, ExpressionSyntax target, string how) in targets)
             {
+                if (at is not null && (node is AssignmentExpressionSyntax { Left: LiteralExpressionSyntax } ? "リテラルである" : SlangWriteTarget.Describe(binder, target)) is { } reason && compilation.IsReportable(at) && at.GetLocation() is { } written)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotWritable, written, $"{reason}ため、{how}。"));
+                    continue;
+                }
+
                 if (at is null || ReadOnlyRoot(binder, target) is not { } resource || !compilation.IsReportable(at) || at.GetLocation() is not { } location)
                 {
                     continue;
@@ -196,8 +214,18 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>組み込みの関数とメソッドの、どの多重定義でも out である実引数。</summary>
+    private static IEnumerable<(ShaderSyntaxToken At, ExpressionSyntax Target, string How)> Written(InvocationExpressionSyntax call, IntrinsicParameterUsage[][] overloads, string how)
+    {
+        ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
+        IntrinsicParameterUsage[][] matching = [.. overloads.Where(o => o.Length == arguments.Length)];
+        return arguments.Select((argument, i) => (argument, i))
+            .Where(a => matching.Length > 0 && matching.All(o => o[a.i] is IntrinsicParameterUsage.Out or IntrinsicParameterUsage.InOut))
+            .Select(a => (a.argument.FirstToken!, a.argument, how));
+    }
+
     /// <summary>書き込む先が読むだけの資源の変数の添字なら、その変数。</summary>
-    private static (string Name, string Type)? ReadOnlyRoot(ExpressionTypeBinder binder, ExpressionSyntax target)
+    internal static (string Name, string Type)? ReadOnlyRoot(ExpressionTypeBinder binder, ExpressionSyntax target)
     {
         ExpressionSyntax current = target;
         bool indexed = false;
@@ -229,6 +257,15 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary>書き込む先が、この構造体の値を書き換える property の場合は、その名前。</summary>
+    private static string? WrittenProperty(ExpressionTypeBinder binder, StructDeclarationSyntax structure, ExpressionSyntax target)
+        => target switch
+        {
+            MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "this" } } member => member.Name,
+            IdentifierExpressionSyntax identifier when binder.ResolveName(identifier).Candidates.IsDefaultOrEmpty => identifier.Name,
+            _ => null,
+        } is { } name && SlangWriteTarget.HasMutatingSetter(structure, name) ? name : null;
 
     /// <summary>書き込む先がこの構造体のフィールドなら、その名前。そう言い切れなければ <see langword="null"/>。</summary>
     private static string? WrittenField(

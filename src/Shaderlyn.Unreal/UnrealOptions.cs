@@ -1,11 +1,13 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Text.Json;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Rules;
 using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Unreal;
@@ -113,8 +115,11 @@ public sealed partial record UnrealOptions
     /// </remarks>
     public bool FollowEngineLanguageVersion { get; init; }
 
-    /// <summary>エンジンの設定を読むシェーダープラットフォーム。既定は <c>PCD3D_SM6</c>。</summary>
+    /// <summary>コンパイルするシェーダープラットフォーム。既定は <c>PCD3D_SM6</c>。</summary>
     public string ShaderPlatform { get; init; } = UnrealShaderLanguageVersions.DefaultShaderPlatform;
+
+    /// <summary>DXC で SPIR-V を出力する、Vulkan のシェーダープラットフォームか。</summary>
+    internal bool IsVulkan => ShaderPlatform == UnrealShaderLanguageVersions.VulkanShaderPlatform;
 
     /// <summary>エンジンの設定から読んだ <c>EnablesHLSL2021ByDefault</c>。読まないか、読めなければ <see langword="null"/>。</summary>
     public int? EngineHlsl2021Default
@@ -408,7 +413,9 @@ public sealed partial record UnrealOptions
             ExtraMacros = macros,
             Variants = baseVariants?.Union(classVariants),
             EntryPoints = [.. functions.Select(f => new ShaderEntryPoint(f, origin, Stage: stage is HlslShaderStage.Library ? null : stage))],
-            Target = stage is { } s ? new HlslShaderTarget(s, 6, 6) : null,
+
+            // エンジンは、ワークグラフのシェーダーだけをシェーダーモデル 6.8 でコンパイルする (ShaderFormatD3D.cpp の IsSM68)。
+            Target = stage is { } s ? new HlslShaderTarget(s, 6, registration.Frequency is "WorkGraphRoot" or "WorkGraphComputeNode" ? 8 : 6) : null,
 
             // ライブラリ (レイトレーシングなど) は、ほかの単位とリンクするので、宣言だけの関数を誤りにしない (CF0311)。
             AllowsExternalDefinitions = stage is null or HlslShaderStage.Library,
@@ -916,26 +923,58 @@ public sealed partial record UnrealOptions
             ["__SHADER_TARGET_MINOR"] = "6",
         }.ToImmutableDictionary(StringComparer.Ordinal);
 
+    /// <summary>
+    /// PC の Vulkan (<c>VULKAN_SM6</c>) で、エンジンがどのシェーダーにも定義するマクロ (UE 5.5 の <c>SpirVShaderCompiler.inl</c>)。
+    /// </summary>
+    /// <remarks>エンジンは <c>row_major</c> を空のマクロにし、行列を行優先で配置する。</remarks>
+    public static ImmutableDictionary<string, string> VulkanSm6Macros { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["COMPILER_HLSLCC"] = "1",
+            ["COMPILER_VULKAN"] = "1",
+            ["VULKAN_PROFILE_SM6"] = "1",
+            ["PLATFORM_SUPPORTS_CALLABLE_SHADERS"] = "1",
+            ["row_major"] = string.Empty,
+            ["COMPILER_SUPPORTS_ATTRIBUTES"] = "1",
+            ["COMPILER_SUPPORTS_DUAL_SOURCE_BLENDING_SLOT_DECORATION"] = "1",
+            ["PLATFORM_SUPPORTS_ROV"] = "0",
+            ["PLATFORM_SUPPORTS_SM6_0_WAVE_OPERATIONS"] = "1",
+            ["VULKAN_SUPPORTS_SUBGROUP_SIZE_CONTROL"] = "1",
+            ["BINDLESS_SRV_ARRAY_PREFIX"] = "SRVDescriptorHeap_",
+            ["BINDLESS_UAV_ARRAY_PREFIX"] = "UAVDescriptorHeap_",
+            ["BINDLESS_SAMPLER_ARRAY_PREFIX"] = "SamplerDescriptorHeap_",
+
+            // エンジンは CFLAG_InlineRayTracing と同時に定義する。PLATFORM_SUPPORTS_INLINE_RAY_TRACING が 0 の場合は使用されない。
+            ["VULKAN_SUPPORTS_RAY_TRACING_POSITION_FETCH"] = "1",
+        }.ToImmutableDictionary(StringComparer.Ordinal);
+
     /// <summary>登録から作る単位に定義する、シェーダープラットフォームのマクロ。</summary>
     /// <remarks>
-    /// 分かっているのは PC の Direct3D 12 (<c>PCD3D_SM6</c>) を DXC でコンパイルする場合だけである。
+    /// 分かっているのは、PC の Direct3D 12 (<c>PCD3D_SM6</c>) と Vulkan (<c>VULKAN_SM6</c>) を DXC でコンパイルする場合だけである。
     /// ほかのプラットフォームでは定義しない (設定の <c>defines</c> で与える)。
     /// </remarks>
     public ImmutableDictionary<string, string> PlatformMacros
     {
         get
         {
-            bool pc = Compiler == HlslCompiler.Dxc && ShaderPlatform == UnrealShaderLanguageVersions.DefaultShaderPlatform;
-            ImmutableDictionary<string, string> macros = pc
-                ? PcD3DSm6Macros
-                : ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal);
+            bool known = Compiler == HlslCompiler.Dxc && (IsVulkan || ShaderPlatform == UnrealShaderLanguageVersions.DefaultShaderPlatform);
+            ImmutableDictionary<string, string> macros = !known ? ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal)
+                : IsVulkan ? VulkanSm6Macros
+                : PcD3DSm6Macros;
 
             // エンジンがどのシェーダーにも定義するマクロ (--unreal-generate が GlobalBeginCompileShader とコンソール変数から求めたもの。
-            // SUBSTRATE_ENABLED など)。PC の Direct3D 12 として求めたものなので、そのときだけ使う。
+            // SUBSTRATE_ENABLED など)。別のシェーダープラットフォームとして求めたものは使わない。
             // 上の表と、プラットフォームの設定から直接決めたものを優先する。
-            if (pc && GeneratedDirectory is { } generated)
+            if (known && GeneratedDirectory is { } generated && UnrealGenerationStamp.ReadShaderPlatform(generated) == ShaderPlatform)
             {
                 macros = UnrealShaderClasses.ReadGlobalDefines(generated).WithComparers(StringComparer.Ordinal).SetItems(macros);
+            }
+
+            // エンジンはどのシェーダーにも定義する (ApplyDerivedDefines)。定義すると DeferredShadingCommon.ush が、エディタが書き出すヘッダを取り込む。
+            if (known && GetVirtualPathMappings().TryGetValue(ShaderAutogenVirtualPath, out string? autogen)
+                && File.Exists(Path.Combine(autogen, "AutogenShaderHeaders.ush")))
+            {
+                macros = macros.SetItem("GBUFFER_REFACTOR", "1");
             }
 
             return EngineDirectory is { } engine && UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, ShaderPlatform) is { } settings
@@ -999,6 +1038,28 @@ public sealed partial record UnrealOptions
         return macros.ToImmutable();
     }
 
+    /// <summary>エンジンのバージョン。エンジンの場所か <c>Build.version</c> を特定できない場合は <see langword="null"/>。</summary>
+    internal (int Major, int Minor)? EngineVersion
+    {
+        get
+        {
+            try
+            {
+                if (EngineDirectory is { } engine && Path.Combine(engine, "Build", "Build.version") is var path && File.Exists(path))
+                {
+                    using JsonDocument version = JsonDocument.Parse(File.ReadAllText(path));
+                    return (version.RootElement.GetProperty("MajorVersion").GetInt32(), version.RootElement.GetProperty("MinorVersion").GetInt32());
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            {
+                // 読み取れない場合は、バージョンが不明なものとして扱う。
+            }
+
+            return null;
+        }
+    }
+
     /// <summary>この設定の、意味解析に渡す環境を作る。</summary>
     /// <param name="variants">どの単位にも共通する構成の空間 (パーミュテーション)。</param>
     /// <returns>環境。</returns>
@@ -1006,6 +1067,7 @@ public sealed partial record UnrealOptions
     {
         int? engineDefault = EngineHlsl2021Default;
         UnrealUniformBufferSelection? uniformBuffers = UnrealUniformBufferSelection.Create(GeneratedDirectory);
+        ImmutableHashSet<string> missing = EngineVersion is (5, 5) ? HlslMissingBuiltIns.Before1_9 : ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
         return new(new HlslEnvironmentOptions
         {
@@ -1014,6 +1076,7 @@ public sealed partial record UnrealOptions
             LanguageVersion = engineDefault is { } value ? UnrealShaderLanguageVersions.EnvironmentLanguageVersion(value) : LanguageVersion,
             SelectUnitLanguageVersion = engineDefault is { } mode ? UnrealShaderLanguageVersions.CreateSelector(mode) : null,
             SelectUnitMacros = CreateMaterialMacroSelector(),
+            ExclusiveUnitMacroPrefix = "MATERIALBLENDING_",
 
             // エンジンと同じく、単位が名前で参照する uniform buffer だけを取り込む (UnrealUniformBufferSelection)。
             SelectUnitIncludeResolver = uniformBuffers is null ? null : uniformBuffers.Wrap,
@@ -1027,12 +1090,33 @@ public sealed partial record UnrealOptions
             AcceptHlsl2021DeclarationsIn2018 = engineDefault is not null,
             Hlsl2021Macros = Compiler == HlslCompiler.Dxc ? Hlsl2021Macros : ImmutableDictionary<string, string>.Empty,
             Enable16BitTypes = Enable16BitTypes,
+
+            // エンジンは、FXC を D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY で呼び出す (D3DShaderCompiler.cpp)。
+            BackwardsCompatibility = Compiler == HlslCompiler.Fxc,
             Variants = variants ?? VariantSpace.Empty,
             GeneratedIncludePrefixes = GeneratedIncludePrefixes,
             GeneratedIncludeFunctions = GeneratedIncludeFunctions,
-            PredefinedMacros = DefaultPredefinedMacros,
+            PredefinedMacros = BaseMacros,
+
+            // エンジンは COMPILER_DEFINE を #define に置き換え、DXC がもう一度前処理する (ShaderCompiler.cpp)。
+            DefineAlias = "COMPILER_DEFINE",
             EngineDefinedMacros = ReadEngineDefinedMacros().Union(PreprocessorDefinedNames),
             EngineDefinedFunctions = EngineDefinedFunctions,
+
+            // 付属する DXC の制限は、確認した 5.5 だけで検査する。受け付けるものは、ほかのバージョンでも受け付けるものとして扱う。
+            SupportsLongVectors = EngineVersion is not (5, 5),
+            SupportsBooleanResources = EngineVersion is not (5, 5),
+            SupportsSizeOfEnumerations = EngineVersion is not (5, 5),
+            SupportsStructuresInTypedBuffers = true,
+
+            DxilCompilerVersion = !ShaderPlatform.StartsWith("PCD3D", StringComparison.Ordinal) ? null : EngineVersion is (5, 5) ? 108 : 110,
+            SupportsTextureBufferArrays = EngineVersion is not (5, 5) || !ShaderPlatform.StartsWith("PCD3D", StringComparison.Ordinal),
+            DxcShaderModel = ShaderPlatform == UnrealShaderLanguageVersions.DefaultShaderPlatform || IsVulkan ? 66 : null,
+            EmitsSpirv = IsVulkan,
+            HasMeasuredSpirvLimits = IsVulkan && EngineVersion is (5, 5),
+
+            // vk:: は、SPIR-V を出力する場合だけ宣言される。
+            MissingBuiltIns = Compiler == HlslCompiler.Dxc && ShaderPlatform.StartsWith("PCD3D", StringComparison.Ordinal) ? missing.Add("vk") : missing,
         });
     }
 
@@ -1047,13 +1131,16 @@ public sealed partial record UnrealOptions
 
     /// <summary>マテリアルのシェーダーにだけ定義するマクロ。</summary>
     /// <remarks>
-    /// UE 5.5 の <c>HLSLMaterialTranslator.cpp</c> と <c>MaterialShared.cpp</c> に基づき、不透明ブレンドと仮想テクスチャのサンプル数 0 を使用する。
-    /// どちらもエンジンが必ず定義するため、省略すると実在しない分岐や <c>#error</c> に到達する。
+    /// UE 5.5 の <c>HLSLMaterialTranslator.cpp</c> と <c>MaterialShared.cpp</c> に基づき、不透明ブレンド、仮想テクスチャのサンプル数 0、大きな座標 (LWC) の既定の形式を使用する。
+    /// どれもエンジンが必ず定義するため、省略すると実在しない分岐や <c>#error</c> に到達する。
     /// </remarks>
     public static ImmutableDictionary<string, string> MaterialShaderMacros { get; } =
         ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal)
             .Add("IS_MATERIAL_SHADER", "1")
             .Add("MATERIALBLENDING_SOLID", "1")
+            .Add("MATERIAL_LWC_ENABLED", "1")
+            .Add("WSVECTOR_IS_TILEOFFSET", "1")
+            .Add("WSVECTOR_IS_DOUBLEFLOAT", "0")
             .Add("NUM_VIRTUALTEXTURE_SAMPLES", "0")
             .Add("NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS", "0");
 
@@ -1074,7 +1161,7 @@ public sealed partial record UnrealOptions
     public static ImmutableDictionary<string, string> Hlsl2021Macros { get; } =
         ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal).Add("COMPILER_SUPPORTS_HLSL2021", "1");
 
-    /// <summary>この設定で定義するマクロ。既定のマクロ (<see cref="DefaultPredefinedMacros"/>) に、言語のバージョンで決まるものを足す。</summary>
+    /// <summary>この設定で定義するマクロ。既定のマクロ (<see cref="BaseMacros"/>) に、言語のバージョンで決まるものを加える。</summary>
     /// <remarks>
     /// HLSL 2021 なら <c>COMPILER_SUPPORTS_HLSL2021=1</c> を定義する。
     /// エンジンは C++ でシェーダーに <c>CFLAG_HLSL2021</c> を立てると、DXC に <c>-HV 2021</c> を渡し、このマクロを定義する(<c>ShaderCompiler.cpp</c>)。
@@ -1083,6 +1170,10 @@ public sealed partial record UnrealOptions
     /// </remarks>
     public ImmutableDictionary<string, string> PredefinedMacros
         => Compiler == HlslCompiler.Dxc && LanguageVersion >= HlslLanguageVersion.Hlsl2021
-            ? DefaultPredefinedMacros.SetItem("COMPILER_SUPPORTS_HLSL2021", "1")
-            : DefaultPredefinedMacros;
+            ? BaseMacros.SetItem("COMPILER_SUPPORTS_HLSL2021", "1")
+            : BaseMacros;
+
+    /// <summary>シェーダープラットフォームの既定のマクロ。</summary>
+    private ImmutableDictionary<string, string> BaseMacros
+        => IsVulkan ? VulkanSm6Macros.SetItem("HAS_INVERTED_Z_BUFFER", "1") : DefaultPredefinedMacros;
 }

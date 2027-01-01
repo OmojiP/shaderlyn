@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.Core.IO;
 using Shaderlyn.Cli.Caching;
@@ -60,7 +61,7 @@ internal sealed record AnalysisResult(ImmutableArray<Diagnostic> Diagnostics, in
         {
             foreach (Diagnostic diagnostic in diagnostics.IsDefault ? [] : diagnostics)
             {
-                (string, string, TextSpan, string) key = (diagnostic.Id, diagnostic.Location.FilePath, diagnostic.Location.Span, diagnostic.GetMessage());
+                (string, string, TextSpan, string) key = KeyOf(diagnostic);
 
                 if (!seen.TryGetValue(key, out int index))
                 {
@@ -81,6 +82,42 @@ internal sealed record AnalysisResult(ImmutableArray<Diagnostic> Diagnostics, in
         all.Sort(Diagnostic.DocumentOrderComparer);
         return new AnalysisResult(all.ToImmutable(), analyzedFileCount);
     }
+
+    /// <summary>同じファイルをシェーダープラットフォームごとに解析した結果をまとめる。</summary>
+    /// <param name="results">シェーダープラットフォームの名前と、その解析結果。</param>
+    /// <returns>まとめた診断。整列済み。</returns>
+    /// <remarks>
+    /// すべてのシェーダープラットフォームに共通の指摘は 1 件にし、一部だけの指摘にはシェーダープラットフォームの名前を加える。
+    /// 「使用されない」「成り立たない」ことを報告するルールの指摘は、一部だけの場合は除く。ほかのシェーダープラットフォームでは使用されるか、成り立つためである。
+    /// </remarks>
+    public static AnalysisResult MergeShaderPlatforms(IReadOnlyList<(string Platform, AnalysisResult Result)> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        ILookup<(string, string, TextSpan, string), string> platforms = results
+            .SelectMany(r => r.Result.Diagnostics.Select(d => (Key: KeyOf(d), r.Platform)))
+            .ToLookup(p => p.Key, p => p.Platform);
+
+        return Merge(results.Select(r => r.Result.Diagnostics.SelectMany(d => Qualify(d)).ToImmutableArray()), results.Max(r => r.Result.AnalyzedFileCount));
+
+        IEnumerable<Diagnostic> Qualify(Diagnostic diagnostic)
+        {
+            string[] reported = [.. platforms[KeyOf(diagnostic)].Distinct()];
+
+            return reported.Length == results.Count || diagnostic.Id == PlatformNamingRule ? [diagnostic]
+                : AbsenceRules.Contains(diagnostic.Id) ? []
+                : [diagnostic.WithCondition($"{string.Join("・", reported)} の場合")];
+        }
+    }
+
+    /// <summary>どの構成でも使用されない、または成り立たないことを報告するルール。</summary>
+    private static readonly FrozenSet<string> AbsenceRules = FrozenSet.Create("CF0202", "CF0203");
+
+    /// <summary>メッセージの本文にシェーダープラットフォームの名前を含むルール。</summary>
+    private const string PlatformNamingRule = "UE0003";
+
+    private static (string Id, string FilePath, TextSpan Span, string Message) KeyOf(Diagnostic diagnostic)
+        => (diagnostic.Id, diagnostic.Location.FilePath, diagnostic.Location.Span, diagnostic.GetMessage());
 
     /// <summary>解析以外の経路で得られた診断を加える。</summary>
     /// <param name="additional">加える診断。</param>
@@ -114,6 +151,7 @@ internal sealed class AnalysisRunner
     private readonly IAnalysisEnvironment _environment;
     private readonly AnalysisTimings? _timings;
     private readonly AnalysisCache? _cache;
+    private readonly string _cacheScope;
 
     /// <summary>実行器を生成する。</summary>
     /// <param name="analyzers">実行するアナライザ。</param>
@@ -129,14 +167,17 @@ internal sealed class AnalysisRunner
     /// <param name="timings">解析の内訳を測る先。<see langword="null"/> の場合は測らない。</param>
     /// <param name="cache">実行のあいだで結果を持ち越すキャッシュ。<see langword="null"/> の場合は持ち越さない。</param>
     /// <param name="environment">解析する環境。<see langword="null"/> の場合は Unity (既定の設定)。</param>
+    /// <param name="cacheScope">同じファイルを複数の設定で解析する場合に、キャッシュの記録を分ける名前。</param>
     public AnalysisRunner(
         IEnumerable<DiagnosticAnalyzer> analyzers,
         AnalyzerOptions? options = null,
         SemanticsOptions? semanticsOptions = null,
         AnalysisTimings? timings = null,
         AnalysisCache? cache = null,
-        IAnalysisEnvironment? environment = null)
+        IAnalysisEnvironment? environment = null,
+        string cacheScope = "")
     {
+        _cacheScope = cacheScope;
         _driver = new AnalyzerDriver(analyzers, options, timings);
         _semanticsOptions = semanticsOptions;
         _environment = environment ?? new UnityAnalysisEnvironment(UnityOptions.Default);
@@ -206,7 +247,7 @@ internal sealed class AnalysisRunner
 
         // 前回と内容が変わっていなければ、前回の指摘をそのまま返す。
         // 取り込むファイル一式まで含めて突き合わせるのはキャッシュ側の責務である。
-        if (_cache is { } cache && cache.TryGetDiagnostics(text, out ImmutableArray<Diagnostic> reused))
+        if (_cache is { } cache && cache.TryGetDiagnostics(text, _cacheScope, out ImmutableArray<Diagnostic> reused))
         {
             return (reused, true);
         }
@@ -214,7 +255,7 @@ internal sealed class AnalysisRunner
         ImmutableArray<Diagnostic> diagnostics =
             Analyze(text, out ImmutableArray<string> includePaths, cancellationToken);
 
-        _cache?.Store(text, includePaths, diagnostics);
+        _cache?.Store(text, _cacheScope, includePaths, diagnostics);
         return (diagnostics, true);
     }
 

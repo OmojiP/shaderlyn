@@ -45,7 +45,7 @@ public sealed class TagAnalyzerTests
     public void 既知のタグに近いスペルミスを報告する()
     {
         ImmutableArray<Diagnostic> diagnostics = RuleTestHarness.AnalyzeValid(new TagAnalyzer(), """
-            Shader "X" { SubShader { Tags { "RendrType" = "Opaque" } } }
+            Shader "X" { SubShader { Tags { "RendrType" = "Opaque" } Pass { } } }
             """);
 
         Diagnostic diagnostic = Assert.Single(diagnostics);
@@ -66,7 +66,7 @@ public sealed class TagAnalyzerTests
         // 「一覧に無いから誤り」とする実装では、Unity 同梱のシェーダーに対してだけでも
         // 56 件の誤検出が出ていた。
         Assert.Empty(RuleTestHarness.AnalyzeValid(new TagAnalyzer(), $$"""
-            Shader "X" { SubShader { Tags { "{{tagKey}}" = "Value" } } }
+            Shader "X" { SubShader { Tags { "{{tagKey}}" = "Value" } Pass { } } }
             """));
     }
 
@@ -77,7 +77,7 @@ public sealed class TagAnalyzerTests
     public void よくあるスペルミスを検出して候補を示す(string wrong, string expected)
     {
         ImmutableArray<Diagnostic> diagnostics = RuleTestHarness.AnalyzeValid(new TagAnalyzer(), $$"""
-            Shader "X" { SubShader { Tags { "{{wrong}}" = "Value" } } }
+            Shader "X" { SubShader { Tags { "{{wrong}}" = "Value" } Pass { } } }
             """);
 
         Assert.Contains(expected, Assert.Single(diagnostics).GetMessage(), StringComparison.Ordinal);
@@ -94,7 +94,7 @@ public sealed class TagAnalyzerTests
                 "IgnoreProjector" = "True"
                 "DisableBatching" = "LODFading"
                 "PreviewType" = "Plane"
-            } } }
+            } Pass { } } }
             """));
     }
 
@@ -107,7 +107,7 @@ public sealed class TagAnalyzerTests
     public void 妥当な描画キューは報告しない(string queue)
     {
         Assert.Empty(RuleTestHarness.AnalyzeValid(new TagAnalyzer(), $$"""
-            Shader "X" { SubShader { Tags { "Queue" = "{{queue}}" } } }
+            Shader "X" { SubShader { Tags { "Queue" = "{{queue}}" } Pass { } } }
             """));
     }
 
@@ -118,7 +118,7 @@ public sealed class TagAnalyzerTests
     public void 不正な描画キューを報告する(string queue)
     {
         string[] ids = RuleTestHarness.Ids(new TagAnalyzer(), $$"""
-            Shader "X" { SubShader { Tags { "Queue" = "{{queue}}" } } }
+            Shader "X" { SubShader { Tags { "Queue" = "{{queue}}" } Pass { } } }
             """);
 
         Assert.Equal(["SL1011"], ids);
@@ -128,7 +128,7 @@ public sealed class TagAnalyzerTests
     public void 真偽値タグに真偽値以外を指定すると報告する()
     {
         Assert.Equal(["SL1011"], RuleTestHarness.Ids(new TagAnalyzer(), """
-            Shader "X" { SubShader { Tags { "IgnoreProjector" = "Yes" } } }
+            Shader "X" { SubShader { Tags { "IgnoreProjector" = "Yes" } Pass { } } }
             """));
     }
 
@@ -138,7 +138,7 @@ public sealed class TagAnalyzerTests
         // Unity はスペルミスを報告しないため、
         // RenderType を見る仕組み (シェーダー置き換えなど) から漏れる。
         string[] ids = RuleTestHarness.Ids(new TagAnalyzer(), """
-            Shader "X" { SubShader { Tags { "RenderType" = "Opaqu" } } }
+            Shader "X" { SubShader { Tags { "RenderType" = "Opaqu" } Pass { } } }
             """);
 
         Assert.Equal(["SL1012"], ids);
@@ -148,7 +148,7 @@ public sealed class TagAnalyzerTests
     public void RenderTypeのスペルミスには正しい候補を示す()
     {
         Diagnostic diagnostic = Assert.Single(RuleTestHarness.Analyze(new TagAnalyzer(), """
-            Shader "X" { SubShader { Tags { "RenderType" = "Transparnt" } } }
+            Shader "X" { SubShader { Tags { "RenderType" = "Transparnt" } Pass { } } }
             """));
 
         Assert.Equal("SL1012", diagnostic.Id);
@@ -166,7 +166,7 @@ public sealed class TagAnalyzerTests
         // HDRP の 2 つは互いに編集距離 2 である。
         // 片方だけを既知としていると、もう片方がスペルミスとして報告される。
         Assert.Empty(RuleTestHarness.AnalyzeValid(new TagAnalyzer(), $$"""
-            Shader "X" { SubShader { Tags { "RenderType" = "{{renderType}}" } } }
+            Shader "X" { SubShader { Tags { "RenderType" = "{{renderType}}" } Pass { } } }
             """));
     }
 
@@ -179,7 +179,7 @@ public sealed class TagAnalyzerTests
         // RenderType は Camera.RenderWithShader による置き換え用に
         // プロジェクトが自由な値を使える。「一覧に無いから誤り」とはできない。
         Assert.Empty(RuleTestHarness.AnalyzeValid(new TagAnalyzer(), $$"""
-            Shader "X" { SubShader { Tags { "RenderType" = "{{renderType}}" } } }
+            Shader "X" { SubShader { Tags { "RenderType" = "{{renderType}}" } Pass { } } }
             """));
     }
 }
@@ -411,7 +411,7 @@ public sealed class RenderStateValueAnalyzerTests
     [Fact]
     public void 未知の命令は検証しない()
     {
-        Assert.Empty(RuleTestHarness.AnalyzeValid(new RenderStateValueAnalyzer(), """
+        Assert.Empty(RuleTestHarness.Ids(new RenderStateValueAnalyzer(), """
             Shader "X" { SubShader { Pass { SomeFutureCommand AnyValue } } }
             """));
     }

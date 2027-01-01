@@ -43,12 +43,21 @@ public static class HlslSyntaxTree
         HlslParser parser = new(preprocessed.Tokens, text, options?.IsUserInclude)
         {
             Features = language.Features,
+            RemovesEffectSyntax = !language.Dialects.IsDefaultOrEmpty && language.Dialects.All(d => d is { Compiler: HlslCompiler.Dxc, LanguageVersion: HlslLanguageVersion.Hlsl202x }),
+            IsDxcOnly = !language.Dialects.IsDefaultOrEmpty && language.Dialects.All(d => d.Compiler == HlslCompiler.Dxc),
+            AcceptsTypeOperands = !language.Dialects.IsDefaultOrEmpty && language.Dialects.Any(d => d.Compiler == HlslCompiler.Dxc),
             DialectSubject = language.DescribeUnavailable(),
         };
         CompilationUnitSyntax root = parser.ParseCompilationUnit(out ImmutableArray<Diagnostic> parseDiagnostics);
         start = Record(timings, SyntaxStep.Parse, start);
 
         SyntaxNode.WireParents(root);
+
+        if (parser.HasNamedShape)
+        {
+            HlslNamedConstants.ResolveTypeNames(root);
+        }
+
         Record(timings, SyntaxStep.WireParents, start);
 
         ImmutableArray<Diagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();

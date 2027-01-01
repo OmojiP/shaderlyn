@@ -121,6 +121,8 @@ public static class ShaderSymbols
         List<VariantGroup> groups = [];
         Dictionary<string, ShaderSyntaxToken> stages = new(StringComparer.Ordinal);
         List<(int Group, string Stage)> stageLines = [];
+        Dictionary<string, HashSet<string>> stagesOfKeyword = new(StringComparer.Ordinal);
+        HashSet<string> everyStage = new(StringComparer.Ordinal);
         ShaderSyntaxToken? entry = null;
 
         foreach ((ShaderSyntaxToken name, IEnumerable<ShaderSyntaxToken> arguments) in pragmas)
@@ -174,6 +176,15 @@ public static class ShaderSymbols
                 if (kind == VariantSymbolKind.Compiled && StageOfKeywords(name.Text) is { } stage)
                 {
                     stageLines.Add((groups.Count, stage));
+
+                    foreach (string symbol in line.Symbols)
+                    {
+                        (stagesOfKeyword.TryGetValue(symbol, out HashSet<string>? found) ? found : stagesOfKeyword[symbol] = new(StringComparer.Ordinal)).Add(stage);
+                    }
+                }
+                else
+                {
+                    everyStage.UnionWith(line.Symbols);
                 }
 
                 groups.Add(new VariantGroup([.. line.Symbols], IsRequiredSet(line.PragmaName, line.HasPlaceholder)));
@@ -192,12 +203,22 @@ public static class ShaderSymbols
 
             // ステージを限る宣言 (multi_compile_fragment など) のシンボルは、ほかのステージでは定義されない。
             // 同じ行に、ほかのステージのシンボルを並べて表す (ほかのステージでは行のどれも有効にならない)。
+            // 対象のステージがこのコードに存在しない場合 (ラスタライズのパスの shader_feature_raytracing など) は、どのステージでも定義されない。
             foreach ((int index, string stage) in stageLines)
             {
-                if (stages.ContainsKey(stage))
-                {
-                    groups[index] = groups[index] with { Symbols = [.. groups[index].Symbols, .. ordered.Where(s => s != stage)] };
-                }
+                VariantGroup group = groups[index];
+                string[] others = [.. ordered.Where(s => s != stage && group.Symbols.All(symbol => !IsDefinedIn(symbol, s)))];
+
+                // 同じキーワードを別のステージ向けにも宣言していれば、そのステージでは有効になりうる。
+                // 同じ並びの行がそのステージにもある場合を除いて、必ず有効とは限らない行として扱う。
+                groups[index] = new VariantGroup(
+                    [.. group.Symbols, .. others],
+                    group.RequiresOne && ordered.All(s => s == stage || others.Contains(s) || HasSameLine(group, s)));
+
+                groups.AddRange(group.Symbols
+                    .Select(symbol => (Symbol: symbol, Stages: ordered.Where(s => !others.Contains(s) && !IsDefinedIn(symbol, s)).ToArray()))
+                    .Where(rest => rest.Stages.Length > 0)
+                    .Select(rest => new VariantGroup([rest.Symbol, .. rest.Stages], RequiresOne: false)));
             }
         }
 
@@ -226,6 +247,16 @@ public static class ShaderSymbols
         }
 
         return new VariantSpace(declarations, groups);
+
+        // どれか 1 つが必ず有効な同じ並びの行を、そのステージ向けか、すべてのステージ向けにも宣言しているか。
+        bool HasSameLine(VariantGroup group, string stage)
+            => groups.Where((g, i) => g.RequiresOne
+                                      && g.Symbols.Where(s => !stages.ContainsKey(s)).SequenceEqual(group.Symbols)
+                                      && stageLines.All(l => l.Group != i || l.Stage == stage)).Any();
+
+        // キーワードの宣言のどれかが、そのステージを対象にしているか。
+        bool IsDefinedIn(string symbol, string stage)
+            => everyStage.Contains(symbol) || stagesOfKeyword[symbol].Contains(stage);
 
         // 両方が宣言されている場合だけ、同時に有効にならないことを組で表す。
         void AddExclusive(string symbol, IEnumerable<string> others)
@@ -318,7 +349,7 @@ public static class ShaderSymbols
     /// <summary>展開する前のトークン列から、<c>#pragma</c> の名前と引数を読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>名前のトークンと、行の終わりまでの引数のトークン。</returns>
-    private static IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> EnumeratePragmaLines(
+    internal static IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> EnumeratePragmaLines(
         ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 2 < tokens.Length; i++)

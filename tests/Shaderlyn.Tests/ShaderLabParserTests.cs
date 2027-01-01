@@ -33,6 +33,70 @@ public sealed class ShaderLabParserTests
             $"{fileName} で予期しない構文エラーが発生しました:\n{Describe(tree.Diagnostics)}");
     }
 
+    /// <summary>期待値は、Unity 2022.3・6.3・6.6 が出力した最初の Parse error の有無。</summary>
+    [Theory]
+    [InlineData("_A (\"A\", Float) = .5", true)]
+    [InlineData("_A (\"A\", Float) = 1e-5", false)]
+    [InlineData("_A (\"A\", Float) = +1", false)]
+    [InlineData("_A (\"A\", Float) = (1,1,1,1)", true)]
+    [InlineData("_A (\"A\", Color) = (1,1,1)", true)]
+    [InlineData("_A (\"A\", Color) = (1,1)", false)]
+    [InlineData("_A (\"A\", Color) = 1", false)]
+    [InlineData("_A (\"A\", Range(0 1)) = 0", false)]
+    [InlineData("_A (\"A\", 2D) = \"white\"", true)]
+    [InlineData("_A (\"A\", 2DMS) = \"\" {}", false)]
+    [InlineData("_A (\"A\", Bogus) = 1", false)]
+    [InlineData("Color (\"A\", Float) = 1", false)]
+    [InlineData("Alpha (\"A\", Float) = 1", true)]
+    [InlineData("[Header(Some text (x))] _A (\"A\", Float) = 1", true)]
+    [InlineData("[HideInInspector, HDR] _A (\"A\", Color) = (1,1,1,1)", true)]
+    [InlineData("[Header(日本語)] _A (\"A\", Float) = 1", false)]
+    [InlineData("[Enum(A, -1)] _A (\"A\", Float) = 1", false)]
+    [InlineData("HLSLINCLUDE\nfloat x;\nENDHLSL", true)]
+    public void プロパティの構文エラーがUnityと一致する(string property, bool accepted)
+        => Assert.Equal(accepted, Parse($"Shader \"T\"\n{{\nProperties\n{{\n{property}\n}}\nSubShader {{ Pass {{ }} }}\n}}").Diagnostics.IsEmpty);
+
+    /// <inheritdoc cref="プロパティの構文エラーがUnityと一致する"/>
+    [Theory]
+    [InlineData("Pass { Cull 0 }", false)]
+    [InlineData("Pass { ZWrite 1 }", false)]
+    [InlineData("Pass { ZTest On }", true)]
+    [InlineData("Pass { Blend 1 Off }", true)]
+    [InlineData("Pass { Blend One }", false)]
+    [InlineData("Pass { Blend One Zero, Off }", false)]
+    [InlineData("Pass { Blend [_A] [_B], One Zero }", true)]
+    [InlineData("Pass { ColorMask RGB 1 }", true)]
+    [InlineData("Pass { ColorMask 15 }", false)]
+    [InlineData("Pass { Offset 1 1 }", false)]
+    [InlineData("Pass { Lighting [_A] }", false)]
+    [InlineData("Pass { Stencil { Ref 1 Comp 8 } }", false)]
+    [InlineData("Pass { Tags { LightMode = Always } }", true)]
+    [InlineData("Pass { Tags { \"A\" = B } }", false)]
+    [InlineData("Pass { Color (1,1,1,1) }", true)]
+    [InlineData("Pass { Bogus On }", false)]
+    [InlineData("Pass { } Cull Off", false)]
+    [InlineData("Pass { } Cull Off Pass { }", true)]
+    [InlineData("Tags { \"A\" = \"B\" }", false)]
+    [InlineData("", false)]
+    [InlineData("LOD [_L] Pass { }", false)]
+    [InlineData("GrabPass { Name \"A\" Tags { \"A\" = \"B\" } }", true)]
+    [InlineData("Tags { } PackageRequirements { \"a\" } Pass { }", false)]
+    public void SubShaderの構文エラーがUnityと一致する(string content, bool accepted)
+        => Assert.Equal(accepted, Parse($"Shader \"T\"\n{{\nSubShader\n{{\n{content}\n}}\n}}").Diagnostics.IsEmpty);
+
+    /// <inheritdoc cref="プロパティの構文エラーがUnityと一致する"/>
+    [Theory]
+    [InlineData("SubShader { Pass { } } FallBack Off", true)]
+    [InlineData("SubShader { Pass { } } FallBack Bogus", false)]
+    [InlineData("SubShader { Pass { } } FallBack Off, 1", false)]
+    [InlineData("SubShader { Pass { } } CustomEditorForRenderPipeline \"A\"", false)]
+    [InlineData("SubShader { Pass { } } Properties { }", false)]
+    [InlineData("Category { Cull Off SubShader { Pass { } } }", true)]
+    [InlineData("LOD 100 SubShader { Pass { } }", false)]
+    [InlineData("Properties { }", true)]
+    public void Shaderの構文エラーがUnityと一致する(string content, bool accepted)
+        => Assert.Equal(accepted, Parse($"Shader \"T\"\n{{\n{content}\n}}").Diagnostics.IsEmpty);
+
     [Fact]
     public void シェーダー名とプロパティを解釈できる()
     {
@@ -72,14 +136,13 @@ public sealed class ShaderLabParserTests
     }
 
     [Fact]
-    public void 指数表記は数値として解釈される()
+    public void 指数表記は構文エラーになり構文木では1つの数値になる()
     {
-        // 2D を識別子にする処理が 1e-5 を壊さないこと。
         ShaderLabSyntaxTree tree = Parse("""
             Shader "X" { Properties { _T ("T", Float) = 1e-5 } }
             """);
 
-        Assert.True(tree.Diagnostics.IsEmpty, Describe(tree.Diagnostics));
+        Assert.Equal("SL0001", tree.Diagnostics[0].Id);
 
         PropertyDeclarationSyntax property = tree.Root.Shader!.Body.Statements
             .OfType<PropertiesBlockSyntax>().Single().Properties.Single();
@@ -293,15 +356,14 @@ public sealed class ShaderLabParserTests
     }
 
     [Fact]
-    public void 未知の命令は構文エラーにしない()
+    public void 未知の命令は構文エラーになり構文木は作られる()
     {
-        // Unity のバージョンで命令は増える。知らない命令をエラーにすると、
-        // ツールが未対応なだけのシェーダーを壊れていると誤判定してしまう。
         ShaderLabSyntaxTree tree = Parse("""
             Shader "X" { SubShader { SomeFutureCommand WithAnArgument } }
             """);
 
-        Assert.True(tree.Diagnostics.IsEmpty, Describe(tree.Diagnostics));
+        Assert.Equal("SL0001", Assert.Single(tree.Diagnostics).Id);
+        Assert.Single(tree.Root.Shader!.Body.Statements.OfType<SubShaderSyntax>());
     }
 }
 

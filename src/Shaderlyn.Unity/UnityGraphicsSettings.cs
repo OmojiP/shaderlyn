@@ -272,6 +272,7 @@ internal static class UnityPlatformMacros
         .. UnityGraphicsApis.Macros.Select(name => (name, (Func<MacroContext, bool>)(c => UnityGraphicsApis.MacroOf(c.Api) == name))),
         .. Enum.GetValues<UnityPlatform>().Select(p => (UnityPlatforms.MacroOf(p), (Func<MacroContext, bool>)(c => c.Platform == p))),
         (UnityGraphicsApis.Dx12Macro, c => c.Api == UnityGraphicsApi.Direct3D12 && c.Band == UnityVersionBand.Unity6_6OrLater),
+        ("SHADER_API_DX11", c => c.Api == UnityGraphicsApi.Direct3D11 && c.Band == UnityVersionBand.Unity6_6OrLater),
         ("SHADER_API_MOBILE", c => c.Mobile),
         ("SHADER_API_DESKTOP", c => !c.Mobile),
         ("SHADER_API_GLES30", c => c.Platform == UnityPlatform.Android && c.Api == UnityGraphicsApi.OpenGLES3),

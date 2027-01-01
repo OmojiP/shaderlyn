@@ -95,7 +95,7 @@ internal static class WgslRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "構造体のメンバーの @align が 2 の累乗でないか、型の揃えより小さい、@size が型の大きさより小さい、"
+        description: "構造体のメンバーの @align が 2 の累乗でないか、型のアラインメントより小さい、@size が型の大きさより小さい、"
             + "または var<uniform> の配列の要素の間隔が 16 の倍数でありません。naga はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("WG0103"));
 

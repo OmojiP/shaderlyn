@@ -24,14 +24,14 @@ C	CoopVec	IArray
 C	CoopVec	IComponentwiseOrdered		slang/numerics
 C	CoopVec	IDifferentiable	__BuiltinFloatingPointType	
 C	CoopVec	IDifferentiableArithmetic	__BuiltinFloatingPointType	
-C	CoopVec	IDifferentiableExponentialFunctions		slang/numerics
-C	CoopVec	IDifferentiableFractional		slang/numerics
-C	CoopVec	IDifferentiableHyperbolicFunctions		slang/numerics
-C	CoopVec	IDifferentiableInverseTrigonometricFunctions		slang/numerics
-C	CoopVec	IDifferentiableNumericShapedType		slang/numerics
-C	CoopVec	IDifferentiableRealOrderingFunctions		slang/numerics
-C	CoopVec	IDifferentiableRootFunctions		slang/numerics
-C	CoopVec	IDifferentiableTrigonometricFunctions		slang/numerics
+C	CoopVec	IDifferentiableExponentialFunctions		slang/numerics/differentiable
+C	CoopVec	IDifferentiableFractional		slang/numerics/differentiable
+C	CoopVec	IDifferentiableHyperbolicFunctions		slang/numerics/differentiable
+C	CoopVec	IDifferentiableInverseTrigonometricFunctions		slang/numerics/differentiable
+C	CoopVec	IDifferentiableNumericShapedType		slang/numerics/differentiable
+C	CoopVec	IDifferentiableRealOrderingFunctions		slang/numerics/differentiable
+C	CoopVec	IDifferentiableRootFunctions		slang/numerics/differentiable
+C	CoopVec	IDifferentiableTrigonometricFunctions		slang/numerics/differentiable
 C	CoopVec	IExponentialFunctions		slang/numerics
 C	CoopVec	IFractional		slang/numerics
 C	CoopVec	IHyperbolicFunctions		slang/numerics
@@ -194,13 +194,13 @@ C	intptr_t	__BuiltinType
 C	matrix	IBooleanMask		slang/numerics
 C	matrix	IComponentwiseOrdered		slang/numerics
 C	matrix	IDifferentiable	IDifferentiable	
-C	matrix	IDifferentiableExponentialFunctions		slang/numerics
-C	matrix	IDifferentiableFloatingPoint		slang/numerics
-C	matrix	IDifferentiableHyperbolicFunctions		slang/numerics
-C	matrix	IDifferentiableInverseTrigonometricFunctions		slang/numerics
-C	matrix	IDifferentiableRealOrderingFunctions		slang/numerics
-C	matrix	IDifferentiableRootFunctions		slang/numerics
-C	matrix	IDifferentiableTrigonometricFunctions		slang/numerics
+C	matrix	IDifferentiableExponentialFunctions		slang/numerics/differentiable
+C	matrix	IDifferentiableFloatingPoint		slang/numerics/differentiable
+C	matrix	IDifferentiableHyperbolicFunctions		slang/numerics/differentiable
+C	matrix	IDifferentiableInverseTrigonometricFunctions		slang/numerics/differentiable
+C	matrix	IDifferentiableRealOrderingFunctions		slang/numerics/differentiable
+C	matrix	IDifferentiableRootFunctions		slang/numerics/differentiable
+C	matrix	IDifferentiableTrigonometricFunctions		slang/numerics/differentiable
 C	matrix	IExponentialFunctions		slang/numerics
 C	matrix	IFloat	__BuiltinFloatingPointType	
 C	matrix	IFloatingPoint		slang/numerics
@@ -244,12 +244,12 @@ C	uintptr_t	__BuiltinType
 C	vector	IBooleanMask		slang/numerics
 C	vector	IComponentwiseOrdered		slang/numerics
 C	vector	IDifferentiable	IDifferentiable	
-C	vector	IDifferentiableExponentialFunctions		slang/numerics
-C	vector	IDifferentiableHyperbolicFunctions		slang/numerics
-C	vector	IDifferentiableInverseTrigonometricFunctions		slang/numerics
-C	vector	IDifferentiableRealOrderingFunctions		slang/numerics
-C	vector	IDifferentiableRootFunctions		slang/numerics
-C	vector	IDifferentiableTrigonometricFunctions		slang/numerics
+C	vector	IDifferentiableExponentialFunctions		slang/numerics/differentiable
+C	vector	IDifferentiableHyperbolicFunctions		slang/numerics/differentiable
+C	vector	IDifferentiableInverseTrigonometricFunctions		slang/numerics/differentiable
+C	vector	IDifferentiableRealOrderingFunctions		slang/numerics/differentiable
+C	vector	IDifferentiableRootFunctions		slang/numerics/differentiable
+C	vector	IDifferentiableTrigonometricFunctions		slang/numerics/differentiable
 C	vector	IDotProduct		slang/numerics
 C	vector	IExponentialFunctions		slang/numerics
 C	vector	IFloat	__BuiltinFloatingPointType	
@@ -266,7 +266,7 @@ C	vector	ISignedIntegerType		slang/numerics
 C	vector	ITexelElement		
 C	vector	ITrigonometricFunctions		slang/numerics
 C	vector	IUnsignedIntegerType		slang/numerics
-C	vector	__IDifferentiableFloatingPointVectorDotProduct		slang/numerics
+C	vector	__IDifferentiableFloatingPointVectorDotProduct		slang/numerics/differentiable
 C	void	__BuiltinType		
 G	AppendStructuredBuffer	1	L	IBufferDataLayout	
 G	Atomic	0	T	IAtomicable	
@@ -301,18 +301,18 @@ I	IBitAtomicable	IArithmeticAtomicable,IInteger
 I	IComponentwiseEquatable	INumericShapedType	slang/numerics
 I	IComponentwiseOrdered	IComponentwiseEquatable	slang/numerics
 I	IDifferentiableArithmetic	IArithmetic,IDifferentiable	
-I	IDifferentiableDotProduct	IDotProduct,IDifferentiableNumericShapedType	slang/numerics
-I	IDifferentiableExponentialFunctions	IExponentialFunctions,IDifferentiable	slang/numerics
-I	IDifferentiableFloatingPoint	IFloatingPoint,IDifferentiableFractional	slang/numerics
-I	IDifferentiableFractional	IFractional,IDifferentiableNumericShapedType	slang/numerics
+I	IDifferentiableDotProduct	IDotProduct,IDifferentiableNumericShapedType	slang/numerics/differentiable
+I	IDifferentiableExponentialFunctions	IExponentialFunctions,IDifferentiable	slang/numerics/differentiable
+I	IDifferentiableFloatingPoint	IFloatingPoint,IDifferentiableFractional	slang/numerics/differentiable
+I	IDifferentiableFractional	IFractional,IDifferentiableNumericShapedType	slang/numerics/differentiable
 I	IDifferentiableFunc	IFunc,IDifferentiableMutatingFunc	
-I	IDifferentiableHyperbolicFunctions	IHyperbolicFunctions,IDifferentiable	slang/numerics
-I	IDifferentiableInverseTrigonometricFunctions	IInverseTrigonometricFunctions,IDifferentiable	slang/numerics
+I	IDifferentiableHyperbolicFunctions	IHyperbolicFunctions,IDifferentiable	slang/numerics/differentiable
+I	IDifferentiableInverseTrigonometricFunctions	IInverseTrigonometricFunctions,IDifferentiable	slang/numerics/differentiable
 I	IDifferentiableMutatingFunc	IMutatingFunc	
-I	IDifferentiableNumericShapedType	INumericShapedType,IDifferentiable	slang/numerics
-I	IDifferentiableRealOrderingFunctions	IRealOrderingFunctions,IDifferentiable	slang/numerics
-I	IDifferentiableRootFunctions	IRootFunctions,IDifferentiable	slang/numerics
-I	IDifferentiableTrigonometricFunctions	ITrigonometricFunctions,IDifferentiable	slang/numerics
+I	IDifferentiableNumericShapedType	INumericShapedType,IDifferentiable	slang/numerics/differentiable
+I	IDifferentiableRealOrderingFunctions	IRealOrderingFunctions,IDifferentiable	slang/numerics/differentiable
+I	IDifferentiableRootFunctions	IRootFunctions,IDifferentiable	slang/numerics/differentiable
+I	IDifferentiableTrigonometricFunctions	ITrigonometricFunctions,IDifferentiable	slang/numerics/differentiable
 I	IDotProduct	INumericShapedType	slang/numerics
 I	IFloat	IArithmetic,IDifferentiable	
 I	IFloatingPoint	IFractional	slang/numerics
@@ -327,8 +327,8 @@ I	IPartiallyOrdered	IEquatable	slang/numerics
 I	IRWArray	IArray	
 I	IRWPhysicalBuffer	IPhysicalBuffer	
 I	IScalarAdditive	IAdditive,IScalarShapedType	slang/numerics
-I	IScalarDifferentiableFloatingPoint	IDifferentiableFloatingPoint,IScalarFloatingPoint,IScalarDifferentiableFractional	slang/numerics
-I	IScalarDifferentiableFractional	IDifferentiableFractional,IScalarFractional	slang/numerics
+I	IScalarDifferentiableFloatingPoint	IDifferentiableFloatingPoint,IScalarFloatingPoint,IScalarDifferentiableFractional	slang/numerics/differentiable
+I	IScalarDifferentiableFractional	IDifferentiableFractional,IScalarFractional	slang/numerics/differentiable
 I	IScalarFloatingPoint	IFloatingPoint,IScalarFractional	slang/numerics
 I	IScalarFractional	IFractional,IScalarSignedNumeric	slang/numerics
 I	IScalarIntegerType	IIntegerType,IScalarNumeric,ITotallyOrdered	slang/numerics
@@ -352,9 +352,9 @@ I	__BuiltinRealType	__BuiltinSignedArithmeticType
 I	__BuiltinScalarType	__BuiltinType	
 I	__BuiltinSignedArithmeticType	__BuiltinArithmeticType	
 I	__EnumType	ILogical	
-I	__IDifferentiableFloatingPointVectorDotProduct	IDifferentiableDotProduct,IDifferentiableFloatingPoint	slang/numerics
+I	__IDifferentiableFloatingPointVectorDotProduct	IDifferentiableDotProduct,IDifferentiableFloatingPoint	slang/numerics/differentiable
 I	__IDynamicResourceCastable	IOpaqueDescriptor	
-I	__IScalarDifferentiableFloatingPointDotProduct	IDifferentiableDotProduct,IScalarDifferentiableFloatingPoint	slang/numerics
+I	__IScalarDifferentiableFloatingPointDotProduct	IDifferentiableDotProduct,IScalarDifferentiableFloatingPoint	slang/numerics/differentiable
 I	__IScalarNumericDotProduct	IDotProduct,IScalarNumeric	slang/numerics
 I	__ITextureShape1D2D3D	__ITextureShape	
 K	AlignedSize	slang/neural

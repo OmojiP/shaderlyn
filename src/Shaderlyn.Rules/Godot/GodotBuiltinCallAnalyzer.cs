@@ -44,7 +44,7 @@ internal sealed class GodotBuiltinCallAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+            ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
             // high-end の組み込み関数は、Compatibility では形が合っても誤りになる (Godot の is_low_end)。同じ名前の形はどれも high-end なので、名前で決まる。
             if (program.Tree.Language is GodotLanguageOptions { Renderer: var renderer }

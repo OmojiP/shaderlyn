@@ -61,15 +61,6 @@ public abstract class ShaderTypeSystem
     /// <returns>結果の要素の型。決められなければ <see langword="null"/>。</returns>
     public abstract string? GetWiderBaseName(string left, string right);
 
-    /// <summary>多重定義を選ぶとき、実引数の基底型からどちらの仮引数の基底型への変換が優先されるかを比較する。</summary>
-    /// <param name="source">実引数の基底型。</param>
-    /// <param name="isLiteral">実引数が、接尾辞のない数値だけの式か。</param>
-    /// <param name="first">一方の仮引数の基底型。</param>
-    /// <param name="second">もう一方の仮引数の基底型。</param>
-    /// <returns><paramref name="first"/> が優先されるなら負、<paramref name="second"/> が優先されるなら正、同じなら 0。決まらなければ <see langword="null"/>。</returns>
-    internal virtual int? CompareOverloadTargets(string source, bool isLiteral, string first, string second)
-        => string.Equals(first, second, StringComparison.Ordinal) ? 0 : null;
-
     /// <summary>ベクトルの成分の名前の組 (HLSL なら <c>xyzw</c> と <c>rgba</c>)。1 つの参照では 1 つの組の文字だけを使える。</summary>
     public abstract ImmutableArray<string> ComponentNameSets { get; }
 
@@ -100,6 +91,13 @@ public abstract class ShaderTypeSystem
     /// <summary><c>==</c> と <c>!=</c> の結果が、いつも 1 つの <c>bool</c> か。既定は <see cref="ComparesWholeValues"/> と同じ。</summary>
     /// <remarks>Slang で <c>import glsl;</c> を書くと、<c>==</c> と <c>!=</c> だけが GLSL の決まりになる (ベクトルどうしでも <c>bool</c>)。</remarks>
     internal virtual bool EqualityComparesWholeValues => ComparesWholeValues;
+
+    /// <summary>形の違う数値の値どうしの二項演算で、演算の形を求める。</summary>
+    /// <param name="left">左辺の形。</param>
+    /// <param name="right">右辺の形。</param>
+    /// <returns>演算の形。揃わない場合と、言語が形の違う値どうしの演算を認めない場合 (既定) は <see langword="null"/>。</returns>
+    /// <remarks>HLSL は、成分の多いほうを切り捨てて揃える (<c>float4 + float2</c> は <c>float2</c>)。</remarks>
+    internal virtual ShaderNumericShape? CombineMismatchedShapes(ShaderNumericShape left, ShaderNumericShape right) => null;
 
     /// <summary>組み込み変数 (GLSL の <c>gl_FragCoord</c> など) の型を引く。</summary>
     /// <returns>型。組み込み変数でなければ <see langword="null"/> (既定)。</returns>

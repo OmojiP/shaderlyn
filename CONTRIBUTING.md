@@ -130,7 +130,7 @@ dotnet test
 ## 設計を変える
 
 設計上の判断と採らなかった案は [docs/internals/design-decisions.md](docs/internals/design-decisions.md) にまとめています。
-条件付きコンパイル (シンボル) の扱いの実装仕様は [docs/guide/conditional-compilation.md の付録](docs/guide/conditional-compilation.md#付録-実装の詳細) にあります。
+条件付きコンパイル (シンボル) の扱いの実装仕様は [docs/internals/conditional-compilation.md](docs/internals/conditional-compilation.md) にあります。
 既存の判断を覆す変更や、新しい仕組みを追加する変更は、まず Issue で相談してください。
 判断が決まったら、そのページを今の実装に合わせて更新します。
 

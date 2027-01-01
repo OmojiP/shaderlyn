@@ -132,6 +132,51 @@ internal static class UnityRuleDescriptors
             + "エラーにはならないが意図と違う結果になりうる指定を伝えます。",
         helpLinkUri: DocumentationLinks.For("UN0202"));
 
+    /// <summary>名前から設定を決められないサンプラー。</summary>
+    public static DiagnosticDescriptor UnrecognizedSampler { get; } = new(
+        id: "UN0302",
+        title: "サンプラーの名前を Unity が認識しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Unity は、SamplerState の設定を変数の名前から決めます。"
+            + "同じステージで使用するテクスチャの名前に sampler を付けた名前か、フィルターとラップを含む名前でなければ、コンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("UN0302"));
+
+    /// <summary>Unity がメッシュのデータを渡せない頂点の入力。</summary>
+    public static DiagnosticDescriptor UnknownVertexInput { get; } = new(
+        id: "UN0303",
+        title: "頂点シェーダーの入力のセマンティクスを Unity が認識しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Unity がメッシュから渡せるデータのセマンティクスは決まっています。"
+            + "それ以外のセマンティクスを頂点シェーダーの入力に付けると、使用しない入力でも DX11 と DX12 のコンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("UN0303"));
+
+    /// <summary>Unity が値を設定できない種類の変数。</summary>
+    public static DiagnosticDescriptor UnsupportedShaderVariable { get; } = new(
+        id: "UN0304",
+        title: "Unity が値を設定できないシェーダーの変数です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Unity は、構造体の変数・Texture1D・Texture1DArray・tbuffer・TextureBuffer に値を設定できません。"
+            + "使用すると、DX11 と DX12 のコンパイルに失敗します。"
+            + "double と 64 ビットの整数の変数と、0 以外のレジスタースペースは、DXC の Vulkan で使用できません。",
+        helpLinkUri: DocumentationLinks.For("UN0304"));
+
+    /// <summary>Unity に付属するコンパイラが対応していない機能。</summary>
+    public static DiagnosticDescriptor UnsupportedCompilerFeature { get; } = new(
+        id: "UN0305",
+        title: "Unity に付属するコンパイラが対応していない機能です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Unity に付属する DXC は、公開されている DXC より対応する機能が少なく、Vulkan 向けのコンパイルではさらに制限があります。FXC で Vulkan 向けにコンパイルする場合は、double の計算もできません。"
+            + "使用すると、コンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("UN0305"));
+
     /// <summary>Unity では効かない <c>#pragma once</c>。</summary>
     /// <remarks>
     /// Unity 2022.3 / 6.3 / 6.6 の実測 (ShaderProbePack の INCLUDE/HLSL_Include_PragmaOnce) による。
@@ -141,7 +186,7 @@ internal static class UnityRuleDescriptors
     public static DiagnosticDescriptor PragmaOnceIgnored { get; } = new(
         id: "UN0101",
         title: "Unity では #pragma once が無効です",
-        messageFormat: "Unity では #pragma once が無効です。このファイルを 2 度取り込むと、中の宣言が再定義のエラーになります。#ifndef / #define / #endif のインクルードガードで囲んでください。",
+        messageFormat: "Unity では #pragma once が無効です。{0}#ifndef / #define / #endif のインクルードガードで囲んでください。",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "Unity のシェーダーのプリプロセッサは #pragma once を無視します (Unity 2022.3 / 6.3 / 6.6 で確認しました)。"
@@ -183,7 +228,7 @@ internal static class UnityRuleDescriptors
             + "しかし、別のフォルダーにあるシェーダーがこのヘッダを取り込むと見つからず、エラーになります。"
             + "ヘッダからの相対パスに書き換えてください。",
         helpLinkUri: DocumentationLinks.For("UN0102"));
-    /// <summary>キーワードの構成が <c>#error</c> に到達する。</summary>
+    /// <summary>コンパイルされる構成が <c>#error</c> に到達する。</summary>
     /// <remarks>
     /// Unity 6.6 (FXC、DX12) の実測 (ShaderProbePack の ERROR) による。<c>multi_compile</c> の構成が <c>#error</c> に到達すると、
     /// インポートがエラーになり、キーワードを有効にしていないマテリアルも含めてシェーダー全体がピンクになった。
@@ -191,13 +236,14 @@ internal static class UnityRuleDescriptors
     /// </remarks>
     public static DiagnosticDescriptor ErrorReachedByKeywords { get; } = new(
         id: "UN0103",
-        title: "キーワードの構成が #error に到達します",
+        title: "コンパイルされる構成が #error に到達します",
         messageFormat: "{0}#error ({1} の {2} 行目) に到達するため、コンパイルに失敗します。",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "Unity は宣言したキーワードの構成をすべてコンパイルします。その構成の展開が #error に到達すると、コンパイルに失敗します。"
             + "multi_compile ではシェーダー全体が使用できなくなり (キーワードを有効にしていないマテリアルもピンクになります)、"
             + "shader_feature ではキーワードを有効にしたマテリアルがピンクになります。"
+            + "どの構成でも到達するものは、Unity のバージョンが特定でき、すべての include を解決できた場合に報告します。"
             + "その構成を宣言から除くか、#error の条件を見直してください。",
         helpLinkUri: DocumentationLinks.For("UN0103"));
 

@@ -35,6 +35,8 @@ internal sealed class EffectiveSettings
         ConfigurationDiagnostics = configurationDiagnostics;
     }
 
+    private ImmutableArray<EffectiveSettings> _byUnrealShaderPlatform;
+
     /// <summary>読み込んだ設定ファイルの内容。</summary>
     public ShaderlynConfiguration Configuration { get; }
 
@@ -171,7 +173,13 @@ internal sealed class EffectiveSettings
 
         // 探索パスと定義は積み上げる。設定ファイルの内容を先に置くことで、
         // 同じマクロを両方で定義した場合にコマンドラインの指定が勝つ。
-        ImmutableArray<string> includePaths = [.. configuration.IncludePaths, .. options.IncludePaths];
+        // DXC の組み込みのヘッダ (hlsl: generated) は、-I の場所で見つからない取り込みにだけ使われるので、最後に探す。
+        ImmutableArray<string> includePaths =
+        [
+            .. configuration.IncludePaths,
+            .. options.IncludePaths,
+            .. configuration.HlslGeneratedDirectory is { } generated ? [generated] : (string[])[],
+        ];
         ImmutableArray<string> defines = [.. configuration.Defines, .. options.Defines];
 
         AnalyzerOptions analyzerOptions =
@@ -191,6 +199,45 @@ internal sealed class EffectiveSettings
             HostEnvironments = hostEnvironments,
             UnityProjectPath = isUnity ? options.UnityProjectPath : null,
             UnrealLocations = unrealLocations,
+        };
+    }
+
+    /// <summary>この設定が、複数のシェーダープラットフォーム (<c>unreal: shader-platform</c>) のうちの 1 つのものか。</summary>
+    public bool IsOneOfUnrealShaderPlatforms { get; private init; }
+
+    /// <summary>指定したシェーダープラットフォームごとの設定。Unreal の環境で複数を指定した場合以外は、この設定だけを返す。</summary>
+    /// <remarks>生成物の内容はシェーダープラットフォームで異なるため、<c>generated</c> の中のシェーダープラットフォームの名前のフォルダーを使用する。</remarks>
+    public ImmutableArray<EffectiveSettings> ByUnrealShaderPlatform
+    {
+        get
+        {
+            if (_byUnrealShaderPlatform.IsDefault)
+            {
+                _byUnrealShaderPlatform = Environment != Unreal.UnrealOptions.EnvironmentName || Configuration.UnrealShaderPlatforms.Length < 2
+                    ? [this]
+                    : [.. Configuration.UnrealShaderPlatforms.Select(ForUnrealShaderPlatform)];
+            }
+
+            return _byUnrealShaderPlatform;
+        }
+    }
+
+    private EffectiveSettings ForUnrealShaderPlatform(string platform)
+    {
+        ShaderlynConfiguration configuration = Configuration with
+        {
+            UnrealShaderPlatforms = [platform],
+            UnrealGeneratedDirectory = Configuration.UnrealGeneratedDirectory is { } generated ? Path.Combine(generated, platform) : null,
+        };
+
+        return new EffectiveSettings(configuration, Environment, Profile, IncludePaths, Defines, AnalyzerOptions, ConfigurationDiagnostics)
+        {
+            ConfigurationSearchDirectory = ConfigurationSearchDirectory,
+            UnityOnlyCommandLineOptions = UnityOnlyCommandLineOptions,
+            HostEnvironments = HostEnvironments,
+            UnityProjectPath = UnityProjectPath,
+            UnrealLocations = UnrealLocations,
+            IsOneOfUnrealShaderPlatforms = true,
         };
     }
 

@@ -24,6 +24,25 @@ public sealed class CompileTargetRuleTests
     }
 
     [Theory]
+    [InlineData("", "[[vk::binding(1, 0)]] Texture2D t;", true)]
+    [InlineData("", "#ifdef UNITY_COMPILER_DXC\n[[vk::binding(1, 0)]]\n#endif\nTexture2D t;", false)]
+    [InlineData("", "float f([[vk::ext_literal]] float a) { return a; }", true)]
+    [InlineData("#pragma use_dxc", "[[vk::binding(1, 0)]] Texture2D t;", false)]
+    public void FXCに到達する二重角括弧の属性を報告する(string pragma, string declarations, bool reported)
+        => Assert.Equal(reported, Analyze(pragma, "return 1;", "6.3", declarations).Any(d => d.Id == "HL0003" && d.GetMessage().StartsWith("二重角括弧", StringComparison.Ordinal)));
+
+    [Theory]
+    [InlineData("", "二重角括弧の属性 ([[…]]) は 環境：vulkan (FXC) では使用できません。")]
+    [InlineData("#pragma use_dxc", null)]
+    public void 二重角括弧の属性は囲む条件が成り立つコンパイル先だけを報告する(string pragma, string? expected)
+    {
+        UnityOptions options = new() { EditorVersion = "6.3", GraphicsApis = [UnityGraphicsApi.Direct3D12, UnityGraphicsApi.Vulkan] };
+        ImmutableArray<Diagnostic> diagnostics = Analyze(pragma, "return 1;", options, "#ifdef SHADER_API_VULKAN\n[[vk::binding(1, 0)]]\n#endif\nTexture2D t;");
+
+        Assert.Equal(expected, diagnostics.SingleOrDefault(d => d.Id == "HL0003")?.GetMessage());
+    }
+
+    [Theory]
     [InlineData("float32_t3 v = 1; return v.x;", "型 float32_t3")]
     [InlineData("vector<uint32_t, 2> v = 1; return v.x;", "型 uint32_t")]
     [InlineData("float16_t v = 1; return v;", "型 float16_t")]
@@ -335,6 +354,22 @@ public sealed class CompileTargetRuleTests
             Analyze("#pragma require int64", "return 1;", new UnityOptions { EditorVersion = "6.3", GraphicsApis = [UnityGraphicsApi.Direct3D12] }),
             d => d.Id is "UN0203");
 
+    /// <summary>どの構成でも到達する <c>#error</c> は、マクロがすべて特定できている場合だけ誤りにする。</summary>
+    [Theory]
+    [InlineData("6.3", "", "UN0103")]
+    [InlineData(null, "", "CF0104")]
+    [InlineData("6.3", "#include \"Missing.hlsl\"\n", "CF0104")]
+    public void どの構成でも到達するerrorはマクロが特定できている場合だけ誤りにする(string? version, string include, string expected)
+        => Assert.Equal([expected], Analyze(include + "#if UNITY_VERSION != 1\n#error unsupported\n#endif", "return 1;", new UnityOptions { EditorVersion = version })
+            .Where(d => d.Id is "UN0103" or "CF0104").Select(d => d.Id).Distinct());
+
+    /// <summary>Unity 6.5 以前に付属する DXC は、ノードシェーダーの属性を無視する。</summary>
+    [Theory]
+    [InlineData("6.3", 0)]
+    [InlineData("6.6", 1)]
+    public void ノードシェーダーはUnity6_6以降で検査する(string version, int count)
+        => Assert.Equal(count, Analyze("#pragma use_dxc\n[NodeDispatchGrid(0, 1, 1)] void Node() { }", "return 1;", new UnityOptions { EditorVersion = version, GraphicsApis = [UnityGraphicsApi.Direct3D12] }).Count(d => d.Id == "HL0702"));
+
     private static ImmutableArray<Diagnostic> Analyze(string pragma, string body, string version, string declarations = "")
         => Analyze(pragma, body, new UnityOptions { EditorVersion = version }, declarations);
 
@@ -368,4 +403,14 @@ public sealed class CompileTargetRuleTests
 
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }
+
+    /// <summary>入れ子の型引数を閉じる <c>&gt;&gt;</c> は、HLSL 202x より前の DXC と FXC では使用できない。</summary>
+    [Theory]
+    [InlineData("StructuredBuffer<vector<float,4>> b; float4 main() : SV_Target { return b[0]; }", true, 1)]
+    [InlineData("StructuredBuffer<vector<float,4>> b; float4 main() : SV_Target { return b[0]; }", false, 1)]
+    [InlineData("StructuredBuffer<vector<float,4> > b; float4 main() : SV_Target { return b[0]; }", false, 0)]
+    [InlineData("template<typename T> struct R { T a; }; ByteAddressBuffer b; float4 main() : SV_Target { return b.Load<R<float>>(0).a; }", false, 1)]
+    [InlineData("float4 main(nointerpolation uint2 a : A) : SV_Target { return a.x < a.y >> (1); }", false, 0)]
+    public void 型引数を閉じる連続した山括弧を報告する(string code, bool fxc, int expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc, "HL0003"));
 }

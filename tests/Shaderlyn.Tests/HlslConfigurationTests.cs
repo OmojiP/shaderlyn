@@ -35,6 +35,9 @@ public sealed class HlslConfigurationTests : IDisposable
             hlsl:
               version: 2018
               enable-16bit-types: true
+              payload-qualifiers: false
+              backwards-compatibility: true
+              default-linkage: external
             symbols:
               - name: QUALITY
                 values: [0, 1, 2]
@@ -51,8 +54,18 @@ public sealed class HlslConfigurationTests : IDisposable
 
         Assert.Equal(2018, configuration.HlslVersion);
         Assert.True(configuration.HlslEnable16BitTypes);
+        Assert.False(configuration.HlslPayloadQualifiers);
+        Assert.True(configuration.HlslBackwardsCompatibility);
+        Assert.True(configuration.HlslExternalLinkage);
+        Assert.False(ParseWithoutProblems("hlsl:\n  default-linkage: internal\n").HlslExternalLinkage);
         Assert.Null(configuration.UnrealPermutations);
         Assert.True(ParseWithoutProblems("unreal:\n  permutations: true\n").UnrealPermutations);
+        Assert.Null(configuration.UnrealShaderPlatform);
+        Assert.Equal("VULKAN_SM6", ParseWithoutProblems("unreal:\n  shader-platform: VULKAN_SM6\n").UnrealShaderPlatform);
+        Assert.Equal("PCD3D_SM6", ParseWithoutProblems("unreal:\n  shader-platform: SF_PCD3D_SM6\n").UnrealShaderPlatform);
+        Assert.Equal(["VULKAN_SM6", "PCD3D_SM6"], ParseWithoutProblems("unreal:\n  shader-platform: [VULKAN_SM6, SF_PCD3D_SM6, VULKAN_SM6]\n").UnrealShaderPlatforms.ToArray());
+        Assert.Equal(2029, ParseWithoutProblems("hlsl:\n  version: 202x\n").HlslVersion);
+        Assert.Equal("lib_6_x", Assert.Single(ParseWithoutProblems("units:\n  - files: a.hlsl\n    target: lib_6_x\n").Units).Target);
         Assert.Equal(["QUALITY", "USE_FOG"], configuration.Symbols.Select(s => s.Name));
         Assert.Equal([0, 1, 2], configuration.Symbols[0].Values.ToArray());
         Assert.True(configuration.Symbols[1].Values.IsEmpty);
@@ -70,8 +83,8 @@ public sealed class HlslConfigurationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("hlsl:\n  version: 2020\n", "2016 / 2017 / 2018 / 2021")]
-    [InlineData("hlsl:\n  version: 2015\n", "2016 / 2017 / 2018 / 2021")]
+    [InlineData("hlsl:\n  version: 2020\n", "2016 / 2017 / 2018 / 2021 / 202x")]
+    [InlineData("hlsl:\n  version: 2015\n", "2016 / 2017 / 2018 / 2021 / 202x")]
     [InlineData("hlsl:\n  compiler: clang\n", "dxc か fxc")]
     [InlineData("symbols:\n  - name: Q\n    values: [0]\n", "2 つ以上")]
     [InlineData("symbols:\n  - name: Q\n    values: [a, b]\n", "整数")]
@@ -87,7 +100,10 @@ public sealed class HlslConfigurationTests : IDisposable
     [InlineData("unreal:\n  virtual-paths:\n    Plugin/A: x\n", "/ で始めて")]
     [InlineData("unreal:\n  engines: x\n", "'engines'")]
     [InlineData("unreal:\n  permutations: maybe\n", "unreal: の permutations には true か false")]
+    [InlineData("unreal:\n  shader-platform: METAL_SM6\n", "unreal: の shader-platform には PCD3D_SM6 / VULKAN_SM6")]
+    [InlineData("unreal:\n  shader-platform: VULKAN_SM6\nhlsl:\n  compiler: fxc\n", "compiler に fxc を指定できません")]
     [InlineData("hlsl:\n  enable-16bit-types: yes-please\n", "true か false")]
+    [InlineData("hlsl:\n  payload-qualifiers: maybe\n", "true か false")]
     [InlineData("hlsl:\n  compiler: fxc\n  enable-16bit-types: true\n", "compiler が fxc では使用できません")]
     [InlineData("hlsl:\n  version: 2017\n  enable-16bit-types: true\n", "HLSL 2018 から使用できます")]
     [InlineData("hlsl:\n  enable-16bit-types: true\nunits:\n  - files: a.hlsl\n    target: ps_6_0\n", "シェーダーモデル 6.2 から")]

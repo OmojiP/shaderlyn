@@ -100,7 +100,7 @@ public sealed class Hlsl2021Tests
     [InlineData("enum Mode { ModeA, ModeB }; float4 main() : SV_Target { Mode m = ModeA; return m == ModeB ? 1 : 0; }")]
     [InlineData("namespace N { float h() { return 1; } } float4 main() : SV_Target { return N::h(); }")]
     [InlineData("struct P { uint a : 4; uint b : 28; }; float4 main() : SV_Target { P p; p.a = 1; return p.a; }")]
-    [InlineData("float4 main() : SV_Target { uint16_t a = 1; float16_t b = 2; int64_t c = 3; return a + b + c; }")]
+    [InlineData("float4 main() : SV_Target { uint32_t a = 1; float32_t b = 2; int64_t c = 3; return a + b + c; }")]
     [InlineData("[numthreads(8,8,1)] void cs(uint3 id : SV_DispatchThreadID) { uint w = WaveGetLaneIndex(); float s = WaveActiveSum(1.0); }")]
     public void HLSL2021で正しく書いたコードを報告しない(string code)
     {

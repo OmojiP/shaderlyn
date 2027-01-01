@@ -47,6 +47,9 @@ public sealed partial class ShaderCompilation
     private Dictionary<(SourceText Source, int Start, string Shape), HashSet<(int Start, string? Kernel)>>? _functionBlocks;
     private Dictionary<AnalyzedProgram, ExpressionTypeBinder>? _binders;
 
+    /// <summary>木と名前ごとの関数の宣言 (<see cref="GetFunctionDeclarations(string, AnalyzedProgram)"/>)。</summary>
+    private Dictionary<AnalyzedProgram, Dictionary<string, ImmutableArray<FunctionDeclarationSyntax>>>? _functionsByName;
+
     /// <summary>木ごとの、位置から関数の宣言への対応。同じ位置に条件の違う複製があれば、すべて持つ。</summary>
     private Dictionary<AnalyzedProgram, Dictionary<(SourceText Source, int Start, string Shape), List<FunctionDeclarationSyntax>>>? _ownFunctions;
 
@@ -387,7 +390,7 @@ public sealed partial class ShaderCompilation
     /// <param name="at">呼び出し。</param>
     /// <returns>見えていないかもしれないなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <see cref="MayLackOverloadsOf(string)"/> に加えて、GLSL の構文の誤りより前の呼び出しは、見えている宣言で判断する
+    /// <see cref="MayLackOverloadsOf(string)"/> に加えて、GLSL と HLSL の構文の誤りより前の呼び出しは、見えている宣言で判断する
     /// (<see cref="IsBeforeFirstBreak"/>)。
     /// </remarks>
     internal bool MayLackOverloadsOf(string name, ShaderSyntaxNode at)
@@ -397,14 +400,15 @@ public sealed partial class ShaderCompilation
     /// <param name="node">使っている位置。</param>
     /// <returns>できるなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <see cref="HasCompleteDependencies"/> に加えて、GLSL の構文の誤りより前の位置ではできる (<see cref="IsBeforeFirstBreak"/>)。
+    /// <see cref="HasCompleteDependencies"/> に加えて、GLSL と HLSL の構文の誤りより前の位置ではできる (<see cref="IsBeforeFirstBreak"/>)。
     /// </remarks>
     internal bool HasCompleteDependenciesAt(ShaderSyntaxNode node)
         => HasCompleteDependencies || IsBeforeFirstBreak(node);
 
-    /// <summary>GLSL で宣言の不在を判定できる範囲の終了位置。</summary>
+    /// <summary>GLSL と HLSL で宣言の不在を判定できる範囲の終了位置。</summary>
     /// <remarks>
-    /// GLSL の名前は使用位置より前に宣言するため、取り込みをすべて解決でき、解析を止める誤りが対象ファイル内だけにあれば、最初の誤りの位置までは検査できる。
+    /// 名前は使用位置より前に宣言するため、取り込みをすべて解決でき、解析を止める誤りが対象ファイル内だけにあれば、最初の誤りの位置までは検査できる。
+    /// HLSL の構造体のメソッドは後ろのメンバーも参照できるため、最初の誤りを含む、関数の外の宣言の始まりまでとする。
     /// それ以外は <see langword="null"/>。
     /// </remarks>
     internal int? FirstBreakOffset
@@ -418,9 +422,12 @@ public sealed partial class ShaderCompilation
 
             int? offset = null;
 
-            if (IsGlsl && !IsIncludedFragment && UnresolvedIncludes.IsEmpty)
+            // .shader のコードブロックは、書いた順にコンパイルされるとは限らない。
+            bool declaresInOrder = IsGlsl || (Source.Root is null && Programs.All(p => p.Tree.Language is HlslLanguageOptions));
+
+            if (declaresInOrder && !IsIncludedFragment && UnresolvedIncludes.IsEmpty)
             {
-                foreach (Diagnostic diagnostic in Programs.SelectMany(p => p.Diagnostics).Where(BreaksAnalysis))
+                foreach ((AnalyzedProgram program, Diagnostic diagnostic) in Programs.SelectMany(p => p.Diagnostics.Where(BreaksAnalysis).Select(d => (p, d))))
                 {
                     if (!string.Equals(diagnostic.Location.FilePath, Text.FilePath, StringComparison.Ordinal))
                     {
@@ -428,7 +435,18 @@ public sealed partial class ShaderCompilation
                         break;
                     }
 
-                    offset = Math.Min(offset ?? int.MaxValue, diagnostic.Location.Span.Start);
+                    int start = diagnostic.Location.Span.Start;
+
+                    if (!IsGlsl)
+                    {
+                        start = program.Tree.Root.Declarations
+                            .Where(d => d.FirstToken is { } first && IsAnalyzedText(first.Source) && d.Span.Start <= start && start <= d.Span.End)
+                            .Select(d => d.Span.Start)
+                            .Append(start)
+                            .Min();
+                    }
+
+                    offset = Math.Min(offset ?? int.MaxValue, start);
                 }
             }
 
@@ -456,7 +474,7 @@ public sealed partial class ShaderCompilation
            || IsOutsideBrokenFunctions(node);
 
     /// <summary>
-    /// 解析を止める誤りがあっても、宣言が存在しないことを根拠にできる位置があるか (GLSL の <see cref="FirstBreakOffset"/> か、HLSL と Slang の <see cref="BrokenFunctionSpans"/>)。
+    /// 解析を止める誤りがあっても、宣言が存在しないことを根拠にできる位置があるか (GLSL と HLSL の <see cref="FirstBreakOffset"/> か、HLSL と Slang の <see cref="BrokenFunctionSpans"/>)。
     /// </summary>
     internal bool HasAnalyzableRegions => FirstBreakOffset is not null || BrokenFunctionSpans is not null;
 
@@ -877,6 +895,25 @@ public sealed partial class ShaderCompilation
             return all;
         }
 
+        _functionsByName ??= [];
+
+        if (!_functionsByName.TryGetValue(program, out Dictionary<string, ImmutableArray<FunctionDeclarationSyntax>>? byName))
+        {
+            _functionsByName[program] = byName = new(StringComparer.Ordinal);
+        }
+
+        if (!byName.TryGetValue(name, out ImmutableArray<FunctionDeclarationSyntax> found))
+        {
+            byName[name] = found = FindFunctionDeclarations(all, program);
+        }
+
+        return found;
+    }
+
+    /// <summary>木の宣言に置き換えた、同じ名前の関数を求める (<see cref="GetFunctionDeclarations(string, AnalyzedProgram)"/>)。</summary>
+    private ImmutableArray<FunctionDeclarationSyntax> FindFunctionDeclarations(ImmutableArray<FunctionDeclarationSyntax> all, AnalyzedProgram program)
+    {
+
         _ownFunctions ??= [];
 
         if (!_ownFunctions.TryGetValue(program, out Dictionary<(SourceText Source, int Start, string Shape), List<FunctionDeclarationSyntax>>? own))
@@ -1113,6 +1150,19 @@ public sealed partial class ShaderCompilation
         }
     }
 
+    /// <summary>構造体のメンバーとしてだけ宣言された名前と、そのメンバーを持つ構造体の名前。</summary>
+    /// <remarks>その構造体と派生した構造体の外では、修飾しない名前で参照できない。関数の中の変数と仮引数の名前は含まれうる。</remarks>
+    internal FrozenDictionary<string, FrozenSet<string>> MemberOnlyOwners
+    {
+        get
+        {
+            ScanDeclarations();
+            return _memberOnlyOwners!;
+        }
+    }
+
+    private FrozenDictionary<string, FrozenSet<string>>? _memberOnlyOwners;
+
     /// <summary>取り込んだヘッダの宣言に現れた名前 (<see cref="AllDeclaredNames"/> のうち、ヘッダにあるもの)。</summary>
     /// <remarks>
     /// <para>
@@ -1143,6 +1193,8 @@ public sealed partial class ShaderCompilation
         HashSet<string> outside = new(StringComparer.Ordinal);
         HashSet<string> header = new(StringComparer.Ordinal);
         HashSet<string> headerOutside = new(StringComparer.Ordinal);
+        Dictionary<string, HashSet<string>> owners = new(StringComparer.Ordinal);
+        HashSet<string> notMembers = new(StringComparer.Ordinal);
 
         // 同じヘッダの宣言が、コードブロックの数だけ現れる。
         // 位置で 1 度だけ見る。Pass が 9 つあるシェーダーでは走査が 9 分の 1 になる。
@@ -1192,7 +1244,7 @@ public sealed partial class ShaderCompilation
                         // Unity やパッケージのヘッダは報告しない場所なので、今までどおり 1 度だけ見る。
                         if (IsUserFile(at.Source.FilePath))
                         {
-                            Absorb(declaration, names, outside);
+                            Absorb(declaration, names, outside, owners, notMembers);
                         }
 
                         continue;
@@ -1205,13 +1257,14 @@ public sealed partial class ShaderCompilation
                     blockNames.UnionWith(declared);
                 }
 
-                Absorb(declaration, names, outside);
+                Absorb(declaration, names, outside, owners, notMembers);
             }
         }
 
         _declaredNames = names.ToFrozenSet(StringComparer.Ordinal);
         _headerDeclaredNames = header.ToFrozenSet(StringComparer.Ordinal);
         _localOnlyNames = names.Except(outside).ToFrozenSet(StringComparer.Ordinal);
+        _memberOnlyOwners = owners.Where(o => !notMembers.Contains(o.Key)).ToFrozenDictionary(o => o.Key, o => o.Value.ToFrozenSet(StringComparer.Ordinal), StringComparer.Ordinal);
         _headerDeclaredNamesByBlock = headerByBlock.ToFrozenDictionary(
             p => p.Key,
             p => p.Value.ToFrozenSet(StringComparer.Ordinal));
@@ -1256,8 +1309,31 @@ public sealed partial class ShaderCompilation
     /// <param name="declaration">対象の宣言。</param>
     /// <param name="names">名前を足す先。</param>
     /// <param name="outside">関数の中の変数と仮引数を除いた名前を足す先。</param>
-    private static void Absorb(DeclarationSyntax declaration, HashSet<string> names, HashSet<string> outside)
+    /// <param name="owners">構造体のメンバーの名前と、構造体の名前を追加する先。</param>
+    /// <param name="notMembers">関数の外の名前のうち、構造体のメンバーでないものを追加する先。</param>
+    private static void Absorb(DeclarationSyntax declaration, HashSet<string> names, HashSet<string> outside, Dictionary<string, HashSet<string>>? owners = null, HashSet<string>? notMembers = null)
     {
+        void AddOutside(string name, string? owner = null)
+        {
+            outside.Add(name);
+
+            if (owner is null)
+            {
+                notMembers?.Add(name);
+            }
+            else if (owners is not null)
+            {
+                if (!owners.TryGetValue(name, out HashSet<string>? structures))
+                {
+                    owners[name] = structures = new HashSet<string>(StringComparer.Ordinal);
+                }
+
+                structures.Add(owner);
+            }
+        }
+
+        static string? OwnerOf(SyntaxNode member) => member.Parent is StructDeclarationSyntax { Keyword.Text: "struct" or "class" or "interface" } owner ? owner.Name : null;
+
         foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
         {
             switch (node)
@@ -1271,7 +1347,7 @@ public sealed partial class ShaderCompilation
 
                         if (!local)
                         {
-                            outside.Add(variable.Name);
+                            AddOutside(variable.Name, OwnerOf(variableDeclaration));
                         }
                     }
 
@@ -1283,12 +1359,12 @@ public sealed partial class ShaderCompilation
 
                 case FunctionDeclarationSyntax function:
                     names.Add(function.Name);
-                    outside.Add(function.Name);
+                    AddOutside(function.Name, function.OwnerName ?? OwnerOf(function));
                     break;
 
                 case StructDeclarationSyntax structure:
                     names.Add(structure.Name);
-                    outside.Add(structure.Name);
+                    AddOutside(structure.Name);
 
                     // 構造体の宣言に続けて宣言した変数 (struct Light { ... } g_light;)。
                     foreach (VariableDeclaratorSyntax declarator in structure.Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>())
@@ -1297,7 +1373,7 @@ public sealed partial class ShaderCompilation
 
                         if (!structure.Ancestors().Any(a => a is FunctionDeclarationSyntax))
                         {
-                            outside.Add(declarator.Name);
+                            AddOutside(declarator.Name, OwnerOf(structure));
                         }
                     }
 
@@ -1305,7 +1381,7 @@ public sealed partial class ShaderCompilation
 
                 case ConstantBufferDeclarationSyntax buffer when buffer.NameToken is { } name:
                     names.Add(name.Text);
-                    outside.Add(name.Text);
+                    AddOutside(name.Text);
                     break;
 
                 // GLSL のインスタンスの名前が無いブロック (uniform Block { … };)。メンバーは中の変数の宣言として数える。
@@ -1318,7 +1394,7 @@ public sealed partial class ShaderCompilation
                     foreach (string enumName in DeclaredNamesOf(enumeration))
                     {
                         names.Add(enumName);
-                        outside.Add(enumName);
+                        AddOutside(enumName);
                     }
 
                     break;
@@ -1328,7 +1404,7 @@ public sealed partial class ShaderCompilation
                     foreach (string parameterName in template.ParameterNames)
                     {
                         names.Add(parameterName);
-                        outside.Add(parameterName);
+                        AddOutside(parameterName);
                     }
 
                     break;
@@ -1341,7 +1417,7 @@ public sealed partial class ShaderCompilation
 
     /// <summary><c>enum</c> の宣言が、外側に見せる名前を列挙する。</summary>
     /// <param name="enumeration">対象の宣言。</param>
-    /// <returns>型の名前と、スコープの無い列挙子の名前。</returns>
+    /// <returns>型の名前と、スコープの無い列挙子の名前と、宣言に続けて宣言した変数の名前。</returns>
     /// <remarks>
     /// スコープの無い列挙子 (<c>enum Mode { A }</c> の <c>A</c>) は、型の名前で修飾しなくても見える。
     /// <c>enum class</c> の列挙子は <c>Mode::A</c> とだけ書くので、名前としては見せない。
@@ -1361,6 +1437,11 @@ public sealed partial class ShaderCompilation
             {
                 yield return member.Name;
             }
+        }
+
+        foreach (VariableDeclaratorSyntax variable in enumeration.Variables)
+        {
+            yield return variable.Name;
         }
     }
 
@@ -1403,6 +1484,17 @@ public sealed partial class ShaderCompilation
     /// <returns>宣言と、それを含むコードブロック。</returns>
     /// <remarks><see cref="EnumerateRuleDeclarations()"/> を見ること。</remarks>
     public IEnumerable<(DeclarationSyntax Declaration, AnalyzedProgram Program)> EnumerateRuleDeclarations(bool includeRepeated)
+        => includeRepeated
+            ? _allRuleDeclarations ??= [.. FindRuleDeclarations(includeRepeated)]
+            : _ruleDeclarations ??= [.. FindRuleDeclarations(includeRepeated)];
+
+    /// <summary><see cref="EnumerateRuleDeclarations(bool)"/> の結果。多くのルールが同じ列挙を繰り返す。</summary>
+    private (DeclarationSyntax Declaration, AnalyzedProgram Program)[]? _ruleDeclarations;
+
+    private (DeclarationSyntax Declaration, AnalyzedProgram Program)[]? _allRuleDeclarations;
+
+    /// <summary>規則が検査する宣言を探す (<see cref="EnumerateRuleDeclarations(bool)"/>)。</summary>
+    private IEnumerable<(DeclarationSyntax Declaration, AnalyzedProgram Program)> FindRuleDeclarations(bool includeRepeated)
     {
         HashSet<ShaderSyntaxNode> covered = CoveredNodes;
         FrozenSet<DeclarationSyntax> repeated = includeRepeated ? FrozenSet<DeclarationSyntax>.Empty : RepeatedDeclarations;
@@ -1877,7 +1969,7 @@ public sealed partial class ShaderCompilation
             foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
             {
                 // バリアントの構成でしか存在しない分岐は、そのバリアントの木で渡る (EnumerateRuleDeclarations)。
-                if (node is ShaderSyntaxNode hlsl && !covered.Contains(hlsl))
+                if (node is ShaderSyntaxNode hlsl && (covered.Count == 0 || !covered.Contains(hlsl)))
                 {
                     yield return (hlsl, program);
                 }

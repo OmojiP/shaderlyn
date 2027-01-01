@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Slang;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Symbols;
 
@@ -36,7 +37,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
 
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in EntryFunctions(program, functions))
             {
@@ -63,9 +64,10 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
     {
         HashSet<FunctionDeclarationSyntax> seen = new(ReferenceEqualityComparer.Instance);
 
-        foreach (FunctionDeclarationSyntax function in functions)
+        // ステージを 1 つ指定してコンパイルする場合は、[shader] を付けたほかの関数をエントリポイントとして扱わない。
+        foreach (FunctionDeclarationSyntax function in program.Unit.Target is null or { Stage: HlslShaderStage.Library } ? functions : [])
         {
-            if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
+            if (function.Attributes.FirstOrDefault(a => a.Is("shader")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
                 && StageOfAttribute(literal.Text.Trim('"')) is { } stage
                 && seen.Add(function))
             {
@@ -73,12 +75,19 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             }
 
             // [outputtopology] と out vertices などを持つ関数は、[shader("mesh")] が無くてもメッシュシェーダーである (slangc も検査する)。
-            if (function.Attributes.Any(a => string.Equals(a.Name, "outputtopology", StringComparison.OrdinalIgnoreCase))
+            if (function.Attributes.Any(a => a.Is("outputtopology"))
                 && function.ParameterList.Any(p => p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(t => t.Text is "vertices" or "indices" or "primitives")
                                                    || p.Type.Name is "OutputVertices" or "OutputIndices" or "OutputPrimitives")
                 && seen.Add(function))
             {
                 yield return (function, HlslShaderStage.Mesh);
+            }
+
+            // slangc は、エントリポイントを指定しない場合に、[numthreads] だけを付けた関数もコンパイルする。
+            if (program.Tree.Language is SlangLanguageOptions && program.EntryPoints.IsEmpty && function.Body is not null
+                && function.Attributes.Any(a => a.Is("numthreads")) && seen.Add(function))
+            {
+                yield return (function, HlslShaderStage.Compute);
             }
         }
 
@@ -95,7 +104,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary><c>[shader("…")]</c> のステージの名前から、ステージを返す。レイトレーシングのステージは <see langword="null"/>。</summary>
-    private static HlslShaderStage? StageOfAttribute(string name) => name switch
+    internal static HlslShaderStage? StageOfAttribute(string name) => name switch
     {
         "vertex" => HlslShaderStage.Vertex,
         "fragment" or "pixel" => HlslShaderStage.Pixel,
@@ -146,7 +155,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 
             // ハルシェーダーのパッチ定数の関数の戻り値。
             if (stage == HlslShaderStage.Hull
-                && function.Attributes.FirstOrDefault(a => a.Name == "patchconstantfunc") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
+                && function.Attributes.FirstOrDefault(a => a.Is("patchconstantfunc")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
                 && functions.Where(f => f.Name == literal.Text.Trim('"')).ToArray() is [var patchConstant])
             {
                 CheckSemantics(patchConstant.Semantics, patchConstant.NameToken, SystemValueShape.OutPatchConstant, patchConstant.ReturnType.Name);
@@ -188,6 +197,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                 case HlslShaderStage.Geometry when modifiers.Any(GeometryInputSpecifiers.Contains):
                     CheckStruct(type, SystemValueShape.InArray, 0);
                     CheckSemantics(parameter.Semantics, parameter.NameToken, SystemValueShape.InArray);
+                    CheckArray(parameter.Semantics, parameter.NameToken, geometry: true);
                     return;
 
                 case HlslShaderStage.Geometry when GeometryStreams.Contains(type):
@@ -207,12 +217,24 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             if (input)
             {
                 CheckSemantics(parameter.Semantics, parameter.NameToken, SystemValueShape.In, parameter.IsArray ? null : type);
+
+                if (parameter.IsArray)
+                {
+                    CheckArray(parameter.Semantics, parameter.NameToken);
+                }
+
                 CheckStruct(type, SystemValueShape.In, 0);
             }
 
             if (output)
             {
                 CheckSemantics(parameter.Semantics, parameter.NameToken, SystemValueShape.Out, parameter.IsArray ? null : type);
+
+                if (parameter.IsArray)
+                {
+                    CheckArray(parameter.Semantics, parameter.NameToken);
+                }
+
                 CheckStruct(type, SystemValueShape.Out, 0);
             }
         }
@@ -238,11 +260,76 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                 foreach (VariableDeclaratorSyntax declarator in field.Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>())
                 {
                     CheckSemantics(declarator.Semantics, declarator.NameToken, shape, declarator.IsArray ? null : field.Type.Name);
+
+                    if (declarator.IsArray && shape is SystemValueShape.In or SystemValueShape.Out)
+                    {
+                        CheckArray(declarator.Semantics, declarator.NameToken);
+                    }
                 }
 
                 CheckStruct(field.Type.Name, shape, depth + 1);
             }
         }
+
+        /// <summary>slangc が知らない名前の <c>SV_</c> のセマンティクスを報告する (E49999)。</summary>
+        private bool CheckUnknown(string semantic, ShaderSyntaxToken name)
+        {
+            if (!compilation.IsSlang
+                || SystemValueSemantics.IsKnown(SystemValueCompiler.Slang, semantic)
+                || _otherSlangSystemValues.Contains(semantic.ToUpperInvariant().TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')))
+            {
+                return false;
+            }
+
+            if (name.GetLocation() is { } location && reported.Add((location.FilePath, location.Span.Start, semantic)))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.SystemValueSemanticNotAllowed, location,
+                    $"'{semantic}' というシステム値は存在しません", NameOf(SystemValueCompiler.Slang)));
+            }
+
+            return true;
+        }
+
+        /// <summary>使用できるステージの表には存在しない、slangc のシステム値。</summary>
+        private static readonly HashSet<string> _otherSlangSystemValues =
+        [
+            "SV_BASEINSTANCEID", "SV_CULLPRIMITIVE", "SV_INTERSECTIONATTRIBUTES", "SV_RAYPAYLOAD", "SV_VULKANSAMPLEPOSITION",
+            "SV_WAVEINDEX", "SV_WAVELANECOUNT", "SV_WAVELANEINDEX", "SV_DEVICEINDEX", "SV_DRAWINDEX", "SV_BARYCENTRIC",
+        ];
+
+        /// <summary>Slang で、配列の値に指定できないシステム値のセマンティクスを検査する (E30701・E30702・E38024)。</summary>
+        /// <param name="semantics">セマンティクス。</param>
+        /// <param name="name">値の名前。</param>
+        /// <param name="geometry">ジオメトリシェーダーの頂点ごとの入力か。構造体のフィールドにはシステム値を指定できる。</param>
+        private void CheckArray(ImmutableArray<SemanticSyntax> semantics, ShaderSyntaxToken name, bool geometry = false)
+        {
+            foreach (SemanticSyntax semantic in compilation.IsSlang ? semantics : [])
+            {
+                string bare = semantic.Name.ToUpperInvariant().TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+
+                if (!_scalarSystemValues.Contains(bare) && !(geometry && bare is "SV_CLIPDISTANCE" or "SV_CULLDISTANCE"))
+                {
+                    continue;
+                }
+
+                string message = geometry
+                    ? $"'{semantic.Name}' は、頂点ごとの入力の配列に直接は指定できません。構造体のフィールドに指定してください"
+                    : $"'{semantic.Name}' は配列の値に指定できません";
+
+                if (name.GetLocation() is { } location && reported.Add((location.FilePath, location.Span.Start, string.Empty)))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.SystemValueSemanticNotAllowed, location, message, NameOf(SystemValueCompiler.Slang)));
+                }
+            }
+        }
+
+        /// <summary>配列の値に指定できないシステム値。</summary>
+        private static readonly HashSet<string> _scalarSystemValues =
+        [
+            "SV_POSITION", "SV_VERTEXID", "SV_INSTANCEID", "SV_PRIMITIVEID", "SV_RENDERTARGETARRAYINDEX", "SV_VIEWPORTARRAYINDEX",
+            "SV_COVERAGE", "SV_ISFRONTFACE", "SV_SAMPLEINDEX", "SV_VIEWID", "SV_DEPTH", "SV_BARYCENTRICS", "SV_POINTSIZE",
+            "SV_DISPATCHTHREADID", "SV_GROUPID", "SV_GROUPTHREADID", "SV_GROUPINDEX",
+        ];
 
         /// <summary>このステージのエントリポイントをコンパイルする構成の条件。</summary>
         private readonly SymbolCondition _compiled = program.GetStageCondition(stage);
@@ -259,19 +346,31 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
+                if (CheckUnknown(semantic.Name, name))
+                {
+                    continue;
+                }
+
                 CheckDepth(semantic.Name, name, shape);
 
                 SystemValueCompiler[] rejecting = shape == SystemValueShape.OutIndices
                     ? [.. compilers.Where(c => IsPerPrimitive(c, semantic.Name))]
                     : [.. compilers.Where(c => SystemValueSemantics.IsAllowed(c, stage, shape, semantic.Name) == false)];
 
-                if (rejecting.Length == 0)
+                string? newer = rejecting.Length == 0 ? DescribeNewerModel(semantic.Name) : null;
+
+                if (rejecting.Length == 0 && newer is null)
                 {
                     CheckType(semantic.Name, name, shape, type);
                     continue;
                 }
 
-                string message = Describe(semantic.Name, shape, rejecting);
+                if (newer is not null)
+                {
+                    rejecting = [SystemValueCompiler.Dxc];
+                }
+
+                string message = newer ?? Describe(semantic.Name, shape, rejecting);
                 Location location = name.GetLocation();
 
                 if (reported.Add((location.FilePath, location.Span.Start, message)))
@@ -285,15 +384,35 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        /// <summary>DXC のターゲットのシェーダーモデルが、セマンティクスに対応していない場合の説明。</summary>
+        private string? DescribeNewerModel(string semantic)
+        {
+            if (program.Unit.Target is not { Major: 6, IsOfflineLibrary: false } target || !compilers.Contains(SystemValueCompiler.Dxc))
+            {
+                return null;
+            }
+
+            int minor = semantic.ToUpperInvariant() switch
+            {
+                "SV_BARYCENTRICS" or "SV_VIEWID" => 1,
+                "SV_SHADINGRATE" => 4,
+                "SV_STARTVERTEXLOCATION" or "SV_STARTINSTANCELOCATION" => 8,
+                _ => 0,
+            };
+
+            return target.Minor < minor ? $"'{semantic}' は、シェーダーモデル 6.{minor} 以降で使用できます (6.{target.Minor} でコンパイルします)" : null;
+        }
+
         /// <summary>セマンティクスを、受け取れない型の値に付けていないかを検査する (<c>uint2 id : SV_VertexID</c>・<c>float v : SV_ViewID</c>)。</summary>
         /// <remarks>
         /// 型の表 (<see cref="SystemValueSemantics.IsTypeAllowed"/>) で、コンパイラが型の誤りにした型だけを報告する
         /// (slangc 2026.19 の E30701、DXC 1.8 の「SV_VertexID must be uint.」、FXC の X4555 など)。
         /// 表に無い型 (half・min16uint・構造体など) と、調べていないステージと形は見ない。配列の値も見ない。
+        /// FXC と DXC の型は <see cref="EntryPointInterfaceAnalyzer"/> が検査する。
         /// </remarks>
         private void CheckType(string semantic, ShaderSyntaxToken name, SystemValueShape shape, string? type)
         {
-            if (type is null)
+            if (type is null || !compilation.IsSlang)
             {
                 return;
             }
@@ -333,7 +452,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         {
             string bare = semantic.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
 
-            if (stage != HlslShaderStage.Pixel || shape != SystemValueShape.Out
+            if (stage != HlslShaderStage.Pixel || shape != SystemValueShape.Out || compilation.EmitsSpirv()
                 || !(bare.Equals("SV_Depth", StringComparison.OrdinalIgnoreCase)
                      || bare.Equals("SV_DepthGreaterEqual", StringComparison.OrdinalIgnoreCase)
                      || bare.Equals("SV_DepthLessEqual", StringComparison.OrdinalIgnoreCase)))

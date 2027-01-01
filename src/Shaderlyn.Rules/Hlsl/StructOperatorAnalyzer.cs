@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
@@ -11,6 +12,7 @@ using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -55,7 +57,7 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
 
             if (node is FunctionDeclarationSyntax { IsOperator: true } declaration)
             {
-                AnalyzeDeclaration(context, declaration, reported);
+                AnalyzeDeclaration(context, compilation, declaration, reported);
                 continue;
             }
 
@@ -145,6 +147,7 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>多重定義できない演算子の定義と、構造体の外の演算子の定義を報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="declaration">演算子の定義。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>
@@ -153,10 +156,12 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
     /// </remarks>
     private static void AnalyzeDeclaration(
         SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
         FunctionDeclarationSyntax declaration,
         ReportedLocations reported)
     {
         string symbol = string.Concat(declaration.OperatorTokens.Select(t => t.Text));
+        bool isMember = declaration.Ancestors().Any(a => a is StructDeclarationSyntax);
 
         if (NotOverloadable.Contains(symbol))
         {
@@ -164,7 +169,7 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (!declaration.Ancestors().Any(a => a is StructDeclarationSyntax))
+        if (!isMember)
         {
             Report(context, declaration.NameToken, $"operator{symbol} は構造体の中でだけ定義できます。構造体の外の演算子は使用できません。", reported);
         }
@@ -191,6 +196,11 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
 
                 if (StructOf(binary.Left) is { } left)
                 {
+                    if (RejectsOperand(binder, left, symbol, binary.Right is LiteralExpressionSyntax ? "float" : evaluator.Evaluate(binary.Right)) is { } operand)
+                    {
+                        return (binary.OperatorToken, $"構造体 '{left}' の演算子 '{symbol}' の右辺に、{operand} の値は使用できません。仮引数の型に変換できる値を指定してください。");
+                    }
+
                     return HasOperator(binder, left, symbol, parameters: 1)
                         ? null
                         : (binary.OperatorToken, $"構造体 '{left}' の値に演算子 '{symbol}' は使用できません。{HintFor(left, symbol)}");
@@ -236,6 +246,9 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
                     ? (assignment.OperatorToken, $"構造体 '{operand}' の値に演算子 '{symbol}' は使用できません。{HintFor(operand, symbol)}")
                     : null;
             }
+
+            case ConditionalExpressionSyntax conditional when StructOf(conditional.Condition) is { } condition:
+                return (conditional.QuestionToken, $"条件演算子 (?:) の条件に構造体 '{condition}' の値は使用できません。メンバーを指定してください。");
 
             case ConditionalExpressionSyntax conditional:
                 return (StructOf(conditional.WhenTrue) ?? StructOf(conditional.WhenFalse)) is { } chosen
@@ -393,6 +406,29 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
     private static bool HasOperator(ExpressionTypeBinder binder, string structName, string symbol, int parameters)
         => binder.TryGetStructFunctions(structName, "operator" + symbol, out ImmutableArray<FunctionDeclarationSyntax> overloads)
            && overloads.Any(o => CallCompatibility.AcceptsArgumentCount(o.ParameterList, parameters));
+
+    /// <summary>二項の演算子のどの多重定義も右辺の値を受け取れない場合に、右辺の型を返す。</summary>
+    /// <remarks>構造体と数値、異なる構造体の間では変換できない。数値の間の変換は対象にしない。</remarks>
+    private static string? RejectsOperand(ExpressionTypeBinder binder, string structName, string symbol, string? operand)
+    {
+        return operand is not null
+               && Classify(operand) is { } isStruct
+               && binder.TryGetStructFunctions(structName, "operator" + symbol, out ImmutableArray<FunctionDeclarationSyntax> overloads)
+               && overloads.Where(o => CallCompatibility.AcceptsArgumentCount(o.ParameterList, 1)).ToArray() is { Length: > 0 } binary
+               && binary.All(o => o.Parent is not TemplateDeclarationSyntax
+                   && o.ParameterList.First() is { IsArray: false, Type.Name: var expected }
+                   && expected != operand
+                   && Classify(expected) is { } expectsStruct
+                   && (isStruct || expectsStruct))
+            ? isStruct ? $"構造体 '{operand}'" : "数値"
+            : null;
+
+        // 継承した構造体は、基底の構造体に変換できる。
+        bool? Classify(string type)
+            => binder.TypeSystem.TryDescribeNumeric(type, out _) ? false
+                : binder.Program.Structs.Where(s => s.Name == type).ToArray() is [{ BaseTypeName: null, Parent: not TemplateDeclarationSyntax }] ? true
+                : null;
+    }
 
     /// <summary>直し方を添える。</summary>
     /// <param name="structName">構造体の名前。</param>

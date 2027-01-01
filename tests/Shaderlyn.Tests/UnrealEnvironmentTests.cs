@@ -630,6 +630,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
             #elif NUM_VIRTUALTEXTURE_SAMPLES == 0 && NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS == 0
             float MarkerNoSamples = ;
             #endif
+            #if WSVECTOR_IS_TILEOFFSET && !WSVECTOR_IS_DOUBLEFLOAT && MATERIAL_LWC_ENABLED
+            float MarkerTileOffset = ;
+            #endif
             """);
         Write("Shaders/Private/GlobalPass.usf", """
             #if IS_MATERIAL_SHADER
@@ -647,8 +650,37 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("MaterialPass.usf(10:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("MaterialPass.usf(13:", output, StringComparison.Ordinal);
         Assert.Contains("MaterialPass.usf(15:", output, StringComparison.Ordinal);
+        Assert.Contains("MaterialPass.usf(18:", output, StringComparison.Ordinal);
         Assert.Contains("GlobalPass.usf(4:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("GlobalPass.usf(2:", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>設定でほかのブレンドモードを選んだ場合は、不透明の既定値を定義しない。</summary>
+    [Theory]
+    [InlineData("defines: [MATERIALBLENDING_TRANSLUCENT=1]", false, true)]
+    [InlineData("defines: [MATERIALBLENDING_TRANSLUCENT=0]", true, false)]
+    [InlineData("symbols:\n  - one-of: [MATERIALBLENDING_SOLID, MATERIALBLENDING_TRANSLUCENT]", true, true)]
+    public async Task ブレンドモードは設定で切り替えられる(string setting, bool solid, bool translucent)
+    {
+        Write(".shaderlyn.yaml", $"version: 1\nenvironment: unreal\nunreal:\n  engine: Engine\n  project: .\n{setting}\n");
+        Write("Shaders/Private/MaterialPass.usf", """
+            #include "/Engine/Generated/Material.ush"
+            #if MATERIALBLENDING_SOLID
+            float MarkerSolid = ;
+            #endif
+            #if MATERIALBLENDING_TRANSLUCENT
+            float MarkerTranslucent = ;
+            #endif
+            #if MATERIALBLENDING_SOLID && MATERIALBLENDING_TRANSLUCENT
+            float MarkerBoth = ;
+            #endif
+            """);
+
+        (_, string output, _) = await RunAsync(_workDirectory);
+
+        Assert.Equal(solid, output.Contains("MaterialPass.usf(3:", StringComparison.Ordinal));
+        Assert.Equal(translucent, output.Contains("MaterialPass.usf(6:", StringComparison.Ordinal));
+        Assert.DoesNotContain("MaterialPass.usf(9:", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1656,6 +1688,40 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("IMPLEMENT_GLOBAL_SHADER", output, StringComparison.Ordinal);
     }
 
+    /// <summary>エンジンは、ワークグラフのシェーダーだけをシェーダーモデル 6.8 でコンパイルする。</summary>
+    [Theory]
+    [InlineData("WorkGraphRoot", false)]
+    [InlineData("WorkGraphComputeNode", false)]
+    [InlineData("RayGen", true)]
+    public async Task ワークグラフのシェーダーモデルを区別する(string frequency, bool reported)
+    {
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            unreal:
+              engine: Engine
+              generated: Generated
+            """);
+        Write("Engine/Shaders/Private/Graph.usf", """
+            struct FRecord { uint GridSize : SV_DispatchGrid; };
+            [Shader("node")]
+            [NodeLaunch("broadcasting")]
+            [NodeMaxDispatchGrid(8, 1, 1)]
+            [numthreads(8, 1, 1)]
+            void MainNode(DispatchNodeInputRecord<FRecord> Input) {}
+            """);
+        Write("Generated/" + UnrealShaderRegistrations.FileName, $"""
+            # 仮想パス	エントリポイント	ステージ	クラス	マクロ	C++ のファイル
+            /Engine/Private/Graph.usf	MainNode	{frequency}	FGraph	IMPLEMENT_GLOBAL_SHADER	Graph.cpp
+            """);
+
+        WriteGenerationStamp();
+        (_, string output, _) = await RunAsync(Path.Combine(_workDirectory, "Engine", "Shaders"));
+
+        Assert.Equal(reported, output.Contains("HL0703", StringComparison.Ordinal));
+        Assert.Contains("1 ファイルを解析", output, StringComparison.Ordinal);
+    }
+
     /// <summary>エンジンは、エントリポイントの名前を同じ名前のマクロとして定義する。<c>#ifdef</c> で分けたコードは、その単位だけで解析する。</summary>
     [Fact]
     public async Task エントリポイントの名前をマクロとして定義する()
@@ -2025,6 +2091,144 @@ public sealed class UnrealEnvironmentTests : IDisposable
                 .Add("r.ForwardShading.ForceSkyLightCubemapBlending", "1"));
 
         Assert.Equal("1", UnrealShaderClasses.ReadGlobalDefines(forced)["FORWARD_SHADING_FORCES_SKYLIGHT_CUBEMAPS_BLENDING"]);
+    }
+
+    /// <summary>ターゲットプラットフォームの設定、変数を参照するコンソール変数、作業用の色空間から、エンジンのマクロを求める。</summary>
+    [Fact]
+    public void エンジンの設定を返す関数からマクロを求める()
+    {
+        (string Path, string Text)[] sources =
+        [
+            ("TargetPlatformSettingsBase.cpp", """
+                bool FTargetPlatformSettingsBase::UsesDBuffer() const
+                {
+                	static IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DBuffer"));
+                	return CVar ? (CVar->GetInt() != 0) : false;
+                }
+                bool FTargetPlatformSettingsBase::VelocityEncodeDepth() const
+                {
+                	return true;
+                }
+                """),
+            ("ConsoleManager.cpp", """
+                static TAutoConsoleVariable<int32> CVarDBuffer(TEXT("r.DBuffer"), 1, TEXT(""), ECVF_ReadOnly);
+                static TAutoConsoleVariable<int32> CVarStaticLighting(TEXT("r.AllowStaticLighting"), 1, TEXT(""), ECVF_ReadOnly);
+                """),
+
+            // IConsoleManager::Get() と同じ名前の、ほかのクラスと、クラスの外の関数。
+            ("Other.h", """
+                class FOther : public FGlobalShader
+                {
+                	static bool Get() { return false; }
+                };
+                int32 Get() { return 3; }
+                """),
+            ("ShaderCompiler.cpp", """
+                static int32 GSShaderCheckLevel = 1;
+                static FAutoConsoleVariableRef CVarShaderCheckLevel(TEXT("r.Shaders.CheckLevel"), GSShaderCheckLevel, TEXT(""));
+                void GlobalBeginCompileShader(FShaderTarget Target, bool bAllowDevelopmentShaderCompile, FShaderCompilerInput& Input)
+                {
+                	SET_SHADER_DEFINE(Input.Environment, USE_DBUFFER, IsUsingDBuffers((EShaderPlatform)Target.Platform) ? 1 : 0);
+                	SET_SHADER_DEFINE(Input.Environment, ALLOW_STATIC_LIGHTING, FReadOnlyCVARCache::AllowStaticLighting() ? 1 : 0);
+                	SET_SHADER_DEFINE(Input.Environment, DO_CHECK, GSShaderCheckLevel > 0 ? 1 : 0);
+                	SET_SHADER_DEFINE(Input.Environment, DO_GUARD_SLOW, GSShaderCheckLevel > 1 ? 1 : 0);
+                	SET_SHADER_DEFINE(Input.Environment, WORKING_COLOR_SPACE_IS_SRGB, FColorSpace::GetWorking().IsSRGB() ? 1 : 0);
+                	SET_SHADER_DEFINE_AND_COMPILE_ARGUMENT(Input.Environment, PLATFORM_MAX_SAMPLERS, 32);
+                	if (VelocityEncodeDepth((EShaderPlatform)Target.Platform))
+                	{
+                		SET_SHADER_DEFINE(Input.Environment, VELOCITY_ENCODE_DEPTH, 1);
+                	}
+                	if (bAllowDevelopmentShaderCompile)
+                	{
+                		SET_SHADER_DEFINE(Input.Environment, COMPILE_SHADERS_FOR_DEVELOPMENT, 1);
+                	}
+                }
+                """),
+        ];
+
+        string output = Path.Combine(_workDirectory, "Generated");
+        UnrealUniformBufferGenerator.GenerateFromTexts(sources, output);
+
+        ImmutableDictionary<string, string> defines = UnrealShaderClasses.ReadGlobalDefines(output);
+        Assert.Equal(
+            "ALLOW_STATIC_LIGHTING=1 COMPILE_SHADERS_FOR_DEVELOPMENT=1 DO_CHECK=1 DO_GUARD_SLOW=0 PLATFORM_MAX_SAMPLERS=32 USE_DBUFFER=1 VELOCITY_ENCODE_DEPTH=1 WORKING_COLOR_SPACE_IS_SRGB=1",
+            string.Join(" ", defines.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value)));
+
+        string changed = Path.Combine(_workDirectory, "Changed");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+            sources,
+            changed,
+            consoleVariableOverrides: ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase)
+                .Add("r.DBuffer", "0")
+                .Add("WorkingColorSpaceChoice", "Rec2020"));
+
+        ImmutableDictionary<string, string> overridden = UnrealShaderClasses.ReadGlobalDefines(changed);
+        Assert.Equal("0", overridden["USE_DBUFFER"]);
+        Assert.Equal("0", overridden["WORKING_COLOR_SPACE_IS_SRGB"]);
+    }
+
+    /// <summary>クラスの定義の値が、引数のない関数・クラスの中の定数・整数の演算・<c>FMath</c> の式でも値を求める。</summary>
+    [Fact]
+    public void クラスの定義の値を式から求める()
+    {
+        (string Path, string Text)[] sources =
+        [
+            ("Base.h", """
+                struct FSortBuffer
+                {
+                	static const uint32 SliceCount = 5;
+                };
+                class FBaseCS : public FGlobalShader
+                {
+                public:
+                	static const uint32 GroupSize = 8;
+                	static int32 GetGroupSize() { return 8; }
+                	static int32 GetGroupSize1D() { return GetGroupSize() * GetGroupSize(); }
+                };
+                """),
+            ("Pass.cpp", """
+                static constexpr int32 GTileSize = 1u << 3;
+                class FPassCS : public FBaseCS
+                {
+                	static constexpr uint32 Squared = GroupSize * GroupSize;
+                	static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                	{
+                		OutEnvironment.SetDefine(TEXT("BY_FUNCTION"), GetGroupSize());
+                		OutEnvironment.SetDefine(TEXT("BY_PRODUCT"), GetGroupSize1D());
+                		OutEnvironment.SetDefine(TEXT("BY_CONSTANT"), Squared);
+                		OutEnvironment.SetDefine(TEXT("BY_FILE"), GTileSize);
+                		OutEnvironment.SetDefine(TEXT("BY_OTHER_CLASS"), FSortBuffer::SliceCount);
+                		OutEnvironment.SetDefine(TEXT("BY_PRECEDENCE"), 1 + 2 * 3 - 8 / 4);
+                		OutEnvironment.SetDefine(TEXT("BY_MASK"), (7 & 6) | 8);
+                		OutEnvironment.SetDefine(TEXT("BY_MATH"), FMath::DivideAndRoundUp(GTileSize, 3));
+                		OutEnvironment.SetDefine(TEXT("BY_CAST"), static_cast<int32>(GTileSize));
+                		OutEnvironment.SetDefine(TEXT("BY_UNKNOWN_CLASS"), FElsewhere::GetGroupSize());
+                	}
+                };
+                IMPLEMENT_GLOBAL_SHADER(FPassCS, "/Engine/Private/Pass.usf", "MainCS", SF_Compute);
+                """),
+            ("Free.cpp", """
+                int32 GetGroupSize() { return 64; }
+                bool IsFeatureOn(const FStaticShaderPlatform Platform) { return true; }
+                """),
+        ];
+
+        string output = Path.Combine(_workDirectory, "Generated");
+        UnrealUniformBufferGenerator.GenerateFromTexts(sources, output);
+
+        UnrealShaderClass pass = UnrealShaderClasses.Read(output)["FPassCS"];
+        Assert.Equal("8", pass.Defines["BY_FUNCTION"]);
+        Assert.Equal("64", pass.Defines["BY_PRODUCT"]);
+        Assert.Equal("64", pass.Defines["BY_CONSTANT"]);
+        Assert.Equal("8", pass.Defines["BY_FILE"]);
+        Assert.Equal("5", pass.Defines["BY_OTHER_CLASS"]);
+        Assert.Equal("5", pass.Defines["BY_PRECEDENCE"]);
+        Assert.Equal("14", pass.Defines["BY_MASK"]);
+        Assert.Equal("3", pass.Defines["BY_MATH"]);
+        Assert.Equal("8", pass.Defines["BY_CAST"]);
+
+        // 宣言が見つからないクラスの関数を、同じ名前のほかの関数の値にしない。
+        Assert.Equal("#?", pass.Defines["BY_UNKNOWN_CLASS"]);
     }
 
     /// <summary>条件の決まらない分岐の中の <c>return</c> も、関数の戻り値に入れる。</summary>
@@ -2682,6 +2886,74 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.False(result.HasRecord);
         Assert.Contains("記録がありません", result.Describe(), StringComparison.Ordinal);
         Assert.Null(UnrealGenerationStamp.Check(Path.Combine(_workDirectory, "Missing")));
+    }
+
+    /// <summary>付属する DXC に存在しない名前を、確認した 5.5 だけで報告する。<c>vk::</c> はバージョンを問わない。使用しない関数はエンジンが取り除くため、その中は報告しない。</summary>
+    [Theory]
+    [InlineData(5, "3: UE0004, 4: UE0004, 5: UE0004, 6: UE0004, 7: HL0404")]
+    [InlineData(6, "4: UE0004, 7: HL0404")]
+    public async Task 付属するコンパイラに存在しない名前を報告する(int minor, string expected)
+    {
+        Write("Engine/Build/Build.version", $"{{ \"MajorVersion\": 5, \"MinorVersion\": {minor}, \"PatchVersion\": 0 }}");
+        Write("Engine/Shaders/Public/Platform.ush", "");
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            unreal:
+              engine: Engine
+            hlsl:
+              version: 2021
+            units:
+              - files: "Engine/Shaders/*.usf"
+                entry: MainPS
+                target: ps_6_6
+            """);
+        Write("Engine/Shaders/New.usf", """
+            float Unused(float x) { return isnormal(x) ? 1 : 0; }
+            float4 MainPS(float2 uv : TEXCOORD0) : SV_Target0 {
+                float a = isnormal(uv.x) ? 1 : 0;
+                a += vk::RawBufferLoad<float>(0);
+                auto b = uv.x;
+                RayQuery<RAY_FLAG_NONE, RAYQUERY_FLAG_NONE> query;
+                vector<float, 5> c = 1;
+                return a + b;
+            }
+            """);
+
+        (_, string output, _) = await RunAsync("--format", "json", Path.Combine(_workDirectory, "Engine", "Shaders", "New.usf"));
+        using System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(output);
+
+        Assert.Equal(expected, string.Join(", ", json.RootElement.GetProperty("diagnostics").EnumerateArray()
+            .Where(d => d.GetProperty("severity").GetString() == "error")
+            .Select(d => $"{d.GetProperty("line").GetInt32()}: {d.GetProperty("id").GetString()}")));
+    }
+
+    /// <summary>付属する DXC は、<c>Buffer</c> の要素の 16 バイト以下の構造体・行列を受け付ける。</summary>
+    [Fact]
+    public async Task 付属するコンパイラだけが受け付ける書き方を報告しない()
+    {
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            hlsl:
+              version: 2021
+            units:
+              - files: "*.usf"
+                entry: MainPS
+                target: ps_6_6
+            """);
+        Write("Accepted.usf", """
+            struct Pair { float a; float b; };
+            Buffer<Pair> Pairs;
+            Buffer<float2x2> Matrices;
+            float4 MainPS(float2 uv : TEXCOORD0) : SV_Target0 {
+                Pair p = Pairs.Load(0);
+                return p.a + Matrices.Load(0)[0].x;
+            }
+            """);
+
+        (_, string output, _) = await RunAsync(Path.Combine(_workDirectory, "Accepted.usf"));
+        Assert.Contains("エラー 0 件", output, StringComparison.Ordinal);
     }
 
     private void Write(string relativePath, string content)

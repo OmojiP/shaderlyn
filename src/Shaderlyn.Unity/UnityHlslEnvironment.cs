@@ -18,10 +18,10 @@ namespace Shaderlyn.Unity;
 /// <remarks>
 /// <para>
 /// 構成の空間は <c>#pragma multi_compile</c> / <c>shader_feature</c> / <c>dynamic_branch</c> から読む (<see cref="ShaderSymbols"/>)。
-/// <c>#include_with_pragmas</c> を取り込みとし、<c>#line</c> を使えない指令とする (<see cref="UnityPreprocessorDirectives"/>)。
+/// <c>#include_with_pragmas</c> を取り込みとし、Unity のプリプロセッサの規則で前処理する (<see cref="UnityPreprocessorDirectives"/>)。
 /// </para>
 /// <para>
-/// 単位ごとに、<c>#pragma target</c> から <c>SHADER_TARGET</c> を定義し、
+/// 単位ごとに、<c>#pragma target</c>・<c>require</c>・ステージの指定から <c>SHADER_TARGET</c> と <c>SHADER_REQUIRE_*</c> を定義し (<see cref="UnityShaderFeatures"/>)、
 /// <c>CGPROGRAM</c> には Unity が自動で取り込むヘッダを先頭に足す。
 /// </para>
 /// <para>
@@ -69,6 +69,56 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 
     /// <inheritdoc/>
     bool IShaderEnvironment.DeclaresDisabledSymbols => true;
+
+    /// <inheritdoc/>
+    /// <remarks>Unity がコードの外で定義するマクロは、次の接頭辞を持つものと <c>#pragma</c> で宣言したキーワードに限る。</remarks>
+    bool IShaderEnvironment.IsNeverPredefined(string name)
+        => _options.VersionBand is not null
+           && !name.StartsWith("UNITY_", StringComparison.Ordinal)
+           && !name.StartsWith("SHADER_", StringComparison.Ordinal)
+           && !name.StartsWith("SHADERPASS", StringComparison.Ordinal)
+           && !name.StartsWith("INSTANCING_", StringComparison.Ordinal)
+           && !name.StartsWith("STEREO_", StringComparison.Ordinal)
+           && !name.StartsWith("__", StringComparison.Ordinal);
+
+    /// <inheritdoc/>
+    /// <remarks>Unity に付属する DXC は、6.5 までは 1.7 以前。</remarks>
+    bool IHlslEnvironment.SupportsNodeShaders => _options.VersionBand is null or UnityVersionBand.Unity6_6OrLater;
+
+    /// <inheritdoc/>
+    /// <remarks>2022.3・6.3・6.6 のどれでもエラーになる。</remarks>
+    bool IHlslEnvironment.SupportsLongVectors => false;
+
+    /// <inheritdoc/>
+    /// <remarks>6.3 ではエラーになり、6.6 では使用できる。</remarks>
+    bool IHlslEnvironment.SupportsBooleanResources => _options.VersionBand is not UnityVersionBand.Unity2023_2To6_3;
+
+    /// <inheritdoc/>
+    /// <remarks>6.6 に付属する DXC からエラーになる。</remarks>
+    bool IHlslEnvironment.SupportsStructuresInTypedBuffers => _options.VersionBand is UnityVersionBand.Unity2022_3 or UnityVersionBand.Unity2023_2To6_3;
+
+    /// <inheritdoc/>
+    /// <remarks>6.4 と 6.5 では確認していないため、6.6 と同じ誤りだけを報告する。</remarks>
+    int? IHlslEnvironment.GetDxilCompilerVersion(HlslCompileTarget? target)
+        => target is null || !Rules.ShaderVariableAnalyzer.IsDirect3D(target)
+            ? null
+            : _options.VersionBand switch { UnityVersionBand.Unity2022_3 => 106, UnityVersionBand.Unity2023_2To6_3 => 107, null => 110, _ => 109 };
+
+    /// <inheritdoc/>
+    /// <remarks>Unity のバージョンが不明な場合は <c>UNITY_VERSION</c> の値が、取り込みを解決できない場合はヘッダのマクロが、実際と違う。</remarks>
+    bool IHlslEnvironment.KnowsAllMacros(AnalyzedProgram program)
+        => _options.VersionBand is not null
+           && (!program.EntryPoints.IsDefaultOrEmpty || program.Tree.Pragmas.Any(p => p.Name == "raytracing"))
+           && program.UnresolvedIncludes.IsDefaultOrEmpty;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// 2022.3・6.3・6.6 の実測による。シェーダーモデルで命令を制限するのは DX11 と DX12 だけで、Vulkan では制限しない。
+    /// </remarks>
+    IEnumerable<(int Model, SymbolCondition When)> IHlslEnvironment.GetShaderModels(AnalyzedProgram program, HlslCompileTarget target)
+        => program.EntryPoints.IsDefaultOrEmpty || !Rules.ShaderVariableAnalyzer.IsDirect3D(target) || program.Tree.Pragmas.Any(p => p.Name == "raytracing")
+            ? []
+            : UnityShaderFeatures.ShaderModelsOf(program.Tree.Pragmas, target, _options.VersionBand);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -119,13 +169,6 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             tokens = WithIncludeTokens(unit, tokens);
         }
 
-        // カーネルの指定のほうが具体的なので、同じ名前ならそちらが勝つ。
-        if (ReadShaderTarget(tokens) is { } shaderTarget
-            && unit.ExtraMacros?.ContainsKey("SHADER_TARGET") != true)
-        {
-            options = options with { PredefinedMacros = options.PredefinedMacros.SetItem("SHADER_TARGET", shaderTarget) };
-        }
-
         // ステージが 1 つだけなら、そのステージの SHADER_STAGE_* はいつも定義される。2 つ以上なら構成を切り替えるシンボルにする (ShaderSymbols)。
         if (unit.Data is UnityProgramBlock && ShaderSymbols.ReadSingleStage(tokens) is { } stage)
         {
@@ -148,8 +191,34 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         // 取り込んだファイルの only_renderers / exclude_renderers も含めて、コンパイルする組を決める。
         _graphicsTargets.AddOrUpdate(unit, new GraphicsTargetList(ReadGraphicsTargets(unit, included, includedWithPragmas)));
 
+        // #pragma target が存在しない include ファイルを単体で解析する場合は、要求する機能が決まらないので、既定の SHADER_TARGET のまま解析する。
+        ImmutableHashSet<string> features = [.. UnityShaderFeatures.OfTarget("4.5")];
+
+        if (isCompute)
+        {
+            features = UnityShaderFeatures.OfCompute(UnityCompilerPragmas.Read(tokens).UnconditionalRequirements);
+
+            // コンピュートシェーダーでは SHADER_TARGET は定義されない。利用者とカーネルの指定は残す。
+            if (options.PredefinedMacros.GetValueOrDefault(UnityShaderFeatures.TargetMacro) == UnityOptions.DefaultPredefinedMacros[UnityShaderFeatures.TargetMacro])
+            {
+                options = options with { PredefinedMacros = options.PredefinedMacros.Remove(UnityShaderFeatures.TargetMacro) };
+            }
+        }
+        else if (HasTarget(tokens) || (!compileTargets.IsEmpty && ShaderSymbols.HasEntryPoint(tokens)))
+        {
+            features = UnityShaderFeatures.Read(tokens, RequirementsOf(UnityCompilerPragmas.Read(tokens), included));
+            string? specified = options.PredefinedMacros.GetValueOrDefault(UnityShaderFeatures.TargetMacro);
+            options = options with { PredefinedMacros = UnityShaderFeatures.Define(options.PredefinedMacros, features) };
+
+            // 利用者が値を指定していて #pragma target が存在しない場合は、指定を優先する。
+            if (specified is not null && specified != UnityOptions.DefaultPredefinedMacros[UnityShaderFeatures.TargetMacro] && !HasTarget(tokens))
+            {
+                options = options with { PredefinedMacros = options.PredefinedMacros.SetItem(UnityShaderFeatures.TargetMacro, specified) };
+            }
+        }
+
         // API・プラットフォーム・設定・コンパイラで変わる環境のマクロは、構成を切り替えるシンボルを条件にして定義する (UnitEnvironment)。
-        UnitEnvironment environment = CreateEnvironment(unit, ShaderSymbols.HasEntryPoint(tokens), compileTargets, options.PredefinedMacros, out ImmutableDictionary<string, string> userMacros);
+        UnitEnvironment environment = CreateEnvironment(unit, ShaderSymbols.HasEntryPoint(tokens), compileTargets, options.PredefinedMacros, features, out ImmutableDictionary<string, string> userMacros);
         _unitEnvironments.AddOrUpdate(unit, environment);
 
         options = options with
@@ -171,6 +240,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <param name="axes">構成を切り替えるシンボルを作るか (エントリポイントの指定があるか)。</param>
     /// <param name="compileTargets">コンパイル先。</param>
     /// <param name="macros">定義済みマクロ。</param>
+    /// <param name="features">どの構成でも要求する機能。</param>
     /// <param name="userMacros">環境のマクロを外した、利用者の定義済みマクロ。</param>
     /// <returns>環境。</returns>
     /// <remarks>
@@ -182,6 +252,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         bool axes,
         ImmutableArray<HlslCompileTarget> compileTargets,
         ImmutableDictionary<string, string> macros,
+        ImmutableHashSet<string> features,
         out ImmutableDictionary<string, string> userMacros)
     {
         ImmutableArray<UnityGraphicsTarget> targets = GraphicsTargetsOf(unit);
@@ -189,7 +260,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         if (!UnityGraphicsApis.Macros.Any(macros.ContainsKey))
         {
             userMacros = macros;
-            return UnitEnvironment.Create(_options, [targets[0]], false, compileTargets, macros);
+            return UnitEnvironment.Create(_options, [targets[0]], false, compileTargets, macros, features);
         }
 
         // 既定の D3D11 と Windows は、ほかの指定が存在する場合は指定として扱わない。
@@ -218,7 +289,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         }
 
         userMacros = macros.RemoveRange([.. UnityGraphicsApis.Macros, .. UnityPlatforms.SelectorMacros]);
-        return UnitEnvironment.Create(_options, targets, axes, compileTargets, userMacros);
+        return UnitEnvironment.Create(_options, targets, axes, compileTargets, userMacros, features);
     }
 
     /// <summary>Shaderlyn がシェーダーのコードの前に差し込む、環境のマクロを定義するコードを作る。同じコードには同じテキストを返し、字句解析の結果を使い回す。</summary>
@@ -243,7 +314,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         }
 
         bool axes = ShaderSymbols.HasEntryPoint(WithIncludeTokens(unit, tokens ?? new ShaderLexer(unit.Text).Lex(out _)));
-        return UnitEnvironment.Create(_options, GraphicsTargetsOf(unit), axes, [], ImmutableDictionary<string, string>.Empty).Axes;
+        return UnitEnvironment.Create(_options, GraphicsTargetsOf(unit), axes, [], ImmutableDictionary<string, string>.Empty, []).Axes;
     }
 
     /// <summary>その単位のコードをコンパイルするプラットフォームと API の組を返す。</summary>
@@ -268,9 +339,16 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <returns>組。</returns>
     private ImmutableArray<UnityGraphicsTarget> ReadGraphicsTargets(ShaderCompilationUnit unit, UnityCompilerPragmas? included, UnityCompilerPragmas? includedWithPragmas)
     {
-        UnityCompilerPragmas pragmas = UnityCompilerPragmas.Read(WithIncludeTokens(unit, new ShaderLexer(unit.Text).Lex(out _)));
+        ImmutableArray<ShaderSyntaxToken> tokens = WithIncludeTokens(unit, new ShaderLexer(unit.Text).Lex(out _));
+        UnityCompilerPragmas pragmas = UnityCompilerPragmas.Read(tokens);
         ImmutableArray<UnityGraphicsTarget> configured = _options.Targets;
         UnityGraphicsTarget[] compiled = [.. configured.Where(t => !Excluded(t.Api))];
+
+        // レイトレーシングのパスは DX12 でだけコンパイルされる。
+        if (compiled.Any(t => t.Api == UnityGraphicsApi.Direct3D12) && ShaderSymbols.EnumeratePragmaLines(tokens).Any(line => line.Name.Text == "raytracing"))
+        {
+            compiled = [.. compiled.Where(t => t.Api == UnityGraphicsApi.Direct3D12)];
+        }
 
         return compiled.Length == 0 ? configured : [.. compiled];
 
@@ -488,7 +566,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// 低いシェーダーモデルで読み、<c>UnityInstancing.hlsl</c> の「4.5 以上が要る」<c>#error</c> に到達していた。
     /// </para>
     /// <para>
-    /// 添えたキーワードのどれかを有効にした構成で、<c>SHADER_TARGET</c> を引き上げる (下げはしない)。
+    /// 添えたキーワードのどれかを有効にした構成で、要求する機能を加える (<see cref="UnityShaderFeatures"/>)。<c>#pragma require 値 : キーワード</c> も同じ。
     /// 取り込んだヘッダに書いたもの (<c>#include_with_pragmas</c>) も、既定の構成の展開の結果から読む。
     /// </para>
     /// </remarks>
@@ -500,96 +578,46 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     {
         ArgumentNullException.ThrowIfNull(macros);
 
-        int current = ReadTarget(macros);
-        int best = current;
+        HashSet<string> added = new(StringComparer.Ordinal);
 
         foreach (PragmaDirective pragma in baseline.Pragmas)
         {
-            ShaderSyntaxToken[] arguments = [.. pragma.Arguments];
+            string[] arguments = [.. pragma.Arguments.Select(a => a.Text)];
+            int colon = Array.IndexOf(arguments, ":");
 
-            if (pragma.Name != "target"
-                || arguments.Length < 2
-                || ParseShaderModel(arguments[0].Text) is not { } model
-                || !arguments.Skip(1).Any(keyword => enabledSymbols.Contains(keyword.Text)))
+            if (pragma.Name == "target" && arguments.Length > 1 && arguments.Skip(1).Any(enabledSymbols.Contains))
             {
-                continue;
+                added.UnionWith(UnityShaderFeatures.OfTarget(arguments[0]));
             }
-
-            best = Math.Max(best, model);
+            else if (pragma.Name == "require" && colon > 0 && arguments.Skip(colon + 1).Any(enabledSymbols.Contains))
+            {
+                added.UnionWith(arguments.Take(colon).SelectMany(a => UnityShaderFeatures.OfRequirement(a.ToLowerInvariant())));
+            }
         }
 
-        if (best > current)
+        string[] missing = [.. added.Where(f => !macros.ContainsKey(UnityShaderFeatures.RequireMacro(f)))];
+
+        if (missing.Length == 0)
         {
-            macros = macros.SetItem("SHADER_TARGET", best.ToString(CultureInfo.InvariantCulture));
+            return macros;
         }
 
-        return macros;
+        macros = macros.SetItems(missing.Select(f => KeyValuePair.Create(UnityShaderFeatures.AvailableMacro(f), "1")));
+
+        // コンピュートシェーダーでは、SHADER_TARGET と SHADER_REQUIRE_* は定義されない。
+        return macros.ContainsKey(UnityShaderFeatures.TargetMacro)
+            ? UnityShaderFeatures.Define(macros, UnityShaderFeatures.ReadDefined(macros).Union(missing))
+            : macros;
     }
 
-    /// <summary>定義済みマクロの <c>SHADER_TARGET</c> の値を読む。</summary>
-    /// <param name="macros">定義済みマクロ。</param>
-    /// <returns>値。読めなければ -1。</returns>
-    private static int ReadTarget(ImmutableDictionary<string, string> macros)
-        => macros.TryGetValue("SHADER_TARGET", out string? text) && int.TryParse(text, CultureInfo.InvariantCulture, out int value) ? value : -1;
+    /// <summary>キーワードの条件が存在しない <c>#pragma require</c> の値を返す。取り込んだファイルのものは 2022.3 でだけ有効になる。</summary>
+    private IEnumerable<string> RequirementsOf(UnityCompilerPragmas pragmas, UnityCompilerPragmas? included)
+        => _options.VersionBand == UnityVersionBand.Unity2022_3 && included is not null
+            ? pragmas.UnconditionalRequirements.Concat(included.UnconditionalRequirements)
+            : pragmas.UnconditionalRequirements;
 
-    /// <summary>シェーダーモデルの書き方 (<c>4.5</c>) を、<c>SHADER_TARGET</c> の値 (<c>45</c>) にする。</summary>
-    /// <param name="text">数値トークンの文字列。</param>
-    /// <returns>値。読めなければ <see langword="null"/>。</returns>
-    private static int? ParseShaderModel(string text)
-    {
-        int dot = text.IndexOf('.', StringComparison.Ordinal);
-
-        return dot > 0 && dot + 1 < text.Length && int.TryParse(text.AsSpan(0, dot), out int major) && char.IsAsciiDigit(text[dot + 1])
-            ? (major * 10) + (text[dot + 1] - '0')
-            : null;
-    }
-
-    /// <summary><c>#pragma target</c> から、Unity が定義する <c>SHADER_TARGET</c> の値を読む。</summary>
-    /// <param name="tokens">字句解析しただけのトークン列。</param>
-    /// <returns>
-    /// <c>SHADER_TARGET</c> の値 (<c>#pragma target 3.5</c> なら <c>35</c>)。
-    /// 指定が無ければ <see langword="null"/>。
-    /// </returns>
-    /// <remarks>
-    /// 複数の指定があれば最大値を採用する。
-    /// 未指定時の既定値や、ほかの <c>#pragma</c> による値の引き上げはここでは推定しない。
-    /// </remarks>
-    private static string? ReadShaderTarget(ImmutableArray<ShaderSyntaxToken> tokens)
-    {
-        int best = -1;
-
-        for (int i = 0; i + 3 < tokens.Length; i++)
-        {
-            if (tokens[i].Kind != ShaderSyntaxKind.HashToken
-                || !tokens[i].IsAtLineStart
-                || tokens[i + 1].Text != "pragma"
-                || tokens[i + 2].Text != "target"
-                || tokens[i + 3].IsAtLineStart)
-            {
-                continue;
-            }
-
-            // キーワードを添えた指定 (#pragma target 4.5 DOTS_INSTANCING_ON) は、そのキーワードの構成だけのもの (PrepareVariant)。
-            if (i + 4 < tokens.Length && !tokens[i + 4].IsAtLineStart && tokens[i + 4].Kind == ShaderSyntaxKind.IdentifierToken)
-            {
-                continue;
-            }
-
-            // "4.5" は 1 つの数値トークンになる。"4.5" 以外の書き方 ("4.5 compute" の後半など) は無視する。
-            string text = tokens[i + 3].Text;
-            int dot = text.IndexOf('.');
-
-            if (dot > 0
-                && dot + 1 < text.Length
-                && int.TryParse(text.AsSpan(0, dot), out int major)
-                && char.IsAsciiDigit(text[dot + 1]))
-            {
-                best = Math.Max(best, (major * 10) + (text[dot + 1] - '0'));
-            }
-        }
-
-        return best < 0 ? null : best.ToString(CultureInfo.InvariantCulture);
-    }
+    private static bool HasTarget(ImmutableArray<ShaderSyntaxToken> tokens)
+        => ShaderSymbols.EnumeratePragmaLines(tokens).Any(line => line.Name.Text == "target");
 
     /// <summary><c>CGPROGRAM</c> に Unity が自動で取り込むヘッダを、展開前のソースに追加する。</summary>
     /// <returns>追加後の設定。必要なヘッダをすべて解決できなければ元の設定。</returns>

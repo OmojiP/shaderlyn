@@ -45,9 +45,27 @@ public sealed class RuleFixtureTests
         // これは HL0320_の循環はCF0101の中に現れる で確かめている。
         ["CF0020"] = "循環は取り込み先で起きるため、報告が CF0101 のメッセージの中に入る",
 
+        // Unity の .shader では、ライブラリとコンピュートシェーダーをコンパイルできない。
+        ["HL0421"] = "ライブラリ (lib_6_x) だけの規則。LibraryStaticTests で確認している",
+        ["HL0613"] = "コンピュートシェーダーだけの規則。SharedWriteRaceTests で確認している",
+
         // template は HLSL 2021 の構文で、Unity (HLSL 2018) の .shader では HL0003 になる。
         // Hlsl2021TemplateTests で、汎用の HLSL 環境の .hlsl として確かめている。
         ["HL0345"] = "HLSL 2021 の template の呼び出しなので、Unity の .shader では起こせない",
+        ["HL0422"] = "HLSL 2021 の template の引数なので、Unity の .shader では起こせない",
+        ["HL0423"] = "HLSL 2021 の template の中の型なので、Unity の .shader では起こせない",
+
+        // ビットフィールドは HLSL 2021、const のメソッドは HLSL 202x の構文。StringAndSubobjectTests と ConstMethodTests で、汎用の HLSL として確かめている。
+        ["HL0416"] = "HLSL 2021 のビットフィールドの宣言なので、Unity の .shader では起こせない",
+        ["HL0417"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",
+
+        // ワークグラフはシェーダーモデル 6.8 の機能。FunctionAttributeTests で、汎用の HLSL として確かめている。
+        ["HL0705"] = "ワークグラフのノードの規則なので、Unity の .shader では起こせない",
+        ["HL0418"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",
+        ["HL0706"] = "シェーダーモデル 6.8 の Barrier と 6.9 の RayQuery の規則なので、Unity の .shader では起こせない",
+
+        // Unity の既定のコンパイラの FXC は、列挙型を受け付けない。EnumUseTests で、汎用の HLSL として確かめている。
+        ["HL0419"] = "DXC だけの列挙型の規則なので、Unity の .shader では起こせない",
 
         // Unity にはメッシュシェーダーを指定する #pragma が存在しない。SystemValueSemanticTests で、Slang と汎用の HLSL として確かめている。
         ["CF0303"] = "メッシュシェーダーの規則なので、Unity の .shader では起こせない",
@@ -66,6 +84,9 @@ public sealed class RuleFixtureTests
         ["UE0001"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
         ["UE0002"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
         ["UE0003"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
+        ["UE0004"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
+        ["UE0005"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
+        ["UE0006"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
 
         // GLSL だけの規則。GlslRuleTests で、GLSL のファイルとして確かめている。
         ["GL0001"] = "GLSL だけの規則なので、Unity の .shader では起こせない",
@@ -147,6 +168,37 @@ public sealed class RuleFixtureTests
         ["SG0364"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
         ["SG0365"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
         ["SG0366"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0501"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0502"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0503"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0408"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0601"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0701"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0602"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0702"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0409"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0504"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0505"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0506"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
+        ["SG0413"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0104"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0508"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0509"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0510"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangConversionTests で確認している",
+        ["SG0414"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangConversionTests で確認している",
+        ["SG0415"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangConstraintUseTests で確認している",
+        ["SG0511"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangConversionTests で確認している",
+        ["SG0512"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangDeclarationUseTests で確認している",
+        ["SG0513"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangDeclarationUseTests で確認している",
+        ["SG0604"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0705"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0412"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0411"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0507"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0704"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0410"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0703"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
+        ["SG0603"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
         ["SG0358"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
         ["SG0357"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",
         ["SG0356"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangRuleTests で確かめている",

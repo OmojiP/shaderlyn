@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
@@ -17,6 +18,7 @@ using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
+using Shaderlyn.Slang;
 
 namespace Shaderlyn.Semantics;
 
@@ -35,7 +37,7 @@ namespace Shaderlyn.Semantics;
 /// 以降の道が分かれていないので、片方だけ検査が抜けることがない。
 /// </para>
 /// </remarks>
-internal static class ShaderCompilationBuilder
+internal static partial class ShaderCompilationBuilder
 {
     /// <summary>取り出したコードブロックからセマンティックモデルを組み立てる。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
@@ -213,7 +215,7 @@ internal static class ShaderCompilationBuilder
             }
         }
 
-        index.Complete(text.FilePath, options.FixedSymbolConfiguration);
+        index.Complete(text.FilePath, options.FixedSymbolConfiguration, environment.IsNeverPredefined);
 
         ImmutableArray<ShaderSyntaxToken> codeTokens = new ShaderLexer(codeText).Lex(out _);
 
@@ -336,6 +338,7 @@ internal static class ShaderCompilationBuilder
         /// <summary>すべての構成を取り込んだあとで、どの構成でも解析されなかった場所の名前を確定する。</summary>
         /// <param name="filePath">解析しているファイルのパス。</param>
         /// <param name="fixedConfiguration">
+        /// <param name="isNeverPredefined">コードに定義が存在しない名前が、環境からも定義されないか。</param>
         /// シンボルの構成を 1 つに固定した解析かどうか (<see cref="SemanticsOptions.FixedSymbolConfiguration"/>)。
         /// </param>
         /// <remarks>
@@ -343,13 +346,13 @@ internal static class ShaderCompilationBuilder
         /// マクロ展開で生じたトークンは呼び出し位置を持つため除く。
         /// 位置で比較し、無関係な同名変数の診断まで抑制されるのを防ぐ。
         /// </remarks>
-        public void Complete(string filePath, bool fixedConfiguration)
+        public void Complete(string filePath, bool fixedConfiguration, Func<string, bool> isNeverPredefined)
         {
-            _all.Complete(filePath, fixedConfiguration);
+            _all.Complete(filePath, fixedConfiguration, isNeverPredefined);
 
             foreach (((int Start, string? Kernel) block, SkippedNames names) in _byBlock)
             {
-                names.Complete(filePath, fixedConfiguration);
+                names.Complete(filePath, fixedConfiguration, isNeverPredefined);
                 InactiveIdentifiersByBlock[block] = names.Inactive;
             }
         }
@@ -357,7 +360,7 @@ internal static class ShaderCompilationBuilder
 
     /// <summary>解析した木のどれにも現れず、読み飛ばした場所やマクロの本体にだけ現れた名前を集める。</summary>
     /// <remarks>シェーダー全体の分と、コードブロックごとの分を同じ手順で作る (<see cref="DeclarationIndex"/>)。</remarks>
-    private sealed class SkippedNames
+    private sealed partial class SkippedNames
     {
         /// <summary>取り込んだ解析結果。読み飛ばした位置を、別の構成が解析したかを確認するのに使う。</summary>
         private readonly List<(ShaderSyntaxTree Tree, VariantSpace Variants)> _trees = [];
@@ -370,6 +373,9 @@ internal static class ShaderCompilationBuilder
 
         /// <summary><see cref="Unanalyzed"/> に、呼び出されなかったマクロの本体に現れた名前を足したもの。</summary>
         public HashSet<string> Inactive { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>非活性領域に書かれた <c>#define</c> の名前。別の条件では定義されることがある。</summary>
+        private readonly HashSet<string> _skippedDefinitions = new(StringComparer.Ordinal);
 
         /// <summary>解析結果 1 つ分を取り込む。</summary>
         /// <param name="tree">解析して得た構文木。</param>
@@ -393,9 +399,15 @@ internal static class ShaderCompilationBuilder
 
             if (!result.SkippedRootIdentifiers.IsDefaultOrEmpty)
             {
+                // 列挙型の名前で修飾する列挙子は、修飾しない名前の宣言にならない。
+                IReadOnlyList<(int Start, int End)> qualified = tree.Language is SlangLanguageOptions slang ? ScopedEnumerators(tree.Text.ToString(), slang.UnscopedEnums) : [];
+
                 foreach (ShaderSyntaxToken token in result.SkippedRootIdentifiers)
                 {
-                    _skippedRootIdentifiers[(token.Source.FilePath, token.Span.Start)] = token.Text;
+                    if (!qualified.Any(q => q.Start <= token.Span.Start && token.Span.Start < q.End))
+                    {
+                        _skippedRootIdentifiers[(token.Source.FilePath, token.Span.Start)] = token.Text;
+                    }
                 }
             }
 
@@ -408,14 +420,39 @@ internal static class ShaderCompilationBuilder
                 }
             }
 
+            CollectSkippedDefinitions(result.SkippedRootIdentifiers);
+            CollectSkippedDefinitions(result.SkippedUserHeaderIdentifiers);
             CollectMacroBodyIdentifiers(result.Macros, Inactive);
         }
+
+        private void CollectSkippedDefinitions(ImmutableArray<ShaderSyntaxToken> skipped)
+        {
+            for (int i = 0; !skipped.IsDefault && i + 1 < skipped.Length; i++)
+            {
+                if (skipped[i].Text == "define")
+                {
+                    _skippedDefinitions.Add(skipped[i + 1].Text);
+                }
+            }
+        }
+
+        /// <summary>Slang の、列挙型の名前で修飾する必要がある列挙子の範囲。</summary>
+        private static List<(int Start, int End)> ScopedEnumerators(string text, bool unscoped)
+            => [.. ScopedEnum().Matches(text)
+                .Where(m => m.Groups["class"].Success || !(unscoped || m.Groups["attribute"].Success))
+                .Select(m => (m.Groups["body"].Index, m.Groups["body"].Index + m.Groups["body"].Length))];
+
+        [GeneratedRegex(@"(?<attribute>\[\s*UnscopedEnum\s*\]\s*)?\benum\s+(?<class>class\s+)?\w+\s*(:\s*\w+\s*)?\{(?<body>[^{}]*)\}", RegexOptions.CultureInvariant)]
+        private static partial Regex ScopedEnum();
 
         /// <summary>すべての構成を取り込んだあとで、どの構成でも解析されなかった場所の名前を確定する。</summary>
         /// <param name="filePath">解析しているファイルのパス。</param>
         /// <param name="fixedConfiguration">シンボルの構成を 1 つに固定した解析かどうか。</param>
-        public void Complete(string filePath, bool fixedConfiguration)
+        /// <param name="isNeverPredefined">コードに定義が存在しない名前が、環境からも定義されないか。</param>
+        public void Complete(string filePath, bool fixedConfiguration, Func<string, bool> isNeverPredefined)
         {
+            ForgetUncompiledRegions(isNeverPredefined);
+
             if (fixedConfiguration)
             {
                 ForgetSymbolExcludedRegions(filePath);
@@ -467,6 +504,55 @@ internal static class ShaderCompilationBuilder
             }
 
             Inactive.UnionWith(Unanalyzed);
+        }
+
+        /// <summary>どの構成でもコンパイルされない分岐の名前を、解析しなかった名前から除く。</summary>
+        /// <remarks>
+        /// 条件に名前が存在しない分岐 (<c>#if 0</c>) と、条件の名前がどれもマクロとして定義されることのない分岐が対象。
+        /// </remarks>
+        private void ForgetUncompiledRegions(Func<string, bool> isNeverPredefined)
+        {
+            if (_skippedRootIdentifiers.Count == 0)
+            {
+                return;
+            }
+
+            bool knowsDefinitions = _trees.All(t => t.Tree.PreprocessResult.UnresolvedIncludes.IsDefaultOrEmpty);
+            Dictionary<string, bool> known = new(StringComparer.Ordinal);
+            HashSet<string> included = [.. _trees.SelectMany(t => t.Tree.PreprocessResult.SkippedIncludedIdentifiers is { IsDefault: false } names ? names : [])];
+            HashSet<Location> forgotten = [];
+
+            foreach ((ShaderSyntaxTree tree, _) in _trees)
+            {
+                PreprocessResult result = tree.PreprocessResult;
+
+                foreach (InactiveRegion region in result.InactiveRegions.IsDefault ? result.UserHeaderInactiveRegions : result.InactiveRegions.Concat(result.UserHeaderInactiveRegions))
+                {
+                    if (!region.ConditionSymbols.IsDefault && region.ConditionSymbols.All(IsNeverDefined) && forgotten.Add(region.Location))
+                    {
+                        foreach ((string File, int Start) key in _skippedRootIdentifiers.Keys
+                                     .Where(key => region.Location.Span.Contains(key.Start) && string.Equals(key.File, region.Location.FilePath, StringComparison.Ordinal))
+                                     .ToList())
+                        {
+                            _skippedRootIdentifiers.Remove(key);
+                        }
+                    }
+                }
+            }
+
+            bool IsNeverDefined(string name)
+            {
+                if (!known.TryGetValue(name, out bool never))
+                {
+                    known[name] = never = knowsDefinitions
+                        && isNeverPredefined(name)
+                        && !_skippedDefinitions.Contains(name)
+                        && !included.Contains(name)
+                        && _trees.All(t => !t.Variants.IsDeclared(name) && !t.Tree.PreprocessResult.Macros.ContainsKey(name));
+                }
+
+                return never;
+            }
         }
 
         /// <summary>シンボルだけで外れた分岐の名前を、見えていない名前から外す。</summary>
@@ -739,7 +825,7 @@ internal static class ShaderCompilationBuilder
     /// <summary>構成ごとの値を持つリテラルとして残したマクロとシンボルのうち、値によって型が変わる位置で使用したものを集める。</summary>
     /// <param name="tree">展開した木。</param>
     /// <returns>値ごとに文を複製する必要がある名前。</returns>
-    /// <remarks>型の引数と、条件ごとに複数回宣言した構造体のフィールドの長さを対象とする。</remarks>
+    /// <remarks>型の引数と、テンプレートの宣言の中と、条件ごとに複数回宣言した構造体のフィールドの長さを対象とする。</remarks>
     private static HashSet<string> ConstantMacrosNotInOneTree(ShaderSyntaxTree tree)
     {
         HashSet<string> excluded = new(StringComparer.Ordinal);
@@ -754,6 +840,14 @@ internal static class ShaderCompilationBuilder
                 {
                     excluded.Add(macro);
                 }
+            }
+        }
+
+        foreach (ShaderSyntaxToken token in nodes.OfType<TemplateDeclarationSyntax>().SelectMany(t => t.DescendantTokens()))
+        {
+            if ((token.ConstantMacro ?? token.ValueSymbol) is { } macro)
+            {
+                excluded.Add(macro);
             }
         }
 

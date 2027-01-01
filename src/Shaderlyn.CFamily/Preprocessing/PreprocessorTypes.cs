@@ -29,6 +29,10 @@ public sealed record PreprocessorOptions
     public ImmutableDictionary<string, string> PredefinedMacros { get; init; } =
         ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>設定で与えたマクロのうち、展開したコードを、呼び出し位置に書かれたものとして報告するマクロ。</summary>
+    /// <remarks>コンパイラの <c>-D</c> にあたる。定義の位置がないため、呼び出し位置を報告する。</remarks>
+    internal ImmutableHashSet<string> CallSiteMacros { get; init; } = ImmutableHashSet<string>.Empty;
+
     /// <summary>すべての構成を 1 つのトークン列に残すシンボル。</summary>
     /// <remarks>
     /// 分岐の条件は <c>ConditionalRegions</c> に記録する。文の途中で分かれる部分は、文や宣言の全体を構成ごとに複製する。
@@ -83,6 +87,14 @@ public sealed record PreprocessorOptions
     /// GLSL では行頭の <c>##</c> は指令として診断し、<c>#define</c>・<c>#undef</c> は予約名の検査用に記録する。
     /// </remarks>
     public bool GlslRules { get; init; }
+
+    /// <summary>Unity のプリプロセッサの規則で前処理するか。既定は C の規則。</summary>
+    /// <remarks>
+    /// Unity は、コンパイラに渡す前に自前のプリプロセッサで展開する。2022.3・6.3・6.6 のコンパイル結果に基づく。
+    /// 指令の余分な記述と、引数が存在しない指令は、通らない分岐の中でもエラーにする。可変長のマクロと、条件式の <c>?</c>・<c>%</c>・単項の <c>+</c> には対応しない。
+    /// 2 つ目の <c>#else</c> と、名前として扱えない <c>#define</c> はエラーにせずに無視する。
+    /// </remarks>
+    public bool UnityRules { get; init; }
 
     /// <summary>行末に <c>\</c> を書いた <c>//</c> のコメントを、次の行へ続けるか。既定は続ける。</summary>
     /// <remarks>行の継続の無い GLSL のバージョンでは、コメントは行の終わりで終わる (<see cref="ShaderLexer.CommentLineContinuation"/>)。</remarks>
@@ -241,16 +253,13 @@ public sealed record PreprocessorOptions
 
     /// <summary>使えない指令として報告する名前。</summary>
     /// <remarks>
-    /// <para>
-    /// 環境が受け付けない指令のためにある。Unity のシェーダーのコンパイルは <c>#line</c> をエラーにする
-    /// ("syntax error: unexpected token 'line'")。DXC はそのまま受け付ける。
-    /// </para>
-    /// <para>
-    /// 既定は空で、どれも報告しない。<c>#line</c> は形だけを検査し、行番号は付け替えない。
-    /// </para>
+    /// 環境が受け付けない指令のためにある。既定は空で、どれも報告しない。
     /// </remarks>
     public ImmutableHashSet<string> UnsupportedDirectives { get; init; } =
         ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+
+    /// <summary>環境の前処理が、行頭で <c>#define</c> に置き換えるマクロの名前。存在しない場合は <see langword="null"/>。</summary>
+    internal string? DefineAlias { get; init; }
 
     /// <summary>取り込みキャッシュで展開設定を識別するハッシュ。</summary>
     /// <remarks>
@@ -330,6 +339,9 @@ public sealed record PreprocessorOptions
             {
                 hash.Add(macro, StringComparer.Ordinal);
             }
+
+            hash.Add(UnityRules);
+            hash.Add(DefineAlias, StringComparer.Ordinal);
 
             // 取り込みとして扱う指令と、報告する指令が違えば、ヘッダの展開結果と診断が変わる。
             foreach (ImmutableHashSet<string> directives in (ImmutableHashSet<string>[])[AdditionalIncludeDirectives, UnsupportedDirectives])
@@ -517,6 +529,12 @@ public readonly record struct PreprocessResult(
     /// <summary>解析しているファイルの中で、条件が外れて読み飛ばした分岐。</summary>
     /// <remarks>エディタで、効いていないコードを薄く表示するために使う。既定値 (<c>default</c>) のままのこともあるので、<c>IsDefaultOrEmpty</c> で確かめること。</remarks>
     public ImmutableArray<InactiveRegion> InactiveRegions { get; init; }
+
+    /// <summary>利用者が書いたヘッダの中で、条件が外れて読み飛ばした分岐。</summary>
+    internal ImmutableArray<InactiveRegion> UserHeaderInactiveRegions { get; init; } = [];
+
+    /// <summary>定義が存在せず、代替の定義 (<see cref="PreprocessorOptions.FallbackMacros"/>) で展開した名前。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> FallbackMacroUses { get; init; } = [];
 
     /// <summary>
     /// 取り込みの指令が伝えないので、コンパイルで使われない <c>#pragma</c> (<see cref="PreprocessorOptions.PragmaIncludeDirectives"/>)。

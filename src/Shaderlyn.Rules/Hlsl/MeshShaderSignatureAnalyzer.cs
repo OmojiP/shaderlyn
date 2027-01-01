@@ -29,7 +29,7 @@ internal sealed class MeshShaderSignatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
 
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {
@@ -69,7 +69,7 @@ internal sealed class MeshShaderSignatureAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (!function.Attributes.Any(a => string.Equals(a.Name, "outputtopology", StringComparison.OrdinalIgnoreCase)))
+        if (!function.Attributes.Any(a => a.Is("outputtopology")))
         {
             report(function.NameToken, $"メッシュシェーダー '{function.Name}' に [outputtopology(\"triangle\")] などの属性がありません", both);
         }

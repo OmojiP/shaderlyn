@@ -99,6 +99,20 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
                         Report(SlangRuleDescriptors.InvalidDeclarationType, tag, $"列挙型の基の型は整数でなければなりません ({tag.Text} は使用できません)。");
                         break;
 
+                    // [raypayload] の構造体の、アクセス修飾子を付けていないフィールド (E40000)。
+                    case StructDeclarationSyntax payload when payload.Attributes.Any(a => a.Is("raypayload"))
+                        || (positions.TryGetValue(payload.Keyword, out int keyword) && keyword >= 3
+                            && tokens[keyword - 1].Kind == ShaderSyntaxKind.CloseBracketToken && tokens[keyword - 2].Text == "raypayload"
+                            && tokens[keyword - 3].Kind == ShaderSyntaxKind.OpenBracketToken):
+                        foreach (VariableDeclaratorSyntax field in payload.Members.OfType<VariableDeclarationSyntax>()
+                            .SelectMany(f => f.Variables)
+                            .Where(v => !v.Semantics.Any(s => s.Name is "read" or "write")))
+                        {
+                            Report(SlangRuleDescriptors.InvalidAttributeValue, field.NameToken, $"[raypayload] の構造体のフィールド '{field.Name}' には、read(…) か write(…) のアクセス修飾子が必要です。");
+                        }
+
+                        break;
+
                     // 関数の仮引数 (エントリポイントの uniform の仮引数) の [[vk::binding]]・[[vk::location]]。
                     case ParameterSyntax parameter when ParameterAttributesBefore(tokens, positions, parameter) is { Count: > 0 } parameterAttributes:
                         CheckBindingAttributes(parameter.Type, parameterAttributes, tokens, positions, Report);
@@ -204,14 +218,24 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
             CheckBindingAttributes(type, placed, tokens, positions, report);
         }
 
+        if (global && !isStatic && modifiers.Any(t => t.Text == "const") && modifiers.FirstOrDefault(t => t.Text is "extern" or "export") is { } linkage)
+        {
+            report(SlangRuleDescriptors.ModifierNotAllowed, linkage, $"{linkage.Text} の定数は、{linkage.Text} static const と書いてください。");
+        }
+
+        if (global && isStatic && AttributesBefore(tokens, positions, declaration) is { Count: > 0 } pushed && pushed.FirstOrDefault(a => a.Text == "push_constant") is { } push)
+        {
+            report(SlangRuleDescriptors.ModifierNotAllowed, push, "push constant は static にできません。");
+        }
+
         if (global && AttributesBefore(tokens, positions, declaration) is { Count: > 0 } attributes
             && attributes.FirstOrDefault(a => a.Text is "constant_id" or "specialization_constant" or "SpecializationConstant") is { } specialization)
         {
             bool scalar = enums.Contains(type.Name) || (types.TryDescribeNumeric(type.Name, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar);
 
-            if (!scalar && !type.IsPointer)
+            if ((!scalar && !type.IsPointer) || declaration.Variables.Any(v => v.IsArray))
             {
-                report(SlangRuleDescriptors.InvalidDeclarationType, specialization, $"特殊化定数の型は、スカラーか列挙型でなければなりません ({type.Name} は使用できません)。");
+                report(SlangRuleDescriptors.InvalidDeclarationType, specialization, $"特殊化定数の型は、スカラーか列挙型でなければなりません ({(scalar ? "配列" : type.Name)} は使用できません)。");
             }
 
             foreach (VariableDeclaratorSyntax variable in declaration.Variables)
@@ -255,7 +279,8 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            if (attribute.Text == "location" && resource)
+            // 引数が 2 つの場合は、slangc は誤りにしない。
+            if (attribute.Text == "location" && resource && !(at + 3 < tokens.Length && tokens[at + 3].Kind == ShaderSyntaxKind.CommaToken))
             {
                 report(SlangRuleDescriptors.ModifierNotAllowed, attribute,
                     $"[[vk::location]] は入出力にだけ書けます。{type.NameToken.Text} の配置は [[vk::binding(…)]] で書いてください。");
@@ -273,7 +298,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>資源の型の名前 (テクスチャ・バッファー・サンプラー)。</summary>
-    private static bool IsResourceName(string name)
+    internal static bool IsResourceName(string name)
         => name.StartsWith("Texture", StringComparison.Ordinal) || name.StartsWith("RWTexture", StringComparison.Ordinal)
            || name.EndsWith("StructuredBuffer", StringComparison.Ordinal) || name.EndsWith("ByteAddressBuffer", StringComparison.Ordinal)
            || name is "Buffer" or "RWBuffer" or "SamplerState" or "SamplerComparisonState" or "RaytracingAccelerationStructure";
@@ -386,7 +411,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    /// <summary>属性の値 ([numthreads]・[WaveSize]・[COM]・[RemovedSince])。トークンの並びから読む (関数の外の宣言の属性は構文木に残らない)。</summary>
+    /// <summary>属性の値 ([numthreads]・[WaveSize]・[COM]・[RemovedSince]・[anyValueSize])。トークンの並びから読む (関数の外の宣言の属性は構文木に残らない)。</summary>
     private static void CheckAttributes(ImmutableArray<ShaderSyntaxToken> tokens, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         for (int i = 1; i + 1 < tokens.Length; i++)
@@ -394,7 +419,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
             ShaderSyntaxToken name = tokens[i];
 
             if (name.Kind != ShaderSyntaxKind.IdentifierToken
-                || name.Text is not ("numthreads" or "WaveSize" or "COM" or "RemovedSince")
+                || name.Text is not ("numthreads" or "WaveSize" or "COM" or "RemovedSince" or "anyValueSize")
                 || tokens[i - 1].Kind != ShaderSyntaxKind.OpenBracketToken
                 || tokens[i + 1].Kind != ShaderSyntaxKind.OpenParenToken)
             {
@@ -445,6 +470,10 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
 
                 case "COM" when arguments is [[{ Kind: ShaderSyntaxKind.StringLiteralToken } guid]] && !IsGuid(guid.Text):
                     report(SlangRuleDescriptors.InvalidAttributeValue, name, $"[COM] の GUID ({guid.Text}) の書き方が正しくありません。16 進数 32 桁を書いてください (- で区切れます)。");
+                    break;
+
+                case "anyValueSize" when values is [> 32767]:
+                    report(SlangRuleDescriptors.InvalidAttributeValue, name, $"[anyValueSize] の値 ({values[0]}) が、上限の 32767 を超えています。");
                     break;
 
                 case "RemovedSince" when values.Length > 0 && values[0] is { } version && version is < -1 or > 9999:

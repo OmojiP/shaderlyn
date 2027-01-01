@@ -109,7 +109,7 @@ shaderlyn Shaders Packages/com.mycompany.shaders
 ## 3. 出力の読み方
 
 ```
-Assets/Shaders/Lit.shader(24:18): warning SL1021: 'Cull' に指定された値 'Sideways' は不正です。指定できる値: Back, Front, Off
+Assets/Shaders/Lit.shader(24:18): error SL1021: 'Cull' に指定された値 'Sideways' は不正です。指定できる値: Back, Front, Off
  24 |             Cull Sideways
     |                  ^^^^^^^^
 ```
@@ -117,7 +117,7 @@ Assets/Shaders/Lit.shader(24:18): warning SL1021: 'Cull' に指定された値 '
 | 部分                               | 意味                                   |
 | ---------------------------------- | -------------------------------------- |
 | `Assets/Shaders/Lit.shader(24:18)` | ファイル、行、桁（いずれも 1 始まり）  |
-| `warning`                          | 重要度                                 |
+| `error`                            | 重要度                                 |
 | `SL1021`                           | ルール ID                              |
 | 続く文                             | 何が問題か                             |
 | 下の 2 行                          | 該当箇所のコードと、指摘範囲を示す下線 |
@@ -622,6 +622,12 @@ shaderlyn <パス...> [オプション]
 | `--yes`                           | `--unity-generate` の確認を表示せずに「はい」と答える。CI など入力を受け付けられない環境で使用する |
 
 `--unity-project` / `--unity-editor` / `--profile` は、ほかの環境で指定するとエラーになります。
+
+### 汎用の HLSL の環境
+
+| オプション                        | 説明                                                               |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `--dxc-generate <フォルダー>` | 解析はせずに、DXC に組み込まれたヘッダ (`<dx/linalg.h>` など) を、設定ファイルの `hlsl: dxc` の DXC (無ければ PATH の dxc) から取り出してこのフォルダーに出力する。`hlsl: generated` に指定すると解析に使用する（[汎用の HLSL](environments/hlsl.md#dxc-に組み込まれたヘッダ)） |
 
 ### Unreal Engine の環境
 

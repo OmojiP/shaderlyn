@@ -101,7 +101,7 @@ flowchart TD
 - 取り込んだファイルの一覧は `AllIncludePaths` に残り、`AnalysisRunner` はこれをキャッシュの鍵に使用します
 - `ShaderCompilation.CreateAnalysisTarget()` が、構文木とセマンティックモデルをルール実行の単位 `AnalysisTarget` にまとめます。意味解析をしない場合は ShaderLab の構文木だけの単位になり、セマンティックモデルを必要とするルールは報告しません
 
-シンボルの扱いの細部は [条件付きコンパイルの扱い](../guide/conditional-compilation.md#付録-実装の詳細) の付録にあります。
+シンボルの扱いの細部は [条件付きコンパイルの実装](conditional-compilation.md)にあります。
 
 ---
 
@@ -130,5 +130,5 @@ Unity や外部パッケージのヘッダのコードは通しません。ヘ�
 
 ## 関連
 
-- [条件付きコンパイルの扱い](../guide/conditional-compilation.md) — 付録に実装の細部
+- [条件付きコンパイルの実装](conditional-compilation.md)
 - [設計判断](design-decisions.md)

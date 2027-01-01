@@ -3,15 +3,15 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>型のメモリの配置 (大きさと揃え)。</summary>
+/// <summary>型のメモリの配置 (大きさとアラインメント)。</summary>
 /// <param name="Size">大きさ (バイト)。大きさを決めない配列は、要素 1 つ分。</param>
-/// <param name="Align">揃え (バイト)。</param>
+/// <param name="Align">アラインメント (バイト)。</param>
 internal readonly record struct WgslTypeLayout(long Size, long Align);
 
 /// <summary>WGSL の型のメモリの配置を、仕様の規則 (Alignment and Size) で求める。</summary>
 /// <remarks>
-/// スカラーは 4 バイト (f16 / i16 / u16 は 2、64 ビットの型は 8)。vec2 は要素の 2 倍、vec3 と vec4 は 4 倍の揃えで、vec3 の大きさは 3 倍。
-/// 行列は列のベクトルの配列。配列の要素の間隔は、要素の大きさを揃えに切り上げたもの。構造体は、メンバーを揃えに合わせて並べ、全体を最大の揃えに切り上げる
+/// スカラーは 4 バイト (f16 / i16 / u16 は 2、64 ビットの型は 8)。vec2 は要素の 2 倍、vec3 と vec4 は 4 倍のアラインメントで、vec3 の大きさは 3 倍。
+/// 行列は列のベクトルの配列。配列の要素の間隔は、要素の大きさをアラインメントに切り上げたもの。構造体は、メンバーをアラインメントに合わせて並べ、全体を最大のアラインメントに切り上げる
 /// (<c>@align</c> と <c>@size</c> も入れる)。求められない型 (資源、大きさが定数でない配列) は <see langword="null"/> にする。
 /// </remarks>
 internal sealed class WgslLayout(WgslTypes types, WgslConstants constants)

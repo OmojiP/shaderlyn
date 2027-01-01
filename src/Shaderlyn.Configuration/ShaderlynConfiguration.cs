@@ -110,6 +110,12 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public bool? UnrealPermutations { get; init; }
 
+    /// <summary>コンパイルするシェーダープラットフォーム (<c>unreal: shader-platform</c>)。<c>PCD3D_SM6</c> と <c>VULKAN_SM6</c> のうち指定したもの。指定が無い場合は空 (<c>PCD3D_SM6</c>)。</summary>
+    public ImmutableArray<string> UnrealShaderPlatforms { get; init; } = [];
+
+    /// <summary>最初に指定したシェーダープラットフォーム。指定が無い場合は <see langword="null"/>。</summary>
+    public string? UnrealShaderPlatform => UnrealShaderPlatforms.IsEmpty ? null : UnrealShaderPlatforms[0];
+
     /// <summary>Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>)。フォルダーは設定ファイルからの相対で解決済み。</summary>
     public ImmutableDictionary<string, string> UnrealVirtualPaths { get; init; } = ImmutableDictionary<string, string>.Empty;
 
@@ -126,6 +132,23 @@ internal sealed record ShaderlynConfiguration
 
     /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>、DXC の <c>-enable-16bit-types</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public bool? HlslEnable16BitTypes { get; init; }
+
+    /// <summary>ペイロードのアクセス修飾子を必須にするか (<c>hlsl: payload-qualifiers</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    internal bool? HlslPayloadQualifiers { get; init; }
+
+    /// <summary>ライブラリの、修飾子のない関数を外部へ公開するか (<c>hlsl: default-linkage</c> が <c>external</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    internal bool? HlslExternalLinkage { get; init; }
+
+    /// <summary>互換モードでコンパイルするか (<c>hlsl: backwards-compatibility</c>、DXC の <c>-Gec</c> と FXC の <c>/Gec</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    public bool? HlslBackwardsCompatibility { get; init; }
+
+    /// <summary>DXC の場所 (<c>hlsl: dxc</c>)。フォルダー・dxc の実行ファイル・dxcompiler のどれか。設定ファイルからの相対で解決済み。</summary>
+    /// <remarks><c>--dxc-generate</c> が組み込みのヘッダを取り出す元にする。指定が無ければ PATH の dxc を使う。</remarks>
+    internal string? HlslDxcPath { get; init; }
+
+    /// <summary>DXC の組み込みのヘッダを書き出したフォルダー (<c>hlsl: generated</c>、<c>--dxc-generate</c> の書き出し先)。</summary>
+    /// <remarks>取り込みを探す場所の最後に加える (DXC は <c>-I</c> の場所で見つからない取り込みを、組み込みのヘッダで解決する)。</remarks>
+    internal string? HlslGeneratedDirectory { get; init; }
 
     /// <summary>
     /// GLSL をコンパイルするコンパイラ (<c>glsl: compiler</c>)。<c>glslang</c> (glslangValidator) か <c>glslc</c> (shaderc)。
@@ -176,11 +199,20 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public string? SlangTarget { get; init; }
 
+    /// <summary>Slang の言語のバージョン (<c>slang: version</c>。slangc の <c>-std</c>)。<c>#language</c> を書いたファイルでは、その指定を優先する。</summary>
+    public string? SlangVersion { get; init; }
+
     /// <summary>
     /// Slang の列挙子を、どの列挙型でも型の名前で修飾せずに書けるか (<c>slang: unscoped-enums</c>。slangc の <c>-unscoped-enum</c>)。
     /// 既定は <see langword="false"/> (<c>[UnscopedEnum]</c> を付けた列挙型だけ)。
     /// </summary>
     public bool SlangUnscopedEnums { get; init; }
+
+    /// <summary>
+    /// Slang のファイルで、GLSL の関数・型・変数の名前を、<c>import glsl;</c> と <c>#version</c> を書かずに使用できるか
+    /// (<c>slang: allow-glsl</c>。slangc の <c>-allow-glsl</c>)。既定は <see langword="false"/>。
+    /// </summary>
+    public bool SlangAllowGlsl { get; init; }
 
     /// <summary>
     /// Slang の実験中のモジュール (<c>slang.neural</c>・<c>slang.numerics</c>・<c>slang.functional</c>・<c>experimental.workgraph</c>) を import できるか
@@ -193,6 +225,9 @@ internal sealed record ShaderlynConfiguration
     /// 既定は <see langword="false"/> (slangc のコマンドラインと同じく、特殊化しないエントリポイントを誤りにする)。
     /// </summary>
     public bool SlangGenericEntryPoints { get; init; }
+
+    /// <summary>Slang のコンパイル先に追加する能力の名前 (<c>slang: capabilities</c>。slangc の <c>-capability</c>)。</summary>
+    public ImmutableArray<string> SlangCapabilities { get; init; } = [];
 
     /// <summary>構成を切り替えるシンボル (<c>symbols:</c> の <c>name</c>)。</summary>
     /// <remarks>Unity の環境では使わない (Unity は <c>#pragma multi_compile</c> から読む)。</remarks>

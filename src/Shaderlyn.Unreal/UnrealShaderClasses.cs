@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Shaderlyn.CFamily.Syntax;
@@ -87,6 +88,9 @@ public static partial class UnrealShaderClasses
         /// </summary>
         public ImmutableDictionary<string, string>? PlatformSettings { get; set; }
 
+        /// <summary>解析するシェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</summary>
+        public string ShaderPlatform { get; set; } = UnrealShaderLanguageVersions.DefaultShaderPlatform;
+
         /// <summary>マテリアルと使う頂点ファクトリ (<see cref="UnrealVertexFactories.Order"/>)。メッシュに描くマテリアルのシェーダーで、頂点ファクトリを、構成を切り替えるシンボルにする。</summary>
         public ImmutableArray<UnrealVertexFactory> VertexFactories { get; set; } = [];
 
@@ -123,6 +127,9 @@ public static partial class UnrealShaderClasses
 
         /// <summary>コンソール変数を指す C++ の変数 (<c>CVarSubstrate</c>) から、コンソール変数の名前 (<c>r.Substrate</c>)。同じ名前で違えば <see langword="null"/>。</summary>
         private readonly ConcurrentDictionary<string, string?> _consoleVariableNames = new(StringComparer.Ordinal);
+
+        /// <summary>コンソール変数が参照する C++ の変数 (<c>FAutoConsoleVariableRef</c> の <c>GSShaderCheckLevel</c>) から、コンソール変数の名前。同じ名前で違えば <see langword="null"/>。</summary>
+        private readonly ConcurrentDictionary<string, string?> _consoleReferences = new(StringComparer.Ordinal);
 
         /// <summary>コンソール変数の名前から、C++ に書いた既定値。同じ名前で違えば <see langword="null"/>。</summary>
         private readonly ConcurrentDictionary<string, string?> _consoleVariableDefaults = new(StringComparer.OrdinalIgnoreCase);
@@ -285,7 +292,9 @@ public static partial class UnrealShaderClasses
                 {
                     // 値は、参照する変数の初期値 (static int32 GFoo = 1;)。
                     Match target = Regex.Match(text, $@"\b{Regex.Escape(match.Groups["target"].Value)}\s*=\s*(?<value>[^;,)]+);", RegexOptions.CultureInvariant);
-                    AddConsoleVariable(match.Groups["variable"].Value, match.Groups["name"].Value, target.Success ? target.Groups["value"].Value.Trim() : null);
+                    string name = match.Groups["name"].Value;
+                    AddConsoleVariable(match.Groups["variable"].Value, name, target.Success ? target.Groups["value"].Value.Trim() : null);
+                    _consoleReferences.AddOrUpdate(match.Groups["target"].Value, name, (_, old) => old == name ? old : null);
                 }
             }
 
@@ -310,7 +319,14 @@ public static partial class UnrealShaderClasses
                 // プラットフォームを問う関数 (RenderUtils.cpp の ForwardShadingForcesSkyLightCubemapBlending など)。
                 // 本体が 1 行でなく、PlatformHelper では読めないものを、実行するために読む。GlobalBeginCompileShader が呼ぶ。
                 || text.Contains("FStaticShaderPlatform", StringComparison.Ordinal)
-                || text.Contains("FShaderPlatformCachedIniValue", StringComparison.Ordinal))
+                || text.Contains("FShaderPlatformCachedIniValue", StringComparison.Ordinal)
+
+                // マクロを定義しない基底のクラス。派生したクラスが、関数と定数を使用する。
+                || DeclaresShaderClass(text)
+
+                // エンジンの設定を返す関数 (TargetPlatformSettingsBase.cpp)。
+                || text.Contains("FTargetPlatformSettingsBase::", StringComparison.Ordinal)
+                || text.Contains("FTargetPlatformBase::", StringComparison.Ordinal))
             {
                 _files.Add((path, keepText ? text : null));
             }
@@ -356,8 +372,10 @@ public static partial class UnrealShaderClasses
         {
             Model model = new(_enums, _constants, _enumMembers, PlatformSettings, _platformHelpers)
             {
+                ShaderPlatform = ShaderPlatform,
                 ConsoleHelpers = _consoleHelpers,
                 ConsoleVariableNames = _consoleVariableNames,
+                ConsoleReferences = _consoleReferences,
                 ConsoleValues = ConsoleValues(),
                 VertexFactories = VertexFactories,
                 ClassFrequencies = ClassFrequencies,
@@ -541,6 +559,18 @@ public static partial class UnrealShaderClasses
         public bool IsFileLocal { get; init; }
     }
 
+    /// <summary>シェーダーのクラス (<c>class FBaseCS : public FGlobalShader</c>) を宣言するファイルかを判定する。</summary>
+    internal static bool DeclaresShaderClass(string text)
+        => text.Contains("public FGlobalShader", StringComparison.Ordinal)
+           || text.Contains("public FMaterialShader", StringComparison.Ordinal)
+           || text.Contains("public FMeshMaterialShader", StringComparison.Ordinal);
+
+    /// <summary>整数の定数の宣言。</summary>
+    /// <param name="Owner">宣言を持つクラスの名前。</param>
+    /// <param name="File">宣言のファイル。</param>
+    /// <param name="Initializer">初期化子の式。</param>
+    private sealed record ScopedConstant(string Owner, string File, ShaderSyntaxToken[] Initializer);
+
     /// <summary>値。決まらなければ <see cref="Unknown"/>。</summary>
     private readonly record struct Value(ValueKind Kind, long Number, string? Text)
     {
@@ -553,6 +583,9 @@ public static partial class UnrealShaderClasses
         {
             ValueKind.Number => Number != 0,
             ValueKind.ConsoleVariable => true,
+
+            // 見つかったターゲットプラットフォーム (if (TargetPlatform))。
+            ValueKind.Symbol when Text == TargetPlatformSymbol => true,
             _ => null,
         };
 
@@ -584,6 +617,12 @@ public static partial class UnrealShaderClasses
         ConsoleVariable,
     }
 
+    /// <summary>コンパイルするプラットフォーム (<c>ITargetPlatform*</c>) を表す値の <see cref="Value.Text"/>。</summary>
+    private const string TargetPlatformSymbol = "ITargetPlatform";
+
+    /// <summary>作業用の色空間 (<c>FColorSpace::GetWorking()</c>) を表す値の <see cref="Value.Text"/>。</summary>
+    private const string WorkingColorSpaceSymbol = "FColorSpace::GetWorking";
+
     /// <summary>集めた宣言と、クラスの評価。</summary>
     private sealed partial class Model(
         ConcurrentDictionary<string, int?> enums,
@@ -592,6 +631,9 @@ public static partial class UnrealShaderClasses
         ImmutableDictionary<string, string>? platformSettings,
         ConcurrentDictionary<string, string?> platformHelpers)
     {
+        /// <summary>解析するシェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</summary>
+        public required string ShaderPlatform { get; init; }
+
         private readonly ConcurrentDictionary<string, ConcurrentBag<ClassDeclaration>> _classes = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, ConcurrentBag<Dimension>> _dimensions = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, ConcurrentBag<DomainAlias>> _aliases = new(StringComparer.Ordinal);
@@ -615,11 +657,17 @@ public static partial class UnrealShaderClasses
         /// <summary>クラスの外の関数の所有者の名前。</summary>
         private const string FreeOwner = "$Free";
 
+        /// <summary>整数の定数の初期化子。キーは <c>クラス::名前</c>、クラスの外の定数は <c>$Free::名前</c>。</summary>
+        private readonly ConcurrentDictionary<string, ConcurrentBag<ScopedConstant>> _scopedConstants = new(StringComparer.Ordinal);
+
         /// <summary>コンソール変数を返すだけの、引数の無い関数の名前から、<c>return</c> の式。</summary>
         public IReadOnlyDictionary<string, string?> ConsoleHelpers { get; init; } = new Dictionary<string, string?>();
 
         /// <summary>コンソール変数を指す C++ の変数から、コンソール変数の名前。</summary>
         public IReadOnlyDictionary<string, string?> ConsoleVariableNames { get; init; } = new Dictionary<string, string?>();
+
+        /// <summary>コンソール変数が参照する C++ の変数 (<c>FAutoConsoleVariableRef</c>) から、コンソール変数の名前。</summary>
+        public IReadOnlyDictionary<string, string?> ConsoleReferences { get; init; } = new Dictionary<string, string?>();
 
         /// <summary>コンソール変数の名前から、値の式 (ini の値か、C++ の既定値)。</summary>
         public IReadOnlyDictionary<string, string> ConsoleValues { get; init; } = new Dictionary<string, string>();
@@ -843,6 +891,9 @@ public static partial class UnrealShaderClasses
             // 直前の template<…> の仮引数と、その終わりの位置。すぐ後の class にだけ付ける。
             (ImmutableArray<string> Names, int End) template = ([], -1);
 
+            // 関数の本体などの波括弧の終わり。クラスと名前空間の波括弧は含めない。
+            int blockEnd = -1;
+
             for (int i = 0; i < tokens.Length; i++)
             {
                 while (enclosing.Count > 0 && i > enclosing[^1].End)
@@ -892,6 +943,19 @@ public static partial class UnrealShaderClasses
                          && tokens[i + 2].Kind == ShaderSyntaxKind.OpenBraceToken && match[i + 2] > i + 2)
                 {
                     namespaces.Add((tokens[i + 1].Text, match[i + 2]));
+                    i += 2;
+                }
+                else if (word == "namespace" && i + 1 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.OpenBraceToken)
+                {
+                    i++;
+                }
+                else if (tokens[i].Kind == ShaderSyntaxKind.OpenBraceToken && i > blockEnd && match[i] > i)
+                {
+                    blockEnd = match[i];
+                }
+                else if (word is "const" or "constexpr" && i > blockEnd)
+                {
+                    ReadConstant(path, tokens, i, owner ?? FreeOwner);
                 }
                 else if (word == "ModifyCompilationEnvironment" && i + 1 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)
                 {
@@ -910,7 +974,11 @@ public static partial class UnrealShaderClasses
                 {
                     ReadFunction(path, tokens, match, i, GlobalOwner, _global);
                 }
-                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1 && IsValueReturnType(tokens[i - 1].Text)
+                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1
+
+                         // クラスの外に書いた定義 (bool FTargetPlatformSettingsBase::UsesDBuffer() const) も読む。
+                         && (IsValueReturnType(tokens[i - 1].Text)
+                             || (i >= 3 && tokens[i - 1].Kind == ShaderSyntaxKind.ColonColonToken && IsValueReturnType(tokens[i - 3].Text)))
                          && i + 1 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)
                 {
                     // 名前ごとに引けるよう、所有者と名前を鍵にする。
@@ -927,6 +995,89 @@ public static partial class UnrealShaderClasses
                     }
                 }
             }
+        }
+
+        /// <summary>整数の定数の宣言 (<c>static const uint32 Size = 8;</c>) を記録する。</summary>
+        /// <param name="path">ファイルのパス。</param>
+        /// <param name="tokens">ファイルのトークン。</param>
+        /// <param name="start"><c>const</c> か <c>constexpr</c> の位置。</param>
+        /// <param name="owner">宣言を持つクラスの名前。クラスの外は <see cref="FreeOwner"/>。</param>
+        private void ReadConstant(string path, ShaderSyntaxToken[] tokens, int start, string owner)
+        {
+            int type = start + 1;
+
+            while (type < tokens.Length && tokens[type].Text is "static" or "const" or "constexpr" or "inline")
+            {
+                type++;
+            }
+
+            if (type + 3 >= tokens.Length
+                || !IsValueReturnType(tokens[type].Text)
+                || tokens[type + 1].Kind != ShaderSyntaxKind.IdentifierToken
+                || tokens[type + 2].Kind != ShaderSyntaxKind.EqualsToken)
+            {
+                return;
+            }
+
+            int end = Array.FindIndex(tokens, type + 3, t => t.Kind == ShaderSyntaxKind.SemicolonToken);
+
+            if (end > type + 3)
+            {
+                _scopedConstants.GetOrAdd(owner + "::" + tokens[type + 1].Text, _ => []).Add(new ScopedConstant(owner, path, tokens[(type + 3)..end]));
+            }
+        }
+
+        /// <summary>式を書いた場所から参照できる、整数の定数の値を求める。</summary>
+        /// <param name="name">定数の名前 (<c>Size</c>、<c>FSortedIndexBuffer::SliceCount</c>)。</param>
+        /// <param name="context">実行の文脈。</param>
+        /// <returns>値。宣言を特定できない場合は <see langword="null"/>。</returns>
+        private Value? ScopedConstantValue(string name, Context context)
+        {
+            int scope = name.LastIndexOf("::", StringComparison.Ordinal);
+            string simple = scope < 0 ? name : name[(scope + 2)..];
+            string[] owners = scope < 0 ? [context.Function.Owner, context.Owner.Name, FreeOwner] : [LastSegment(name[..scope])];
+
+            foreach (string owner in owners)
+            {
+                if (FindConstant(owner, simple, context.Function.File, 0) is { } found)
+                {
+                    Context declared = new(
+                        new ModifyFunction(found.Owner, found.File, [], []),
+                        new ClassDeclaration(found.Owner, found.File, []),
+                        context.Bindings,
+                        new Environment(),
+                        context.Depth + 1)
+                    {
+                        Vector = context.Vector,
+                    };
+
+                    return Evaluate(found.Initializer, declared, declared.Depth);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>クラスと、その基底のクラスから定数を探す。</summary>
+        /// <returns>定数。宣言が存在しないか、1 つに決まらない場合は <see langword="null"/>。</returns>
+        private ScopedConstant? FindConstant(string owner, string name, string file, int depth)
+        {
+            if (_scopedConstants.TryGetValue(owner + "::" + name, out ConcurrentBag<ScopedConstant>? found))
+            {
+                // クラスの外の定数は、同じファイルのものだけを参照する。ほかのファイルの同じ名前のクラスの定数は、1 つに決まる場合だけ使用する。
+                ScopedConstant[] candidates = [.. found.Where(c => c.File == file)];
+
+                if (candidates.Length == 0 && owner != FreeOwner)
+                {
+                    candidates = [.. found];
+                }
+
+                return candidates.Length == 1 ? candidates[0] : null;
+            }
+
+            return owner != FreeOwner && depth < MaxCallDepth && FindClass(owner, file) is { } declaration
+                ? declaration.Bases.Select(b => FindConstant(b, name, declaration.File, depth + 1)).FirstOrDefault(c => c is not null)
+                : null;
         }
 
         /// <summary>実行して値を使用する関数の、戻り値の型かを判定する (<see cref="_boolFunctions"/>)。</summary>
@@ -1127,6 +1278,12 @@ public static partial class UnrealShaderClasses
 
             // 引数の並びに型が無ければ、関数の定義ではない (マクロの中の呼び出し { … } など)。
             List<string> parameters = SplitStrings(tokens, at + 2, close - 1);
+
+            // 引数のない並びは、空の文字列 1 つになる。
+            if (parameters is [""] or ["void"])
+            {
+                parameters.Clear();
+            }
 
             if (parameters.Any(p => !p.Contains(' ', StringComparison.Ordinal) && !p.Contains('&', StringComparison.Ordinal)))
             {
@@ -1833,7 +1990,7 @@ public static partial class UnrealShaderClasses
                     // (RuntimeVirtualTextureRender.cpp の UseEtcProfile)。
                     if (token.Text == "switch"
                         && sections.Any(section => section.Label is not null)
-                        && sections.All(section => section.Label is null || (section.Label.StartsWith("SP_", StringComparison.Ordinal) && section.Label != AnalyzedShaderPlatform)))
+                        && sections.All(section => section.Label is null || (section.Label.StartsWith("SP_", StringComparison.Ordinal) && section.Label != "SP_" + ShaderPlatform)))
                     {
                         context.UndecidedBranches--;
 
@@ -2258,7 +2415,7 @@ public static partial class UnrealShaderClasses
 
                     i = close - 1;
                 }
-                else if (text == "SET_SHADER_DEFINE" && arguments.Count == 3 && arguments[1] is [{ Kind: ShaderSyntaxKind.IdentifierToken } macro])
+                else if (text is "SET_SHADER_DEFINE" or "SET_SHADER_DEFINE_AND_COMPILE_ARGUMENT" && arguments.Count == 3 && arguments[1] is [{ Kind: ShaderSyntaxKind.IdentifierToken } macro])
                 {
                     Value value = Evaluate(arguments[2], context, 0);
                     context.Environment.Set(context.Environment.Defines, macro.Text, certain ? value.AsDefine ?? DefinedWithUnknownValue : null);
@@ -2445,7 +2602,7 @@ public static partial class UnrealShaderClasses
 
         /// <summary>
         /// 式の中で呼ぶ関数を評価する。<c>ShouldCompilePermutation</c> と <c>RemapPermutation</c> は実行し、
-        /// シェーダープラットフォームを問う関数は、解析するプラットフォーム (PC の Direct3D 12、SM6) として答える。
+        /// シェーダープラットフォームを問う関数は、解析するプラットフォーム (PC の SM6) として答える。
         /// </summary>
         /// <param name="tokens">式のトークン。</param>
         /// <param name="at">呼ぶ関数の名前の位置。</param>
@@ -2456,6 +2613,12 @@ public static partial class UnrealShaderClasses
         {
             string name = tokens[at].Text;
 
+            // Direct3D と Vulkan のどちらかを問う関数。
+            if (name is "IsD3DPlatform" or "IsVulkanPlatform")
+            {
+                return Value.FromBool((name == "IsVulkanPlatform") == (ShaderPlatform == UnrealShaderLanguageVersions.VulkanShaderPlatform));
+            }
+
             if (PlatformFunctions.TryGetValue(name, out bool answer))
             {
                 return Value.FromBool(answer);
@@ -2463,7 +2626,7 @@ public static partial class UnrealShaderClasses
 
             // 描画の方式 (FSceneInterface::GetShadingPath(GetMaxSupportedFeatureLevel(Platform)))。PC の SM6 は遅延シェーディングである。
             // GlobalBeginCompileShader は、これで SHADING_PATH_DEFERRED を定義する。
-            // 解析するプラットフォーム (PC の Direct3D 12) の最大の機能レベルは SM6 である。列挙を読めていれば数で返す (SM5 以上かを比べる)。
+            // 解析するプラットフォームの最大の機能レベルは SM6 である。列挙を読めていれば数で返す (SM5 以上かを比べる)。
             if (name == "GetMaxSupportedFeatureLevel")
             {
                 return enumMembers.TryGetValue("ERHIFeatureLevel::SM6", out int? sm6) && sm6 is { } level
@@ -2471,7 +2634,7 @@ public static partial class UnrealShaderClasses
                     : Value.Unknown;
             }
 
-            // FDataDrivenShaderPlatformInfo::IsValid(Platform)。PC の Direct3D 12 の設定は読んでいる (DataDrivenPlatformInfo.ini)。
+            // FDataDrivenShaderPlatformInfo::IsValid(Platform)。解析するプラットフォームの設定は読んでいる (DataDrivenPlatformInfo.ini)。
             if (name == "IsValid" && at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken && tokens[at - 2].Text == "FDataDrivenShaderPlatformInfo")
             {
                 return Value.FromBool(true);
@@ -2483,6 +2646,44 @@ public static partial class UnrealShaderClasses
                 return enumMembers.TryGetValue("EShadingPath::Deferred", out int? deferred) && deferred is { } number
                     ? new Value(ValueKind.Number, number, null)
                     : new Value(ValueKind.Symbol, 0, "EShadingPath::Deferred");
+            }
+
+            // IConsoleManager::Get()。続く FindConsoleVariable(…) の相手になる。
+            if (name == "Get" && at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken && tokens[at - 2].Text == "IConsoleManager")
+            {
+                return new Value(ValueKind.Symbol, 0, "IConsoleManager");
+            }
+
+            // GetTargetPlatformManager()。続く FindTargetPlatformWithSupport(…) の相手になる。
+            if (name is "GetTargetPlatformManager" or "GetTargetPlatformManagerRef")
+            {
+                return new Value(ValueKind.Symbol, 0, "ITargetPlatformManager");
+            }
+
+            // FColorSpace::GetWorking()。続く IsSRGB() の相手になる。
+            if (name == "GetWorking" && at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken && tokens[at - 2].Text == "FColorSpace")
+            {
+                return new Value(ValueKind.Symbol, 0, WorkingColorSpaceSymbol);
+            }
+
+            // プラットフォームごとの設定の表 (GDBufferPlatformMask) を返す関数。エンジンは表の値を、ターゲットプラットフォームに問い合わせて決める。
+            if (TargetPlatformFunctions.TryGetValue(name, out string? platformMethod)
+                && EvaluateTargetPlatform(platformMethod, context) is { } platformAnswer)
+            {
+                return platformAnswer;
+            }
+
+            // 読み取り専用のコンソール変数の値を保持するクラス。
+            if (at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken && tokens[at - 2].Text == "FReadOnlyCVARCache"
+                && ReadOnlyConsoleVariables.TryGetValue(name, out string? readOnly))
+            {
+                return ConsoleValue(readOnly);
+            }
+
+            if (at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken && tokens[at - 2].Text == "FMath"
+                && EvaluateMath(name, [.. arguments.Select(a => Evaluate(a, context, context.Depth + 1))]) is { } math)
+            {
+                return math;
             }
 
             // FName(TEXT("FLocalVertexFactory")) は名前の文字列、FindVertexFactoryType(…) はその頂点ファクトリにする。
@@ -2534,15 +2735,9 @@ public static partial class UnrealShaderClasses
                 return called.State.Result ?? Value.Unknown;
             }
 
-            // IConsoleManager::Get()。続く FindConsoleVariable(…) の相手になる。
-            if (name == "Get" && at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken && tokens[at - 2].Text == "IConsoleManager")
-            {
-                return new Value(ValueKind.Symbol, 0, "IConsoleManager");
-            }
-
-            // PC の Direct3D 12 (SM6) では、16 ビットの型は実行時に決まる (DataDrivenPlatformInfo の bSupportsRealTypes = RuntimeDependent)。
+            // 16 ビットの型は、PC の Direct3D 12 では実行時に決まり、Vulkan では使用できない (DataDrivenPlatformInfo の bSupportsRealTypes)。
             if (name is "Supports16BitVALU" or "GetSupportsRealTypes"
-                && enumMembers.TryGetValue("ERHIFeatureSupport::RuntimeDependent", out int? dependent) && dependent is { } support)
+                && enumMembers.TryGetValue(ShaderPlatform == UnrealShaderLanguageVersions.VulkanShaderPlatform ? "ERHIFeatureSupport::Unsupported" : "ERHIFeatureSupport::RuntimeDependent", out int? dependent) && dependent is { } support)
             {
                 return new Value(ValueKind.Number, support, null);
             }
@@ -2574,21 +2769,16 @@ public static partial class UnrealShaderClasses
             return null;
         }
 
-        /// <summary>解析するシェーダープラットフォーム (PC の Direct3D 12、SM6) の列挙の値の名前。</summary>
-        private const string AnalyzedShaderPlatform = "SP_PCD3D_SM6";
-
-        /// <summary>シェーダープラットフォームを問う関数と、解析するプラットフォーム (PC の Direct3D 12、SM6) での答え。</summary>
+        /// <summary>シェーダープラットフォームを問う関数と、解析するプラットフォーム (PC の SM6) での答え。</summary>
         private static readonly Dictionary<string, bool> PlatformFunctions = new(StringComparer.Ordinal)
         {
             ["IsMobilePlatform"] = false,
             ["IsPCPlatform"] = true,
-            ["IsD3DPlatform"] = true,
             ["IsMetalPlatform"] = false,
             ["IsMetalMobilePlatform"] = false,
             ["IsMetalMobileSM5Platform"] = false,
             ["IsMetalSM5Platform"] = false,
             ["IsMetalSM6Platform"] = false,
-            ["IsVulkanPlatform"] = false,
             ["IsVulkanMobilePlatform"] = false,
             ["IsOpenGLPlatform"] = false,
             ["IsAndroidPlatform"] = false,
@@ -2603,6 +2793,67 @@ public static partial class UnrealShaderClasses
             // GPU Scene は SM5 以上の PC で使用する (RenderUtils.cpp)。LocalVertexFactory.cpp などが VF_SUPPORTS_PRIMITIVE_SCENE_DATA を決める。
             ["UseGPUScene"] = true,
         };
+
+        /// <summary>設定の表を返す関数の名前から、表の値を決めるターゲットプラットフォームの関数 (RenderUtils.cpp の <c>RenderUtilsInit</c>)。</summary>
+        private static readonly Dictionary<string, string> TargetPlatformFunctions = new(StringComparer.Ordinal)
+        {
+            ["IsForwardShadingEnabled"] = "UsesForwardShading",
+            ["IsUsingDBuffers"] = "UsesDBuffer",
+            ["IsUsingSelectiveBasePassOutputs"] = "UsesSelectiveBasePassOutputs",
+            ["VelocityEncodeDepth"] = "VelocityEncodeDepth",
+        };
+
+        /// <summary><c>FReadOnlyCVARCache</c> の関数の名前から、値を返すコンソール変数 (ReadOnlyCVARCache.cpp の <c>Initialize</c>)。</summary>
+        private static readonly Dictionary<string, string> ReadOnlyConsoleVariables = new(StringComparer.Ordinal)
+        {
+            ["AllowStaticLighting"] = "r.AllowStaticLighting",
+        };
+
+        /// <summary>ターゲットプラットフォームの関数を、エンジンの基底のクラスの定義で評価する。</summary>
+        /// <param name="method">関数の名前 (<c>UsesDBuffer</c>)。</param>
+        /// <param name="context">実行の文脈。</param>
+        /// <returns>値。定義が存在しない場合は <see langword="null"/>。</returns>
+        private Value? EvaluateTargetPlatform(string method, Context context)
+        {
+            // UE 5.4 までは、設定も FTargetPlatformBase が返す。
+            foreach (string owner in new[] { "FTargetPlatformSettingsBase", "FTargetPlatformBase" })
+            {
+                if (context.Depth < MaxCallDepth
+                    && _boolFunctions.TryGetValue(owner + "::" + method, out ConcurrentBag<ModifyFunction>? found)
+                    && found.Where(f => f.Parameters.Length == 0).OrderBy(f => f.File, StringComparer.Ordinal).FirstOrDefault() is { } function)
+                {
+                    Context called = Execute(function, new ClassDeclaration(owner, function.File, []), [], new Environment(), certain: true, context.Depth + 1, vector: null);
+                    return called.State.Result ?? Value.Unknown;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary><c>FMath</c> の整数の関数を評価する。</summary>
+        /// <param name="name">関数の名前。</param>
+        /// <param name="arguments">引数の値。</param>
+        /// <returns>値。評価しない関数か、引数の値が決まらない場合は <see langword="null"/>。</returns>
+        private static Value? EvaluateMath(string name, Value[] arguments)
+        {
+            if (arguments.Any(a => a.Kind != ValueKind.Number))
+            {
+                return null;
+            }
+
+            long[] numbers = [.. arguments.Select(a => a.Number)];
+
+            return (name, numbers) switch
+            {
+                ("Min", [long a, long b]) => new Value(ValueKind.Number, Math.Min(a, b), null),
+                ("Max", [long a, long b]) => new Value(ValueKind.Number, Math.Max(a, b), null),
+                ("Square", [long a]) when Math.Abs(a) <= int.MaxValue => new Value(ValueKind.Number, a * a, null),
+                ("DivideAndRoundUp", [long a, long b]) when a >= 0 && b > 0 => new Value(ValueKind.Number, (a + b - 1) / b, null),
+                ("FloorLog2", [long a]) when a > 0 => new Value(ValueKind.Number, BitOperations.Log2((ulong)a), null),
+                ("CeilLogTwo", [long a]) when a > 0 => new Value(ValueKind.Number, a == 1 ? 0 : BitOperations.Log2((ulong)a - 1) + 1, null),
+                _ => null,
+            };
+        }
 
         /// <summary>
         /// <c>FDataDrivenShaderPlatformInfo</c> の問い合わせ (<c>GetSupportsPrimitiveShaders</c>) に、プラットフォームの設定で答える。
@@ -2622,6 +2873,29 @@ public static partial class UnrealShaderClasses
             }
 
             string key = name[3..];
+
+            // GetIsLanguageD3D() は、設定の Language=D3D と比較する。
+            if (key.StartsWith("IsLanguage", StringComparison.Ordinal))
+            {
+                return platformSettings.TryGetValue("Language", out string? language)
+                    ? Value.FromBool(string.Equals(language, key["IsLanguage".Length..], StringComparison.OrdinalIgnoreCase))
+                    : null;
+            }
+
+            // レイトレーシングの個別の機能は、bSupportsRayTracing も真の場合だけ有効になる。
+            if (key != "SupportsRayTracing" && (key.Contains("RayTracing", StringComparison.Ordinal) || key == "SupportsPathTracing")
+                && PlatformSetting("GetSupportsRayTracing") is { AsBool: false } disabled)
+            {
+                return disabled;
+            }
+
+            // 設定のキーと違う名前の関数。
+            key = key switch
+            {
+                "SupportSceneDataCompressedTransforms" => "SupportsSceneDataCompressedTransforms",
+                "SupportsPipelineShaders" => "SupportsShaderPipelines",
+                _ => key,
+            };
 
             if (platformSettings.TryGetValue("b" + key, out string? text) || platformSettings.TryGetValue(key, out text))
             {
@@ -2665,14 +2939,36 @@ public static partial class UnrealShaderClasses
             return matching;
         }
 
-        /// <summary><c>bool</c> を返す関数を、呼び出しから探す。</summary>
+        /// <summary>エンジンの命名規則 (<c>FName</c>・<c>TName</c>) に従う、クラスの名前かを判定する。</summary>
+        private static bool IsClassName(string name) => name.Length > 2 && name[0] is ('F' or 'T') && char.IsUpper(name[1]);
+
+        /// <summary>クラスと、その基底のクラスの名前。</summary>
+        private List<string> WithBases(string name, string file)
+        {
+            List<string> names = [name];
+
+            for (int k = 0; k < names.Count && k < MaxCallDepth; k++)
+            {
+                names.AddRange((FindClass(names[k], file)?.Bases ?? []).Where(b => !names.Contains(b)));
+            }
+
+            return names;
+        }
+
+        /// <summary>値を返す関数を、呼び出しから探す。</summary>
         /// <returns>見つかった関数。見つからないか、引数の数の合う定義が 1 つに決まらなければ <see langword="null"/>。</returns>
         private ModifyFunction? FindBoolFunction(ShaderSyntaxToken[] tokens, int at, string name, List<ShaderSyntaxToken[]> arguments, Context context)
         {
             int count = arguments is [[]] ? 0 : arguments.Count;
             string? qualifier = at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken ? tokens[at - 2].Text : null;
 
-            foreach (string owner in new[] { qualifier, context.Owner.Name, FreeOwner }.OfType<string>())
+            // クラスで修飾した呼び出し (FBuffer::GetStride()) は、名前が同じでも、クラスの外やほかのクラスの関数ではない。
+            // 修飾が名前空間の場合は、クラスの外の関数として登録されている。
+            IEnumerable<string> owners = qualifier is not null && (IsClassName(qualifier) || FindClass(qualifier, context.Function.File) is not null)
+                ? WithBases(qualifier, context.Function.File)
+                : [.. qualifier is null ? [] : new[] { qualifier }, .. WithBases(context.Owner.Name, context.Owner.File), FreeOwner];
+
+            foreach (string owner in owners)
             {
                 if (!_boolFunctions.TryGetValue(owner + "::" + name, out ConcurrentBag<ModifyFunction>? found))
                 {
@@ -2721,6 +3017,24 @@ public static partial class UnrealShaderClasses
                 && Evaluate(arguments[0], context, context.Depth + 1) is { Kind: ValueKind.String, Text: { } name })
             {
                 return ConsoleValues.ContainsKey(name) ? new Value(ValueKind.ConsoleVariable, 0, name) : Value.Unknown;
+            }
+
+            // 作業用の色空間は、プロジェクトの設定に存在しない場合は sRGB である。
+            if (receiver is { Kind: ValueKind.Symbol, Text: WorkingColorSpaceSymbol })
+            {
+                return method == "IsSRGB"
+                    ? Value.FromBool(!ConsoleValues.TryGetValue(UnrealConsoleVariables.WorkingColorSpaceKey, out string? space) || space.Equals("sRGB", StringComparison.OrdinalIgnoreCase))
+                    : Value.Unknown;
+            }
+
+            if (receiver is { Kind: ValueKind.Symbol, Text: "ITargetPlatformManager" } && method.StartsWith("FindTargetPlatform", StringComparison.Ordinal))
+            {
+                return new Value(ValueKind.Symbol, 0, TargetPlatformSymbol);
+            }
+
+            if (receiver is { Kind: ValueKind.Symbol, Text: TargetPlatformSymbol })
+            {
+                return (arguments is [[]] or [] ? EvaluateTargetPlatform(method, context) : null) ?? Value.Unknown;
             }
 
             // シェーダーの型のステージ (Parameters.ShaderType->GetFrequency())。SF_Compute などと比べる。
@@ -2813,7 +3127,11 @@ public static partial class UnrealShaderClasses
 
             ClassDeclaration owner = new(GlobalOwner, function.File, []);
             Environment environment = new();
-            Execute(function, owner, new(StringComparer.Ordinal), environment, certain: true, depth: 0, vector: null);
+
+
+            // PC では、開発用のシェーダーのコンパイルを許可する (ITargetPlatform::AllowsDevelopmentShaderCompilation)。
+            Dictionary<string, ShaderSyntaxToken[]> bindings = new(StringComparer.Ordinal) { ["bAllowDevelopmentShaderCompile"] = Lex("true") };
+            Execute(function, owner, bindings, environment, certain: true, depth: 0, vector: null);
 
             foreach ((string name, string? value) in environment.Defines)
             {
@@ -2962,7 +3280,9 @@ public static partial class UnrealShaderClasses
                     : name.StartsWith("SF_", StringComparison.Ordinal) ? new Value(ValueKind.Symbol, 0, name)
                     : context.Vector is { } vector && context.VectorNames.Contains(name) ? VectorValue(vector)
                     : ConsoleVariableNames.TryGetValue(name, out string? console) && console is not null ? new Value(ValueKind.ConsoleVariable, 0, console)
+                    : ConsoleReferences.TryGetValue(name, out string? referring) && referring is not null ? ConsoleValue(referring)
                     : null,
+                ConstantHook = name => ScopedConstantValue(name, context),
                 MemberCallHook = (receiver, method, arguments) => EvaluateMemberCall(receiver, method, arguments, context),
             };
 
@@ -3238,6 +3558,9 @@ public static partial class UnrealShaderClasses
         /// </summary>
         public Func<Value, string, List<ShaderSyntaxToken[]>, Value?>? MemberCallHook { get; init; }
 
+        /// <summary>式を書いた場所から参照できる定数を評価するもの。見つからない場合は <see langword="null"/> を返す。</summary>
+        public Func<string, Value?>? ConstantHook { get; init; }
+
         /// <summary>列挙を先に探すファイル (式を書いた関数のファイル)。</summary>
         public string? PreferredFile { get; init; }
 
@@ -3292,18 +3615,73 @@ public static partial class UnrealShaderClasses
 
         private Value ReadAnd()
         {
-            Value left = ReadEquality();
+            Value left = ReadBinary(0);
 
             while (Peek?.Kind == ShaderSyntaxKind.AmpersandAmpersandToken)
             {
                 _position++;
-                Value right = ReadEquality();
+                Value right = ReadBinary(0);
                 left = left.AsBool == false || right.AsBool == false ? Value.FromBool(false)
                     : left.AsBool == true && right.AsBool == true ? Value.FromBool(true)
                     : Value.Unknown;
             }
 
             return left;
+        }
+
+        /// <summary>整数の演算子。先頭の並びほど結合が弱い。先頭の 3 つの並びは比較より弱く、残りは強い。</summary>
+        private static readonly ShaderSyntaxKind[][] BinaryOperators =
+        [
+            [ShaderSyntaxKind.BarToken],
+            [ShaderSyntaxKind.CaretToken],
+            [ShaderSyntaxKind.AmpersandToken],
+            [ShaderSyntaxKind.LessThanLessThanToken, ShaderSyntaxKind.GreaterThanGreaterThanToken],
+            [ShaderSyntaxKind.PlusToken, ShaderSyntaxKind.MinusToken],
+            [ShaderSyntaxKind.AsteriskToken, ShaderSyntaxKind.SlashToken, ShaderSyntaxKind.PercentToken],
+        ];
+
+        /// <summary>比較より弱い演算子の並びの数 (<see cref="BinaryOperators"/>)。</summary>
+        private const int BitwiseLevels = 3;
+
+        /// <summary>整数の演算子の式を読む。</summary>
+        /// <param name="level">読む演算子の並び (<see cref="BinaryOperators"/>)。</param>
+        private Value ReadBinary(int level)
+        {
+            Value left = ReadOperand();
+
+            while (Peek is { } token && BinaryOperators[level].Contains(token.Kind))
+            {
+                _position++;
+                Value right = ReadOperand();
+                left = left.Kind == ValueKind.Number && right.Kind == ValueKind.Number ? Apply(token.Kind, left.Number, right.Number) : Value.Unknown;
+            }
+
+            return left;
+
+            Value ReadOperand() => level + 1 == BitwiseLevels ? ReadEquality()
+                : level + 1 < BinaryOperators.Length ? ReadBinary(level + 1)
+                : ReadUnary();
+        }
+
+        /// <summary>整数の演算の値。32 ビットの整数に収まらない結果は、C++ の型で値が変わるため決めない。</summary>
+        private static Value Apply(ShaderSyntaxKind kind, long left, long right)
+        {
+            long? result = kind switch
+            {
+                ShaderSyntaxKind.BarToken => left | right,
+                ShaderSyntaxKind.CaretToken => left ^ right,
+                ShaderSyntaxKind.AmpersandToken => left & right,
+                ShaderSyntaxKind.LessThanLessThanToken when right is >= 0 and < 32 => left << (int)right,
+                ShaderSyntaxKind.GreaterThanGreaterThanToken when right is >= 0 and < 32 => left >> (int)right,
+                ShaderSyntaxKind.PlusToken => left + right,
+                ShaderSyntaxKind.MinusToken => left - right,
+                ShaderSyntaxKind.AsteriskToken => left * right,
+                ShaderSyntaxKind.SlashToken when right != 0 => left / right,
+                ShaderSyntaxKind.PercentToken when right != 0 => left % right,
+                _ => null,
+            };
+
+            return result is { } value and >= int.MinValue and <= int.MaxValue ? new Value(ValueKind.Number, value, null) : Value.Unknown;
         }
 
         private Value ReadEquality()
@@ -3335,14 +3713,14 @@ public static partial class UnrealShaderClasses
         /// <summary>大小の比較 (<c>CVarSubstrate.GetValueOnAnyThread() &gt; 0</c>)。整数どうしだけを比べる。</summary>
         private Value ReadRelational()
         {
-            Value left = ReadUnary();
+            Value left = ReadBinary(BitwiseLevels);
 
             while (Peek?.Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
                    or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken)
             {
                 ShaderSyntaxKind comparison = Peek!.Kind;
                 _position++;
-                Value right = ReadUnary();
+                Value right = ReadBinary(BitwiseLevels);
 
                 left = left.Kind == ValueKind.Number && right.Kind == ValueKind.Number
                     ? Value.FromBool(comparison switch
@@ -3365,6 +3743,12 @@ public static partial class UnrealShaderClasses
                 _position++;
                 Value operand = ReadUnary();
                 return operand.AsBool is { } b ? Value.FromBool(!b) : Value.Unknown;
+            }
+
+            if (Peek?.Kind == ShaderSyntaxKind.MinusToken)
+            {
+                _position++;
+                return ReadUnary() is { Kind: ValueKind.Number, Number: long number } ? new Value(ValueKind.Number, -number, null) : Value.Unknown;
             }
 
             return ReadPrimary();
@@ -3451,6 +3835,14 @@ public static partial class UnrealShaderClasses
                 return new Value(ValueKind.String, 0, text);
             }
 
+            // static_cast<int32>(EMode::A)
+            if (token.Text == "static_cast" && _position + 1 < tokens.Length && tokens[_position + 1].Kind == ShaderSyntaxKind.LessThanToken
+                && SkipAngles(tokens, _position + 1) is int castEnd && castEnd < tokens.Length && tokens[castEnd].Kind == ShaderSyntaxKind.OpenParenToken)
+            {
+                _position = castEnd;
+                return ReadPrimary();
+            }
+
             // 修飾された名前 (A::B::C)。
             StringBuilder name = new(token.Text);
             _position++;
@@ -3511,6 +3903,12 @@ public static partial class UnrealShaderClasses
             }
 
             string full = name.ToString();
+
+            // 同じ名前の定数がクラスごとにあるので、式を書いた場所から参照できるものを先に探す。
+            if (ConstantHook?.Invoke(full) is { } declared)
+            {
+                return declared;
+            }
 
             if (constants.TryGetValue(full, out int? constant) && constant is { } c)
             {
@@ -4129,7 +4527,7 @@ public static partial class UnrealShaderClasses
         => text.Length > 0 && (char.IsAsciiLetter(text[0]) || text[0] == '_') && text.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>整数の定数 (<c>constexpr int32 X = 3;</c>、<c>static constexpr int32 X = 3;</c>、<c>const static uint32 X = 3;</c>)。</summary>
-    [GeneratedRegex("""\b(?:static\s+)?(?:constexpr|const)\s+(?:static\s+)?(?:u?int(?:8|16|32|64)?|unsigned|int)\s+(?<name>[A-Za-z_]\w*)\s*=\s*(?<value>\d+)\s*;""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""\b(?:static\s+)?(?:constexpr|const)\s+(?:static\s+)?(?:u?int(?:8|16|32|64)?|unsigned|int)\s+(?<name>[A-Za-z_]\w*)\s*=\s*(?<value>\d+)[uU]?\s*;""", RegexOptions.CultureInvariant)]
     private static partial Regex IntegerConstant();
 
     /// <summary>整数に定義したマクロ (<c>#define NAME 0</c>、<c>#define NAME (0)</c>、<c>#define NAME 0u</c>)。</summary>

@@ -111,7 +111,7 @@ internal sealed class SkippedCheckAnalyzer : SemanticRuleAnalyzer
     /// <remarks>
     /// Unity (ファイル全体の木を持つ環境) では、プロパティと uniform の対応検査が主である。
     /// ファイル全体の木を持たない環境 (汎用の HLSL) には対応検査が無いので、「無いこと」を根拠にする検査を挙げる。
-    /// GLSL で最初の構文エラーより前の位置を検査しているなら (ShaderCompilation.FirstBreakOffset)、行っていないのはそれより後ろの位置である。
+    /// GLSL と HLSL で最初の構文エラーより前の位置を検査しているなら (ShaderCompilation.FirstBreakOffset)、行っていないのはそれより後ろの位置である。
     /// </remarks>
     private static string DescribeSkipped(ShaderCompilation compilation)
         => compilation.Source.Root is not null ? "プロパティと uniform の対応検査"
@@ -119,7 +119,7 @@ internal sealed class SkippedCheckAnalyzer : SemanticRuleAnalyzer
                 ? "構文の誤りから、その誤りを含む関数の終わりまでの位置で、宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など)"
             : compilation.FirstBreakOffset is not null
               && compilation.ReportableHlslDiagnostics.FirstOrDefault(ShaderCompilation.BreaksAnalysis) is { } first
-                ? $"{first.Location.LineSpan.Start} の {first.Id} より後ろの位置で、宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など)"
+                ? $"{first.Location.LineSpan.Start} の {first.Id} {(compilation.IsGlsl ? "より" : "を含む宣言から")}後ろの位置で、宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など)"
                 : "宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など)";
 
     /// <summary>検査を行えなかった理由を短くまとめる。</summary>
@@ -169,7 +169,7 @@ internal sealed class SkippedCheckAnalyzer : SemanticRuleAnalyzer
         if (compilation.ReportableHlslDiagnostics.FirstOrDefault(ShaderCompilation.BreaksAnalysis) is { } reported)
         {
             // GLSL は、最初の誤りより前の位置を検査している (ShaderCompilation.FirstBreakOffset)。Slang は、誤りを含む関数の外を検査している (BrokenFunctionSpans)。
-            return compilation.FirstBreakOffset is not null
+            return compilation.FirstBreakOffset is not null && compilation.BrokenFunctionSpans is null
                 ? $"このファイルの {LanguageOf(compilation)} を解析できませんでした。{reported.Id} を修正すると、ファイル全体が検査されるようになります。"
                 : compilation.BrokenFunctionSpans is not null
                     ? $"このファイルの {LanguageOf(compilation)} を解析できませんでした。{reported.Location.LineSpan.Start} の {reported.Id} を修正すると、ファイル全体が検査されるようになります。"

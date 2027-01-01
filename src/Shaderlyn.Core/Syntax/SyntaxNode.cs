@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Syntax;
@@ -9,6 +10,12 @@ namespace Shaderlyn.Core.Syntax;
 /// </remarks>
 public abstract class SyntaxNode
 {
+    /// <summary>木のすべてのノードを行きがけ順に並べた配列。子孫は、その中の連続した範囲になる。並べていない木では <see langword="null"/>。</summary>
+    private SyntaxNode[]? _ordered;
+
+    private int _orderedStart;
+    private int _orderedEnd;
+
     /// <summary>前後の trivia (空白・コメント・プリプロセッサ指令) を含めた範囲。</summary>
     /// <remarks>
     /// 抽象プロパティにしているのは、範囲を子要素から導出する実装を許すためである。
@@ -63,7 +70,12 @@ public abstract class SyntaxNode
     public static void WireParents(SyntaxNode root)
     {
         ArgumentNullException.ThrowIfNull(root);
+        root.WireTree();
+    }
 
+    /// <summary>自分を根とする木の、すべてのノードに親を設定する。</summary>
+    internal virtual void WireTree()
+    {
         // 子の列挙は 1 ノードにつき 1 回で済ませる。
         // DescendantNodesAndSelf を挟むと、走査のためと接続のためで 2 回列挙することになり、
         // 列挙のたびにイテレータが確保される。
@@ -71,12 +83,33 @@ public abstract class SyntaxNode
         // Lit.shader 1 件の実測でここだけで 13MB を確保していた (この形では 5MB)。
         // 接続の順序は結果に影響しないので、走査順は保証しない。
         Stack<SyntaxNode> pending = new();
-        pending.Push(root);
+        pending.Push(this);
 
         while (pending.Count > 0)
         {
             pending.Pop().WireChildren(pending);
         }
+    }
+
+    /// <summary>子孫の範囲を設定する。以降の <see cref="DescendantNodesAndSelf"/> は、木をたどらずに範囲を返す。</summary>
+    /// <param name="ordered">木のすべてのノードを行きがけ順に並べた配列。</param>
+    /// <param name="start">自分の位置。</param>
+    /// <param name="end">最後の子孫の次の位置。</param>
+    internal void SetOrderedRange(SyntaxNode[] ordered, int start, int end)
+    {
+        _ordered = ordered;
+        _orderedStart = start;
+        _orderedEnd = end;
+    }
+
+    /// <summary>自分と子孫の範囲を取得する。</summary>
+    /// <returns>並べた木の場合は <see langword="true"/>。</returns>
+    internal bool TryGetOrderedRange([NotNullWhen(true)] out SyntaxNode[]? ordered, out int start, out int end)
+    {
+        ordered = _ordered;
+        start = _orderedStart;
+        end = _orderedEnd;
+        return ordered is not null;
     }
 
     /// <summary>直接の子に自分を親として設定し、さらに辿る対象として積む。</summary>
@@ -128,6 +161,16 @@ public abstract class SyntaxNode
     /// </remarks>
     public IEnumerable<SyntaxNode> DescendantNodesAndSelf()
     {
+        if (TryGetOrderedRange(out SyntaxNode[]? ordered, out int start, out int end))
+        {
+            for (int i = start; i < end; i++)
+            {
+                yield return ordered[i];
+            }
+
+            yield break;
+        }
+
         Stack<SyntaxNode> pending = new();
         pending.Push(this);
 
@@ -164,5 +207,15 @@ public abstract class SyntaxNode
     /// <returns>見つかった祖先。存在しない場合は <see langword="null"/>。</returns>
     /// <remarks>HLSL のノードから、それを囲む ShaderLab の Pass を辿るといった用途で使う。</remarks>
     public TNode? FirstAncestorOrDefault<TNode>() where TNode : SyntaxNode
-        => Ancestors().OfType<TNode>().FirstOrDefault();
+    {
+        for (SyntaxNode? current = Parent; current is not null; current = current.Parent)
+        {
+            if (current is TNode found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
 }

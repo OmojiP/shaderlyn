@@ -1,0 +1,1706 @@
+# 元のデータ: slang 2026.19 の source/slang/*.meta.slang (https://github.com/shader-slang/slang)。ライセンスは THIRD-PARTY-NOTICES.txt にある。
+# tools/slang/signatures.mjs が作る。手で書き換えない。
+AcceptHitAndEndSearch	
+AllMemoryBarrier	
+AllMemoryBarrierWithGroupSync	
+AllMemoryBarrierWithWaveMaskSync	*
+AllMemoryBarrierWithWaveSync	
+CalculateLevelOfDetail	X<SamplerComparisonState>;X<TextureCoord>
+CalculateLevelOfDetail	X<SamplerState>;X<TextureCoord>
+CalculateLevelOfDetail	X<TextureCoord>
+CalculateLevelOfDetailUnclamped	X<SamplerComparisonState>;X<TextureCoord>
+CalculateLevelOfDetailUnclamped	X<SamplerState>;X<TextureCoord>
+CalculateLevelOfDetailUnclamped	X<TextureCoord>
+CallShader	C<uint>;&*:N:Payload
+CheckAccessFullyMapped	C<uint>
+D3DCOLORtoUBYTE4	C<float4>
+DeviceMemoryBarrier	
+DeviceMemoryBarrierWithGroupSync	
+DispatchMesh	C<uint>;C<uint>;C<uint>;&*:N:P
+DispatchRaysDimensions	
+DispatchRaysIndex	
+EvaluateAttributeAtCentroid	M<N,M>:A:T
+EvaluateAttributeAtCentroid	S:A:T
+EvaluateAttributeAtCentroid	V<N>:A:T
+EvaluateAttributeAtSample	M<N,M>:A:T;C<uint>
+EvaluateAttributeAtSample	S:A:T;C<uint>
+EvaluateAttributeAtSample	V<N>:A:T;C<uint>
+EvaluateAttributeSnapped	M<N,M>:A:T;C<int2>
+EvaluateAttributeSnapped	S:A:T;C<int2>
+EvaluateAttributeSnapped	V<N>:A:T;C<int2>
+GeometryIndex	
+GetAttributeAtVertex	M<N,M>:A:T;C<uint>
+GetAttributeAtVertex	S:A:T;C<uint>
+GetAttributeAtVertex	V<N>:A:T;C<uint>
+GetClusterID	
+GetDimensions	&C<uint>;&C<uint>
+GetInstanceTraversable	C<uint64_t>;C<uint>
+GetLssPositionsAndRadii	
+GetRenderTargetSampleCount	
+GetRenderTargetSamplePosition	C<int>
+GetSamplePosition	C<int>
+GetSpherePositionAndRadius	
+GetTransformListHandle	C<uint>
+GetTransformListSize	
+GetTraversableChild	C<uint64_t>
+GetTraversableInstanceId	C<uint64_t>
+GetTraversableObjectToWorld	C<uint64_t>
+GetTraversableTransformType	C<uint64_t>
+GetTraversableWorldToObject	C<uint64_t>
+GroupMemoryBarrier	
+GroupMemoryBarrierWithGroupSync	
+GroupMemoryBarrierWithWaveMaskSync	*
+GroupMemoryBarrierWithWaveSync	
+HitKind	
+HitTriangleVertexPosition	C<uint>
+IgnoreHit	
+InstanceID	
+InstanceIndex	
+InterlockedAddF16Emulated	*;C<half>;&C<half>
+InterlockedAddF16x2	*;C<half2>;&C<half2>
+InterlockedAddF32	*;C<float>
+InterlockedAddF32	*;C<float>;&C<float>
+InterlockedCompareExchange	&*:C:T;*:C:T;*:C:T;&*:C:T
+InterlockedCompareExchangeFloatBitwise	&C<float>;C<float>;C<float>
+InterlockedCompareExchangeFloatBitwise	&C<float>;C<float>;C<float>;&C<float>
+InterlockedCompareStore	&*:C:T;*:C:T;*:C:T
+InterlockedCompareStoreFloatBitwise	&*:C:T;*:C:T;*:C:T
+IsHelperLane	
+IsLssHit	
+IsSphereHit	
+Load	*
+Load	*;*
+Load	*;*;&C<uint>
+Load	*;C<int>
+Load	*;C<int>;*
+Load	*;C<int>;*;&C<uint>
+Load	S:I:TIndex
+Load	S:I:TIndex;&C<uint>
+MaybeReorderThread	C<uint>;C<uint>
+MaybeReorderThread	X<HitObject>
+MaybeReorderThread	X<HitObject>;C<uint>;C<uint>
+NonUniformResourceIndex	*:N:T
+NonUniformResourceIndex	S:A:T
+ObjectRayDirection	
+ObjectRayOrigin	
+ObjectToWorld	
+ObjectToWorld3x4	
+ObjectToWorld4x3	
+PrimitiveIndex	
+Process2DQuadTessFactorsAvg	C<float4>;C<float2>;&C<float4>;&C<float2>;&C<float2>
+Process2DQuadTessFactorsMax	C<float4>;C<float2>;&C<float4>;&C<float2>;&C<float2>
+Process2DQuadTessFactorsMin	C<float4>;C<float2>;&C<float4>;&C<float2>;&C<float2>
+ProcessIsolineTessFactors	C<float>;C<float>;&C<float>;&C<float>
+ProcessQuadTessFactorsAvg	C<float4>;C<float>;&C<float4>;&C<float2>;&C<float2>
+ProcessQuadTessFactorsMax	C<float4>;C<float>;&C<float4>;&C<float2>;&C<float2>
+ProcessQuadTessFactorsMin	C<float4>;C<float>;&C<float4>;&C<float2>;&C<float2>
+ProcessTriTessFactorsAvg	C<float3>;C<float>;&C<float3>;&C<float>;&C<float>
+ProcessTriTessFactorsMax	C<float3>;C<float>;&C<float3>;&C<float>;&C<float>
+ProcessTriTessFactorsMin	C<float3>;C<float>;&C<float3>;&C<float>;&C<float>
+QuadAll	C<bool>
+QuadAny	C<bool>
+QuadReadAcrossDiagonal	M<N,M>:A:T
+QuadReadAcrossDiagonal	S:A:T
+QuadReadAcrossDiagonal	V<N>:A:T
+QuadReadAcrossX	M<N,M>:A:T
+QuadReadAcrossX	S:A:T
+QuadReadAcrossX	V<N>:A:T
+QuadReadAcrossY	M<N,M>:A:T
+QuadReadAcrossY	S:A:T
+QuadReadAcrossY	V<N>:A:T
+QuadReadLaneAt	M<N,M>:A:T;C<uint>
+QuadReadLaneAt	S:A:T;C<uint>
+QuadReadLaneAt	V<N>:A:T;C<uint>
+RayCurrentTime	
+RayFlags	
+RayTCurrent	
+RayTMin	
+ReorderThread	C<uint>;C<uint>
+ReorderThread	X<HitObject>
+ReorderThread	X<HitObject>;C<uint>;C<uint>
+ReportHit	C<float>;C<uint>;*:N:A
+ReportHitOptix	?
+Sample	*
+Sample	*;*
+Sample	*;*;C<float>
+Sample	*;*;C<float>;&C<uint>
+Sample	X<SamplerState>;*
+Sample	X<SamplerState>;*;*
+Sample	X<SamplerState>;*;*;C<float>
+Sample	X<SamplerState>;*;*;C<float>;&C<uint>
+SampleBias	*;C<float>
+SampleBias	*;C<float>;*
+SampleBias	*;C<float>;*;C<float>;&C<uint>
+SampleBias	X<SamplerState>;*;C<float>
+SampleBias	X<SamplerState>;*;C<float>;*
+SampleBias	X<SamplerState>;*;C<float>;*;C<float>;&C<uint>
+SampleCmp	*;C<float>
+SampleCmp	*;C<float>;*
+SampleCmp	*;C<float>;*;C<float>;&C<uint>
+SampleCmp	X<SamplerComparisonState>;*;C<float>
+SampleCmp	X<SamplerComparisonState>;*;C<float>;*
+SampleCmp	X<SamplerComparisonState>;*;C<float>;*;C<float>;&C<uint>
+SampleCmpBias	*;C<float>;C<float>
+SampleCmpBias	*;C<float>;C<float>;*
+SampleCmpBias	*;C<float>;C<float>;*;&C<uint>
+SampleCmpBias	X<SamplerComparisonState>;*;C<float>;C<float>
+SampleCmpBias	X<SamplerComparisonState>;*;C<float>;C<float>;*
+SampleCmpBias	X<SamplerComparisonState>;*;C<float>;C<float>;*;&C<uint>
+SampleCmpGrad	*;C<float>;*;*
+SampleCmpGrad	*;C<float>;*;*;*
+SampleCmpGrad	*;C<float>;*;*;*;&C<uint>
+SampleCmpGrad	X<SamplerComparisonState>;*;C<float>;*;*
+SampleCmpGrad	X<SamplerComparisonState>;*;C<float>;*;*;*
+SampleCmpGrad	X<SamplerComparisonState>;*;C<float>;*;*;*;&C<uint>
+SampleCmpLevel	*;C<float>;C<float>
+SampleCmpLevel	*;C<float>;C<float>;*
+SampleCmpLevel	*;C<float>;C<float>;*;&C<uint>
+SampleCmpLevel	X<SamplerComparisonState>;*;C<float>;C<float>
+SampleCmpLevel	X<SamplerComparisonState>;*;C<float>;C<float>;*
+SampleCmpLevel	X<SamplerComparisonState>;*;C<float>;C<float>;*;&C<uint>
+SampleCmpLevelZero	*;C<float>
+SampleCmpLevelZero	*;C<float>;*
+SampleCmpLevelZero	*;C<float>;*;&C<uint>
+SampleCmpLevelZero	X<SamplerComparisonState>;*;C<float>
+SampleCmpLevelZero	X<SamplerComparisonState>;*;C<float>;*
+SampleCmpLevelZero	X<SamplerComparisonState>;*;C<float>;*;&C<uint>
+SampleGrad	*;*;*
+SampleGrad	*;*;*;*
+SampleGrad	*;*;*;*;C<float>
+SampleGrad	*;*;*;*;C<float>;&C<uint>
+SampleGrad	X<SamplerState>;*;*;*
+SampleGrad	X<SamplerState>;*;*;*;*
+SampleGrad	X<SamplerState>;*;*;*;*;C<float>
+SampleGrad	X<SamplerState>;*;*;*;*;C<float>;&C<uint>
+SampleLevel	*;C<float>
+SampleLevel	*;C<float>;*
+SampleLevel	*;C<float>;*;&C<uint>
+SampleLevel	X<SamplerState>;*;C<float>
+SampleLevel	X<SamplerState>;*;C<float>;*
+SampleLevel	X<SamplerState>;*;C<float>;*;&C<uint>
+SampleLevelZero	*
+SampleLevelZero	*;*
+SampleLevelZero	*;*;&C<uint>
+SetMeshOutputCounts	C<uint>;C<uint>
+SubpassLoad	
+SubpassLoad	C<int>
+TraceMotionRay	X<RaytracingAccelerationStructure>;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;X<RayDesc>;C<float>;&*:N:payload_t
+TraceRay	X<RaytracingAccelerationStructure>;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;X<RayDesc>;&*:N:payload_t
+WaveActiveAllEqual	M<N,M>:A:T
+WaveActiveAllEqual	S:A:T
+WaveActiveAllEqual	V<N>:A:T
+WaveActiveAllTrue	C<bool>
+WaveActiveAnyTrue	C<bool>
+WaveActiveBallot	C<bool>
+WaveActiveBitAnd	M<N,M>:I:T
+WaveActiveBitAnd	S:I:T
+WaveActiveBitAnd	V<N>:I:T
+WaveActiveBitOr	M<N,M>:I:T
+WaveActiveBitOr	S:I:T
+WaveActiveBitOr	V<N>:I:T
+WaveActiveBitXor	M<N,M>:I:T
+WaveActiveBitXor	S:I:T
+WaveActiveBitXor	V<N>:I:T
+WaveActiveCountBits	C<bool>
+WaveActiveMax	M<N,M>:A:T
+WaveActiveMax	S:A:T
+WaveActiveMax	V<N>:A:T
+WaveActiveMin	M<N,M>:A:T
+WaveActiveMin	S:A:T
+WaveActiveMin	V<N>:A:T
+WaveActiveProduct	M<N,M>:A:T
+WaveActiveProduct	S:A:T
+WaveActiveProduct	V<N>:A:T
+WaveActiveSum	M<N,M>:A:T
+WaveActiveSum	S:A:T
+WaveActiveSum	V<N>:A:T
+WaveBroadcastLaneAt	M<N,M>:A:T;C<int>
+WaveBroadcastLaneAt	S:A:T;C<int>
+WaveBroadcastLaneAt	V<N>:A:T;C<int>
+WaveClusteredRotate	S:A:T;C<uint>;C<uint>
+WaveClusteredRotate	V<N>:A:T;C<uint>;C<uint>
+WaveGetActiveMask	
+WaveGetActiveMulti	
+WaveGetConvergedMask	
+WaveGetConvergedMulti	
+WaveGetLaneCount	
+WaveGetLaneEqMask	
+WaveGetLaneGeMask	
+WaveGetLaneGtMask	
+WaveGetLaneIndex	
+WaveGetLaneLeMask	
+WaveGetLaneLtMask	
+WaveGetNumWaves	
+WaveGetWaveIndex	
+WaveIsFirstLane	
+WaveMaskAllEqual	*;M<N,M>:A:T
+WaveMaskAllEqual	*;S:A:T
+WaveMaskAllEqual	*;V<N>:A:T
+WaveMaskAllTrue	*;C<bool>
+WaveMaskAnyTrue	*;C<bool>
+WaveMaskBallot	*;C<bool>
+WaveMaskBitAnd	*;M<N,M>:A:T
+WaveMaskBitAnd	*;S:A:T
+WaveMaskBitAnd	*;V<N>:A:T
+WaveMaskBitOr	*;M<N,M>:A:T
+WaveMaskBitOr	*;S:A:T
+WaveMaskBitOr	*;V<N>:A:T
+WaveMaskBitXor	*;M<N,M>:A:T
+WaveMaskBitXor	*;S:A:T
+WaveMaskBitXor	*;V<N>:A:T
+WaveMaskBroadcastLaneAt	*;M<N,M>:A:T;C<int>
+WaveMaskBroadcastLaneAt	*;S:A:T;C<int>
+WaveMaskBroadcastLaneAt	*;V<N>:A:T;C<int>
+WaveMaskCountBits	*;C<bool>
+WaveMaskIsFirstLane	*
+WaveMaskMatch	*;M<N,M>:A:T
+WaveMaskMatch	*;S:A:T
+WaveMaskMatch	*;V<N>:A:T
+WaveMaskMax	*;M<N,M>:A:T
+WaveMaskMax	*;S:A:T
+WaveMaskMax	*;V<N>:A:T
+WaveMaskMin	*;M<N,M>:A:T
+WaveMaskMin	*;S:A:T
+WaveMaskMin	*;V<N>:A:T
+WaveMaskPrefixBitAnd	*;M<N,M>:A:T
+WaveMaskPrefixBitAnd	*;S:A:T
+WaveMaskPrefixBitAnd	*;V<N>:A:T
+WaveMaskPrefixBitOr	*;M<N,M>:A:T
+WaveMaskPrefixBitOr	*;S:A:T
+WaveMaskPrefixBitOr	*;V<N>:A:T
+WaveMaskPrefixBitXor	*;M<N,M>:A:T
+WaveMaskPrefixBitXor	*;S:A:T
+WaveMaskPrefixBitXor	*;V<N>:A:T
+WaveMaskPrefixCountBits	*;C<bool>
+WaveMaskPrefixMax	*;M<N,M>:A:T
+WaveMaskPrefixMax	*;S:A:T
+WaveMaskPrefixMax	*;V<N>:A:T
+WaveMaskPrefixMin	*;M<N,M>:A:T
+WaveMaskPrefixMin	*;S:A:T
+WaveMaskPrefixMin	*;V<N>:A:T
+WaveMaskPrefixProduct	*;M<N,M>:A:T
+WaveMaskPrefixProduct	*;S:A:T
+WaveMaskPrefixProduct	*;V<N>:A:T
+WaveMaskPrefixSum	*;M<N,M>:A:T
+WaveMaskPrefixSum	*;S:A:T
+WaveMaskPrefixSum	*;V<N>:A:T
+WaveMaskProduct	*;M<N,M>:A:T
+WaveMaskProduct	*;S:A:T
+WaveMaskProduct	*;V<N>:A:T
+WaveMaskReadLaneAt	*;M<N,M>:A:T;C<int>
+WaveMaskReadLaneAt	*;S:A:T;C<int>
+WaveMaskReadLaneAt	*;V<N>:A:T;C<int>
+WaveMaskReadLaneFirst	*;M<N,M>:A:T
+WaveMaskReadLaneFirst	*;S:A:T
+WaveMaskReadLaneFirst	*;V<N>:A:T
+WaveMaskShuffle	*;M<N,M>:A:T;C<int>
+WaveMaskShuffle	*;S:A:T;C<int>
+WaveMaskShuffle	*;V<N>:A:T;C<int>
+WaveMaskSum	*;M<N,M>:A:T
+WaveMaskSum	*;S:A:T
+WaveMaskSum	*;V<N>:A:T
+WaveMatch	M<N,M>:A:T
+WaveMatch	S:A:T
+WaveMatch	V<N>:A:T
+WaveMultiPrefixCountBits	C<bool>;C<uint4>
+WavePrefixBitAnd	M<N,M>:A:T
+WavePrefixBitAnd	S:A:T
+WavePrefixBitAnd	V<N>:A:T
+WavePrefixBitOr	M<N,M>:A:T
+WavePrefixBitOr	S:A:T
+WavePrefixBitOr	V<N>:A:T
+WavePrefixBitXor	M<N,M>:A:T
+WavePrefixBitXor	S:A:T
+WavePrefixBitXor	V<N>:A:T
+WavePrefixCountBits	C<bool>
+WavePrefixMax	M<N,M>:A:T
+WavePrefixMax	S:A:T
+WavePrefixMax	V<N>:A:T
+WavePrefixMin	M<N,M>:A:T
+WavePrefixMin	S:A:T
+WavePrefixMin	V<N>:A:T
+WavePrefixProduct	M<N,M>:A:T
+WavePrefixProduct	S:A:T
+WavePrefixProduct	V<N>:A:T
+WavePrefixSum	M<N,M>:A:T
+WavePrefixSum	S:A:T
+WavePrefixSum	V<N>:A:T
+WaveReadLaneAt	M<N,M>:A:T;C<int>
+WaveReadLaneAt	S:A:T;C<int>
+WaveReadLaneAt	V<N>:A:T;C<int>
+WaveReadLaneFirst	M<N,M>:A:T
+WaveReadLaneFirst	S:A:T
+WaveReadLaneFirst	V<N>:A:T
+WaveRotate	S:A:T;C<uint>
+WaveRotate	V<N>:A:T;C<uint>
+WaveShuffle	M<N,M>:A:T;C<int>
+WaveShuffle	S:A:T;C<int>
+WaveShuffle	V<N>:A:T;C<int>
+WorkgroupCount	
+WorkgroupSize	
+WorldRayDirection	
+WorldRayOrigin	
+WorldToObject	
+WorldToObject3x4	
+WorldToObject4x3	
+_WaveCountBits	C<uint4>
+__EvaluateAttributeAtCentroid	*:N:T
+__EvaluateAttributeAtSample	*:N:T;C<uint>
+__EvaluateAttributeSnapped	*:N:T;C<int2>
+__GetAttributeAtVertex	*:N:T;C<uint>
+__GetPerVertexInputArray	*:N:T
+__ResolveVaryingInputRef	*:N:T
+__SyntaxError	
+__WaveGetActiveMask	
+__WaveMatchBuitin	S:A:T
+__WaveReadLaneAtBuiltin	S:A:T;C<int>
+__alignOf	
+__alignOf	*:N:T
+__align_attr	C<int>
+__allocHitObjectAttributes	
+__arithmetic_cast	S:A:U
+__assign	&C<bool>;C<bool>
+__asuint2	C<uint64_t>
+__asuint64	C<uint2>
+__atomic_add	&*:N:T;*:N:T;*=
+__atomic_and	&*:N:T;*:N:T;*=
+__atomic_compare_exchange	&*:N:T;*:N:T;*:N:T;*=;*=
+__atomic_decrement	&*:N:T;*=
+__atomic_exchange	&*:N:T;*:N:T;*=
+__atomic_increment	&*:N:T;*=
+__atomic_max	&*:N:T;*:N:T;*=
+__atomic_min	&*:N:T;*:N:T;*=
+__atomic_or	&*:N:T;*:N:T;*=
+__atomic_reduce_add	&*:N:T;*:N:T;*=
+__atomic_reduce_add	&*;*;*=
+__atomic_reduce_add	&V<2>;V<2>;*=
+__atomic_reduce_and	&*:N:T;*:N:T;*=
+__atomic_reduce_dec	&*:N:T;*=
+__atomic_reduce_inc	&*:N:T;*=
+__atomic_reduce_max	&*:N:T;*:N:T;*=
+__atomic_reduce_min	&*:N:T;*:N:T;*=
+__atomic_reduce_or	&*:N:T;*:N:T;*=
+__atomic_reduce_sub	&*:N:T;*:N:T;*=
+__atomic_reduce_xor	&*:N:T;*:N:T;*=
+__atomic_sub	&*:N:T;*:N:T;*=
+__atomic_xor	&*:N:T;*:N:T;*=
+__attachToNativeRef	*
+__builtin_cast	*:N:U
+__byteAddressBufferLoad	X<ByteAddressBuffer>;C<uint>;C<uint>
+__byteAddressBufferLoad	X<RWByteAddressBuffer>;C<uint>;C<uint>
+__byteAddressBufferLoad	X<RasterizerOrderedByteAddressBuffer>;C<uint>;C<uint>
+__byteAddressBufferStore	X<RWByteAddressBuffer>;C<uint>;C<uint>;*:N:T
+__byteAddressBufferStore	X<RasterizerOrderedByteAddressBuffer>;C<uint>;C<uint>;*:N:T
+__byteToElemOffset	C<int32_t>
+__callablePayloadLocation	&*:N:Payload
+__castDescriptorHandleToResource	X<DescriptorHandle>
+__castIntToFloat	S:A:U
+__checkMetalShaderSubgroupType	
+__componentPackingFactor	*
+__coopVecComponentTypeStride	*
+__coopVecOuterProductAccumulateFromPointer	*;C<int32_t>;X<CoopVec>;X<CoopVec>;*;*;C<uint>
+__coopVecReduceSumAccumulateFromPointer	*;C<int32_t>;X<CoopVec>
+__copyObject	*:N:T
+__cudaCppGetRealtimeClock	
+__d_atan2	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_clamp	&X<DifferentialPair>;&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_copysign	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_copysign_vector	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_copysign_vector	X<DifferentialPair>;X<DifferentialPair>
+__d_cross	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_cross	X<DifferentialPair>;X<DifferentialPair>
+__d_determinant	&X<DifferentialPair>;*
+__d_distance	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_distance	&X<DifferentialPair>;*
+__d_distance	X<DifferentialPair>;X<DifferentialPair>
+__d_dot	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_dot	X<DifferentialPair>;X<DifferentialPair>
+__d_fma	&X<DifferentialPair>;&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_fmod	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_length	&X<DifferentialPair>;*
+__d_length	X<DifferentialPair>
+__d_lerp	&X<DifferentialPair>;&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_lerp	X<DifferentialPair>;X<DifferentialPair>;X<DifferentialPair>
+__d_mad	&X<DifferentialPair>;&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_max	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_min	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_mul	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_normalize	X<DifferentialPair>
+__d_pow	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_reflect	&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_reflect	X<DifferentialPair>;X<DifferentialPair>
+__d_refract	&X<DifferentialPair>;&X<DifferentialPair>;&X<DifferentialPair>;*
+__d_refract	X<DifferentialPair>;X<DifferentialPair>;X<DifferentialPair>
+__d_transpose	&X<DifferentialPair>;*
+__d_transpose	X<DifferentialPair>
+__declVal	
+__default	
+__determinant_impl	M<N,N>:F:T
+__determinant_impl	X<DifferentialPair>
+__distance_impl	V<N>:F:T;V<N>:F:T
+__dst_impl	V<4>:F:T;V<4>:F:T
+__elemToByteOffset	C<int32_t>
+__emulatedCountbits64	C<uint64_t>
+__executeCallable	C<uint>;C<int>
+__extractArrayCoordFromTextureAccess	&*:N:TextureAccess
+__extractCoordFromTextureAccess	&*:N:TextureAccess
+__extractImage	X<_Texture>
+__extractTextureFromTextureAccess	&*:N:TextureAccess
+__float_to_int_cast	S:A:U
+__float_to_int_cast	V<N>:A:U
+__float_to_int_cast	X<CoopMat>
+__float_to_int_cast	X<CoopVec>
+__forceVarIntoRayPayloadStructTemporarily	&*:N:T
+__forceVarIntoStructTemporarily	&*:N:T
+__frem	*:N:T;*:N:T
+__getByteAddressBufferPtr	X<ByteAddressBuffer>
+__getByteAddressBufferPtr	X<RWByteAddressBuffer>
+__getComparisonSampler	
+__getCoopVecComponentScalarType	*
+__getDynamicResourceHeap	C<uint>=
+__getElement	*:N:U;*:N:I
+__getElementPtr	*;S:I:TIndex
+__getEquivalentStructuredBuffer	X<ByteAddressBuffer>
+__getEquivalentStructuredBuffer	X<RWByteAddressBuffer>
+__getEquivalentStructuredBuffer	X<RasterizerOrderedByteAddressBuffer>
+__getOffsetPtr	*;S:I:TIndex
+__getRegisterIndex	X<SamplerState>
+__getRegisterIndex	X<_Texture>
+__getRegisterSpace	X<SamplerState>
+__getRegisterSpace	X<_Texture>
+__getSampler	
+__getStructuredBufferElementPtr	X<RWStructuredBuffer>;C<uint>
+__getStructuredBufferElementPtr	X<StructuredBuffer>;C<uint>
+__getStructuredBufferPtr	X<RWStructuredBuffer>
+__getStructuredBufferPtr	X<StructuredBuffer>
+__getTexture	
+__getUntypedResourceHandleIndex	*
+__getUntypedSamplerHandleIndex	*
+__glsl150_texture_level	*:N:TSampler;*:N:TCoord;C<float>
+__glsl150_texture_level	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>
+__glsl150_texture_level_1d_shadow	*:N:TSampler;*:N:TCoord;C<float>
+__glsl150_texture_level_1d_shadow	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>
+__glsl150_texture_level_offset	*:N:TSampler;*:N:TCoord;C<float>;*:N:TOffset
+__glsl150_texture_level_offset	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>;*:N:TOffset
+__glsl150_texture_level_offset_1d_shadow	*:N:TSampler;*:N:TCoord;C<float>;*:N:TOffset
+__glsl150_texture_level_offset_1d_shadow	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>;*:N:TOffset
+__glslDebugBreak	
+__glsl_shadow_lod_texture_level	*:N:TSampler;*:N:TCoord;C<float>
+__glsl_shadow_lod_texture_level	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>
+__glsl_shadow_lod_texture_level_cube_array_shadow	*:N:TSampler;*:N:TCoord;C<float>;C<float>
+__glsl_shadow_lod_texture_level_cube_array_shadow	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>;C<float>
+__glsl_shadow_lod_texture_level_offset	*:N:TSampler;*:N:TCoord;C<float>;*:N:TOffset
+__glsl_shadow_lod_texture_level_offset	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>;*:N:TOffset
+__glsl_texture	*:N:TSampler;*:N:TCoord
+__glsl_texture	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord
+__glsl_texture_1d_shadow	*:N:TSampler;*:N:TCoord
+__glsl_texture_1d_shadow	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord
+__glsl_texture_cube_array_shadow	*:N:TSampler;*:N:TCoord;C<float>
+__glsl_texture_cube_array_shadow	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;C<float>
+__glsl_texture_offset	*:N:TSampler;*:N:TCoord;*:N:TOffset
+__glsl_texture_offset	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;*:N:TOffset
+__glsl_texture_offset_1d_shadow	*:N:TSampler;*:N:TCoord;*:N:TOffset
+__glsl_texture_offset_1d_shadow	*:N:TTexture;X<SamplerComparisonState>;*:N:TCoord;*:N:TOffset
+__hitObjectAttributes	
+__hitObjectAttributesLocation	&*:N:Attributes
+__hlsl_select	M<N,M>;M<N,M>:N:T;M<N,M>:N:T
+__imageTexelPointer	*:N:TImage;*:N:TCoord;C<int>	glsl
+__init	V<3>	glsl
+__init	V<4>	glsl
+__intCast	S:A:U
+__int_cast	S:A:U
+__int_cast	V<N>:A:U
+__int_cast	X<CoopMat>
+__int_cast	X<CoopVec>
+__int_to_float_cast	S:A:U
+__int_to_float_cast	V<N>:A:U
+__int_to_float_cast	X<CoopMat>
+__int_to_float_cast	X<CoopVec>
+__internal_add	*:N:T;*:N:T
+__internal_mul	*:N:U;*:N:T
+__intrinsic_type	*
+__irem	*:N:T;*:N:T
+__isBindlessTextureNVEncodable	
+__isBindlessTextureNVEncodable_impl	*:N:T
+__isBool	
+__isBool_impl	*:N:T
+__isCoopFloat	
+__isCoopFloat_impl	*:N:T
+__isFloat	
+__isFloat_impl	*:N:T
+__isHalf	
+__isHalf_impl	*:N:T
+__isInt	
+__isInt_impl	*:N:T
+__isPackedInputInterpretation	*
+__isSignedInt	
+__isSignedInt_impl	*:N:T
+__isUnsignedInt	
+__isUnsignedInt_impl	*:N:T
+__isVector	
+__isVector_impl	*:N:T
+__length_impl	V<N>:F:T
+__lit_impl	C<float>;C<float>;C<float>
+__llvm_ctlz	S:I:T
+__llvm_cttz	S:I:T
+__load	*
+__loadResourceDescriptorFromHeap	C<uint>
+__loadSamplerDescriptorFromHeap	C<uint>
+__load_aligned	*;C<int>
+__load_coherent	X<Ptr>;C<int>;C<int>
+__lsbAsInt16	C<uint32_t>
+__lsbAsInt32	C<uint32_t>
+__lsbAsInt8	C<uint32_t>
+__lsbAsUint16	C<uint32_t>
+__lsbAsUint32	C<uint32_t>
+__magic_type	*
+__makeArray	*:N:T;*:N:T;*:N:T;*:N:T
+__makeCombinedTextureSampler	X<_Texture>;*:N:S
+__makeCombinedTextureSamplerFromHandle	*:N:U
+__makeCoopVec	?
+__makeVector	V<N>:N:T;*:N:T
+__makeVector	V<N>:N:T;V<N>:N:T
+__managed_ptr_attach	&*:N:T;*
+__max_impl	*:C:T;*:C:T
+__memoryscope_attr	*
+__metal_SampleCmp	X<_Texture>;X<SamplerComparisonState>;*;C<float>
+__metal_SampleCmp	X<_Texture>;X<SamplerComparisonState>;*;C<float>;*
+__metal_SampleCmpLevel	X<_Texture>;X<SamplerComparisonState>;*;C<float>;C<float>
+__metal_SampleCmpLevel	X<_Texture>;X<SamplerComparisonState>;*;C<float>;C<float>;*
+__metal_asDepthTexture	X<_Texture>
+__metal_clz	S:I:T
+__metal_ctz	S:I:T
+__metal_simd_ballot	C<bool>
+__metal_simd_vote_mask_to_uint4	C<uint64_t>
+__min_impl	*:C:T;*:C:T
+__mul_p_d	S:F:T;*
+__mul_p_d	S:F:T;S:F:T
+__mul_p_d	V<N>:F:T;V<N>:F:T
+__mul_p_d	X<CoopVec>;X<CoopVec>
+__naturalAlignmentOf	
+__naturalAlignmentOf_impl	*:N:T
+__naturalStrideOf	
+__naturalStrideOf_impl	*:N:T
+__normalize_impl	V<N>:F:T
+__offsetOf	*:N:T;*:N:F
+__packInt2x16	C<int32_t2>
+__packUint2x16	C<uint32_t2>
+__queryFootprintClampGLSL	X<SamplerState>;*;C<float>;C<int>;C<bool>;&*
+__queryFootprintClampGLSL	X<SamplerState>;*;C<float>;C<int>;C<bool>;&*;C<float>
+__queryFootprintGLSL	X<SamplerState>;*;C<int>;C<bool>;&*
+__queryFootprintGLSL	X<SamplerState>;*;C<int>;C<bool>;&*;C<float>
+__queryFootprintGradClampGLSL	X<SamplerState>;*;*;*;C<float>;C<int>;C<bool>;&*
+__queryFootprintGradGLSL	X<SamplerState>;*;*;*;C<int>;C<bool>;&*
+__queryFootprintLodGLSL	X<SamplerState>;*;C<float>;C<int>;C<bool>;&*
+__rayPayloadLocation	&*:N:Payload
+__realCast	S:A:U
+__realCast	S:I:U
+__real_cast	S:A:U
+__real_cast	V<N>:A:U
+__real_cast	V<N>:F:U
+__real_cast	X<CoopMat>
+__real_cast	X<CoopVec>
+__reflect_impl	V<N>:F:T;V<N>:F:T
+__refract_impl	V<N>:F:T;V<N>:F:T;S:F:T
+__reportIntersection	C<float>;C<uint>
+__reportOptiXIntersection	C<float>;C<uint>;*:N:A
+__requireComputeDerivative	
+__requireGLSLShaderSubgroupTypeExtension	
+__requireMaximallyReconverges	
+__requirePrelude	X<String>
+__requirePrelude_hlsl_cm_scale	
+__requireQuadDerivatives	
+__requireTargetExtension	X<String>
+__shaderSubgroupPartitionedPreamble	
+__sincos_impl	M<N,M>:F:T;&*;&*
+__sincos_impl	S:F:T;&S:F:T;&S:F:T
+__sincos_impl	V<N>:F:T;&V<N>:F:T;&V<N>:F:T
+__sincos_metal	S:F:T;&S:F:T
+__sincos_metal	V<N>:F:T;&V<N>:F:T
+__sizeOf	
+__sizeOf	*:N:T
+__slang_noop_cast	*:N:U
+__smoothstep_impl	M<N,M>:F:T;M<N,M>:F:T;M<N,M>:F:T
+__smoothstep_impl	V<N>:F:T;V<N>:F:T;V<N>:F:T
+__spirvImageGatherOffset	X<_Texture>;*;C<int>;*
+__spirvLoadDescriptorFromHeap	C<uint>;C<uint>
+__spirvResourceHeap	
+__spirvSamplerHeap	
+__store	*;*
+__store_aligned	*;*:N:T;C<int>
+__store_coherent	X<Ptr>;*:N:T;C<int>;C<int>
+__structuredBufferGetDimensions	*
+__structuredBufferGetDimensions	X<RWStructuredBuffer>
+__structuredBufferGetDimensions	X<RasterizerOrderedStructuredBuffer>
+__structuredBufferGetDimensions	X<StructuredBuffer>
+__subgroupBarrier	
+__targetHasImplicitDerivatives	
+__target_intrinsic	*;*
+__textureFootprintGetAnchor	X<__TextureFootprintData>;C<int>
+__textureFootprintGetOffset	X<__TextureFootprintData>;C<int>
+__texture_gather	X<_Texture>;*;C<int>
+__texture_gather	X<_Texture>;X<SamplerState>;*;C<int>
+__texture_gatherCmp	X<_Texture>;*;*
+__texture_gatherCmp	X<_Texture>;X<SamplerComparisonState>;*;*
+__texture_gatherCmp_offset	X<_Texture>;*;*;*
+__texture_gatherCmp_offset	X<_Texture>;X<SamplerComparisonState>;*;*;*
+__texture_gatherCmp_offsets	X<_Texture>;*;*;*;*;*;*
+__texture_gatherCmp_offsets	X<_Texture>;X<SamplerComparisonState>;*;*;*;*;*;*
+__texture_gather_offset	X<_Texture>;*;*;C<int>
+__texture_gather_offset	X<_Texture>;X<SamplerState>;*;*;C<int>
+__texture_gather_offsets	X<_Texture>;*;*;*;*;*;C<int>
+__texture_gather_offsets	X<_Texture>;X<SamplerState>;*;*;*;*;*;C<int>
+__traceMotionRay	X<RaytracingAccelerationStructure>;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;C<float3>;C<float>;C<float3>;C<float>;C<float>;C<int>
+__traceRay	X<RaytracingAccelerationStructure>;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;C<float3>;C<float>;C<float3>;C<float>;C<int>
+__traceRayHLSL	X<RaytracingAccelerationStructure>;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;X<RayDesc>;&*:N:payload_t
+__tupleGreaterKernel	&C<bool>;&C<bool>;*:C:T;*:C:T
+__tupleLessKernel	&C<bool>;&C<bool>;*:C:T;*:C:T
+__type_equals	
+__type_equals	*:N:T;*:N:U
+__type_equals_impl	*:N:T;*:N:U
+__unpackInt2x16ToInt32	C<uint>
+__unpackUint2x16ToUint32	C<uint>
+__vectorDotFallback	V<N>:A:T;V<N>:A:T
+__vectorDotImpl	V<N>:A:T;V<N>:A:T
+__vectorEql	V<N>:N:T;V<N>:N:T
+__vectorReshape	V<M>:N:T
+__vectorReshape2	*:N:U	glsl
+__wgsl_check_texture_type	
+__wgsl_check_texture_type_texel_offset	
+__wgsl_firstLeadingBit	*:N:T
+__wgsl_firstTrailingBit	*:N:T
+__wgsl_frexp	S:F:T;&S:F:T;&C<int>
+__wgsl_frexp	V<N>:F:T;&V<N>:F:T;&V<N>
+__wgsl_modf	S:F:T;&S:F:T;&S:F:T
+__wgsl_modf	V<N>:F:T;&V<N>:F:T;&V<N>:F:T
+abort	
+abort	?
+abs	M<N,M>:F:T
+abs	M<N,M>:I:T
+abs	S:F:T
+abs	S:I:T
+abs	V<N>:F:T
+abs	V<N>:I:T
+acos	M<N,M>:F:T
+acos	S:F:T
+acos	V<N>:F:T
+acosh	M<N,M>:F:T
+acosh	S:F:T
+acosh	V<N>:F:T
+all	M<N,M>:A:T
+all	S:A:T
+all	V<N>:A:T
+allInvocations	C<bool>	glsl
+allInvocationsEqual	C<bool>	glsl
+and	C<bool>;C<bool>
+and	C<bool>;V<N>
+and	V<N>;C<bool>
+and	V<N>;V<N>
+any	M<N,M>:A:T
+any	S:A:T
+any	V<N>:A:T
+anyInvocation	C<bool>	glsl
+asDynamicUniform	*:N:T
+asdouble	C<uint2>;C<uint2>
+asdouble	C<uint>;C<uint>
+asfloat	C<float>
+asfloat	C<int>
+asfloat	C<uint>
+asfloat	M<N,M>
+asfloat	V<N>
+asfloat16	C<float16_t>
+asfloat16	C<int16_t>
+asfloat16	C<uint16_t>
+asfloat16	M<R,C>
+asfloat16	V<N>
+asin	M<N,M>:F:T
+asin	S:F:T
+asin	V<N>:F:T
+asinh	M<N,M>:F:T
+asinh	S:F:T
+asinh	V<N>:F:T
+asint	C<float>
+asint	C<int>
+asint	C<uint>
+asint	M<N,M>
+asint	V<N>
+asint16	C<float16_t>
+asint16	C<int16_t>
+asint16	C<uint16_t>
+asint16	M<R,C>
+asint16	V<N>
+asuint	C<double>;&C<uint>;&C<uint>
+asuint	C<float>
+asuint	C<int>
+asuint	C<uint>
+asuint	M<N,M>
+asuint	V<N>
+asuint16	C<float16_t>
+asuint16	C<int16_t>
+asuint16	C<uint16_t>
+asuint16	M<R,C>
+asuint16	V<N>
+atan	M<N,M>:F:T
+atan	S:F:T
+atan	S:F:T;S:F:T	glsl
+atan	V<N>:F:T
+atan	V<N>:F:T;V<N>:F:T	glsl
+atan	X<CoopVec>
+atan2	M<N,M>:F:T;M<N,M>:F:T
+atan2	S:F:T;S:F:T
+atan2	V<N>:F:T;V<N>:F:T
+atanh	M<N,M>:F:T
+atanh	S:F:T
+atanh	V<N>:F:T
+atomicCounter	*	glsl
+atomicCounterAdd	*;C<uint>	glsl
+atomicCounterAnd	*;C<uint>	glsl
+atomicCounterCompSwap	*;C<uint>;C<uint>	glsl
+atomicCounterDecrement	*	glsl
+atomicCounterDecrement_GLSL_helper	*	glsl
+atomicCounterExchange	*;C<uint>	glsl
+atomicCounterIncrement	*	glsl
+atomicCounterMax	*;C<uint>	glsl
+atomicCounterMin	*;C<uint>	glsl
+atomicCounterOr	*;C<uint>	glsl
+atomicCounterSubtract	*;C<uint>	glsl
+atomicCounterXor	*;C<uint>	glsl
+barrier		glsl
+beginInvocationInterlock	
+bitCount	C<int>	glsl
+bitCount	C<uint>	glsl
+bitCount	V<N>	glsl
+bit_cast	*:N:U
+bitfieldExtract	*:N:T;C<uint>;C<uint>
+bitfieldInsert	*:N:T;*:N:T;C<uint>;C<uint>
+bitfieldReverse	*	glsl
+ceil	M<N,M>:F:T
+ceil	S:F:T
+ceil	V<N>:F:T
+clamp	M<N,M>:F:T;M<N,M>:F:T;M<N,M>:F:T
+clamp	M<N,M>:I:T;M<N,M>:I:T;M<N,M>:I:T
+clamp	S:F:T;S:F:T;S:F:T
+clamp	S:I:T;S:I:T;S:I:T
+clamp	V<N>:F:T;S:F:T;S:F:T	glsl
+clamp	V<N>:F:T;V<N>:F:T;V<N>:F:T
+clamp	V<N>:I:T;V<N>:I:T;V<N>:I:T
+clamp	X<CoopVec>;X<CoopVec>;X<CoopVec>
+clip	M<N,M>:F:T
+clip	S:F:T
+clip	V<N>:F:T
+clock2x32ARB	
+clockARB	
+concat	?
+coopMatLoad	*;C<uint>;C<uint>
+coopMatLoad	X<ByteAddressBuffer>;C<uint>;C<uint>
+coopMatLoad	X<RWByteAddressBuffer>;C<uint>;C<uint>
+coopMatLoad	X<RWStructuredBuffer>;C<uint>;C<uint>
+coopMatLoad	X<StructuredBuffer>;C<uint>;C<uint>
+coopMatLoadCoherent	*;C<uint>;C<uint>;*
+coopMatMulAdd	X<CoopMat>;X<CoopMat>;X<CoopMat>
+coopVecLoad	*;C<int32_t>=
+coopVecLoad	X<ByteAddressBuffer>;C<int32_t>=
+coopVecLoad	X<RWByteAddressBuffer>;C<int32_t>=
+coopVecLoad	X<RWStructuredBuffer>;C<int32_t>=
+coopVecLoad	X<StructuredBuffer>;C<int32_t>=
+coopVecLoadCoherent	*;C<int32_t>=;*=
+coopVecLoadGroupshared	*;C<int32_t>=
+coopVecMatMul	X<CoopVec>;*;*;*;*;C<bool>;C<uint>
+coopVecMatMulAdd	X<CoopVec>;*;*;*;*;*;*;C<bool>;C<uint>
+coopVecMatMulAddPacked	X<CoopVec>;*;C<int>;*;*;*;*;*;C<bool>;C<uint>
+coopVecMatMulPacked	X<CoopVec>;*;C<int>;*;*;*;C<bool>;C<uint>
+coopVecOuterProductAccumulate	X<CoopVec>;X<CoopVec>;&*;C<int32_t>;C<uint>;*;*
+coopVecOuterProductAccumulate	X<CoopVec>;X<CoopVec>;*;C<uint>;*;*
+coopVecReduceSumAccumulate	X<CoopVec>;&*;C<int32_t>
+coopVecReduceSumAccumulate	X<CoopVec>;*
+copysign	S:F:T;S:F:T
+copysign	V<N>:F:T;V<N>:F:T
+copysign_double	V<N>;V<N>
+copysign_float	V<N>;V<N>
+copysign_half	V<N>;V<N>
+cos	M<N,M>:F:T
+cos	S:F:T
+cos	V<N>:F:T
+cos	X<CoopVec>
+cosh	M<N,M>:F:T
+cosh	S:F:T
+cosh	V<N>:F:T
+cospi	S:F:T
+cospi	V<N>:F:T
+countbits	S:I:T
+countbits	V<N>:I:T
+createDynamicObject	C<uint>
+createDynamicObject	C<uint>;*:N:U
+cross	V<3>:F:T;V<3>:F:T
+cross	V<3>:I:T;V<3>:I:T
+cudaBlockDim	
+cudaBlockIdx	
+cudaThreadIdx	
+dFdx	C<float>	glsl
+dFdx	V<N>	glsl
+dFdxCoarse	C<float>	glsl
+dFdxCoarse	V<N>	glsl
+dFdxFine	C<float>	glsl
+dFdxFine	V<N>	glsl
+dFdy	C<float>	glsl
+dFdy	V<N>	glsl
+dFdyCoarse	C<float>	glsl
+dFdyCoarse	V<N>	glsl
+dFdyFine	C<float>	glsl
+dFdyFine	V<N>	glsl
+ddx	M<N,M>:F:T
+ddx	S:F:T
+ddx	V<N>:F:T
+ddx_coarse	M<N,M>:F:T
+ddx_coarse	S:F:T
+ddx_coarse	V<N>:F:T
+ddx_fine	M<N,M>:F:T
+ddx_fine	S:F:T
+ddx_fine	V<N>:F:T
+ddy	M<N,M>:F:T
+ddy	S:F:T
+ddy	V<N>:F:T
+ddy_coarse	M<N,M>:F:T
+ddy_coarse	S:F:T
+ddy_coarse	V<N>:F:T
+ddy_fine	M<N,M>:F:T
+ddy_fine	S:F:T
+ddy_fine	V<N>:F:T
+debugBreak	
+debugPrintfEXT	?	glsl
+defaultGetDescriptorFromHandle	X<DescriptorHandle>;*=
+degrees	M<N,M>:F:T
+degrees	S:F:T
+degrees	V<N>:F:T
+detach	*:C:T
+determinant	M<N,N>:F:T
+determinant	M<N,N>:I:T
+diffPair	*:C:T
+diffPair	*:C:T;*
+distance	S:F:T;S:F:T
+distance	V<N>:F:T;V<N>:F:T
+divide	S:F:T;S:F:T
+divide	V<N>:F:T;V<N>:F:T
+dot	S:F:T;S:F:T
+dot	V<N>:A:T;V<N>:A:T
+dot	V<N>:F:T;V<N>:F:T
+dot	V<N>:I:T;V<N>:I:T
+dot	V<N>;V<N>
+dot2add	C<half2>;C<half2>;C<float>
+dot4add_i8packed	C<uint>;C<uint>;C<int>
+dot4add_u8packed	C<uint>;C<uint>;C<uint>
+dst	V<4>:F:T;V<4>:F:T
+enableVMMDeviceScopeCapabilityIfNeeded	*
+endInvocationInterlock	
+equal	V<N>:N:T;V<N>:N:T	glsl
+executeCallableEXT	C<uint>;C<int>	glsl
+exp	M<N,M>:F:T
+exp	S:F:T
+exp	V<N>:F:T
+exp	X<CoopVec>
+exp10	M<N,M>:F:T
+exp10	S:F:T
+exp10	V<N>:F:T
+exp10	X<CoopVec>
+exp2	M<N,M>:F:T
+exp2	S:F:T
+exp2	V<N>:F:T
+exp2	X<CoopVec>
+f16tof32	C<float16_t>
+f16tof32	C<uint>
+f16tof32	V<N>
+f32tof16	C<float>
+f32tof16	V<N>
+f32tof16_	C<float>
+f32tof16_	V<N>
+fabs	S:F:T
+fabs	V<N>:F:T
+faceforward	S:F:T;S:F:T;S:F:T	glsl
+faceforward	V<N>:F:T;V<N>:F:T;V<N>:F:T
+fdim	S:F:T;S:F:T
+fdim	V<N>:F:T;V<N>:F:T
+findLSB	C<int>	glsl
+findLSB	C<uint>	glsl
+findLSB	V<N>	glsl
+findMSB	C<int>	glsl
+findMSB	C<uint>	glsl
+findMSB	V<N>	glsl
+firstbithigh	S:I:T
+firstbithigh	V<N>:I:T
+firstbitlow	S:I:T
+firstbitlow	V<N>:I:T
+floatBitsToInt	*	glsl
+floatBitsToUint	*	glsl
+floatCast	*:C:U
+floor	M<N,M>:F:T
+floor	S:F:T
+floor	V<N>:F:T
+fma	M<N,M>:F:T;M<N,M>:F:T;M<N,M>:F:T
+fma	S:F:T;S:F:T;S:F:T
+fma	V<N>:F:T;V<N>:F:T;V<N>:F:T
+fma	X<CoopVec>;X<CoopVec>;X<CoopVec>
+fmax	S:F:T;S:F:T
+fmax	V<N>:F:T;V<N>:F:T
+fmax3	S:F:T;S:F:T;S:F:T
+fmax3	V<N>:F:T;V<N>:F:T;V<N>:F:T
+fmedian3	S:F:T;S:F:T;S:F:T
+fmedian3	V<N>:F:T;V<N>:F:T;V<N>:F:T
+fmin	S:F:T;S:F:T
+fmin	V<N>:F:T;V<N>:F:T
+fmin3	S:F:T;S:F:T;S:F:T
+fmin3	V<N>:F:T;V<N>:F:T;V<N>:F:T
+fmod	M<N,M>:F:T;M<N,M>:F:T
+fmod	S:F:T;S:F:T
+fmod	V<N>:F:T;V<N>:F:T
+frac	M<N,M>:F:T
+frac	S:F:T
+frac	V<N>:F:T
+fract	S:F:T
+fract	V<N>:F:T
+frexp	M<N,M>:F:T;&*
+frexp	S:F:T;&C<int>
+frexp	V<N>:F:T;&V<N>
+fwidth	M<N,M>:F:T
+fwidth	S:F:T
+fwidth	V<N>:F:T
+fwidthCoarse	C<float>	glsl
+fwidthCoarse	V<N>	glsl
+fwidthFine	C<float>	glsl
+fwidthFine	V<N>	glsl
+fwidth_coarse	M<N,M>:F:T
+fwidth_coarse	S:F:T
+fwidth_coarse	V<N>:F:T
+fwidth_fine	M<N,M>:F:T
+fwidth_fine	S:F:T
+fwidth_fine	V<N>:F:T
+getCount	
+getDescriptorFromDescriptorHeapEXT	C<uint2>
+getDescriptorFromDynamicResourceHeap	X<DescriptorHandle>;*
+getDescriptorFromExplicitHeapIndex	C<uint2>
+getDescriptorFromHandle	X<DescriptorHandle>
+getRealtimeClock	
+getRealtimeClockLow	
+getStringHash	X<String>
+greaterThan	V<N>:N:T;V<N>:N:T	glsl
+greaterThanEqual	V<N>:N:T;V<N>:N:T	glsl
+groupMemoryBarrier		glsl
+half2float	C<uint>	glsl
+hitObjectExecuteShaderEXT	*;C<int>	glsl
+hitObjectExecuteShaderNV	&*;C<int>	glsl
+hitObjectGetAttributesEXT	*;&*:N:attr_t	glsl
+hitObjectGetAttributesNV	&*;C<int>	glsl
+hitObjectGetCurrentTimeEXT	*	glsl
+hitObjectGetCurrentTimeNV	*	glsl
+hitObjectGetGeometryIndexEXT	*	glsl
+hitObjectGetGeometryIndexNV	*	glsl
+hitObjectGetHitKindEXT	*	glsl
+hitObjectGetHitKindNV	*	glsl
+hitObjectGetInstanceCustomIndexEXT	*	glsl
+hitObjectGetInstanceCustomIndexNV	*	glsl
+hitObjectGetInstanceIdEXT	*	glsl
+hitObjectGetInstanceIdNV	*	glsl
+hitObjectGetIntersectionTriangleVertexPositionsEXT	*;&*	glsl
+hitObjectGetObjectRayDirectionEXT	*	glsl
+hitObjectGetObjectRayDirectionNV	*	glsl
+hitObjectGetObjectRayOriginEXT	*	glsl
+hitObjectGetObjectRayOriginNV	*	glsl
+hitObjectGetObjectToWorldEXT	*	glsl
+hitObjectGetObjectToWorldNV	*	glsl
+hitObjectGetPrimitiveIndexEXT	*	glsl
+hitObjectGetPrimitiveIndexNV	*	glsl
+hitObjectGetRayFlagsEXT	*	glsl
+hitObjectGetRayTMaxEXT	*	glsl
+hitObjectGetRayTMaxNV	*	glsl
+hitObjectGetRayTMinEXT	*	glsl
+hitObjectGetRayTMinNV	*	glsl
+hitObjectGetShaderBindingTableRecordIndexEXT	*	glsl
+hitObjectGetShaderBindingTableRecordIndexNV	*	glsl
+hitObjectGetShaderRecordBufferHandleEXT	*	glsl
+hitObjectGetShaderRecordBufferHandleNV	*	glsl
+hitObjectGetWorldRayDirectionEXT	*	glsl
+hitObjectGetWorldRayDirectionNV	*	glsl
+hitObjectGetWorldRayOriginEXT	*	glsl
+hitObjectGetWorldRayOriginNV	*	glsl
+hitObjectGetWorldToObjectEXT	*	glsl
+hitObjectGetWorldToObjectNV	*	glsl
+hitObjectIsEmptyEXT	*	glsl
+hitObjectIsEmptyNV	*	glsl
+hitObjectIsHitEXT	*	glsl
+hitObjectIsHitNV	*	glsl
+hitObjectIsMissEXT	*	glsl
+hitObjectIsMissNV	*	glsl
+hitObjectRecordEmptyEXT	&*	glsl
+hitObjectRecordEmptyNV	*	glsl
+hitObjectRecordFromQueryEXT	&*;*	glsl
+hitObjectRecordHitMotionNV	&*;*;C<int>;C<int>;C<int>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<float>;C<int>	glsl
+hitObjectRecordHitNV	&*;*;C<int>;C<int>;C<int>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<int>	glsl
+hitObjectRecordHitWithIndexMotionNV	&*;*;C<int>;C<int>;C<int>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<float>;C<int>	glsl
+hitObjectRecordHitWithIndexNV	&*;*;C<int>;C<int>;C<int>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<int>	glsl
+hitObjectRecordMissEXT	&*;C<uint>;C<uint>;*;C<float>;*;C<float>	glsl
+hitObjectRecordMissMotionEXT	&*;C<uint>;C<uint>;*;C<float>;*;C<float>;C<float>	glsl
+hitObjectRecordMissMotionNV	&*;C<uint>;*;C<float>;*;C<float>;C<float>	glsl
+hitObjectRecordMissNV	&*;C<uint>;*;C<float>;*;C<float>	glsl
+hitObjectReorderExecuteEXT	*;C<int>	glsl
+hitObjectReorderExecuteEXT	*;C<uint>;C<uint>;C<int>	glsl
+hitObjectSetShaderBindingTableRecordIndexEXT	&*;C<uint>	glsl
+hitObjectTraceMotionReorderExecuteEXT	&*;*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<float>;C<uint>;C<uint>;C<int>	glsl
+hitObjectTraceRayEXT	&*;*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<int>	glsl
+hitObjectTraceRayMotionEXT	&*;*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<float>;C<int>	glsl
+hitObjectTraceRayMotionNV	&*;*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<float>;C<int>	glsl
+hitObjectTraceRayNV	&*;*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<int>	glsl
+hitObjectTraceReorderExecuteEXT	&*;*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<int>	glsl
+hitObjectTraceReorderExecuteEXT	&*;*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<uint>;C<uint>;C<int>	glsl
+imulExtended	*;*;&*;&*	glsl
+intBitsToFloat	*	glsl
+interpolateAtCentroid	C<float>	glsl
+interpolateAtCentroid	V<N>	glsl
+interpolateAtOffset	C<float>;*	glsl
+interpolateAtOffset	V<N>;*	glsl
+interpolateAtSample	C<float>;C<int>	glsl
+interpolateAtSample	V<N>;C<int>	glsl
+inverse	M<N,N>:F:T	glsl
+inversesqrt	S:F:T	glsl
+inversesqrt	V<N>:F:T	glsl
+isfinite	M<N,M>:F:T
+isfinite	S:F:T
+isfinite	V<N>:F:T
+isinf	M<N,M>:F:T
+isinf	S:F:T
+isinf	V<N>:F:T
+isnan	M<N,M>:F:T
+isnan	S:F:T
+isnan	V<N>:F:T
+ldexp	M<N,M>:F:T;M<N,M>:F:T
+ldexp	S:F:T;S:F:T
+ldexp	S:F:T;S:I:E
+ldexp	V<N>:F:T;V<N>:F:T
+ldexp	V<N>:F:T;V<N>:I:E
+length		glsl
+length	S:F:T
+length	V<N>:F:T
+lerp	M<N,M>:F:T;M<N,M>:F:T;M<N,M>:F:T
+lerp	S:F:T;S:F:T;S:F:T
+lerp	V<N>:F:T;V<N>:F:T;V<N>:F:T
+lessThan	V<N>:N:T;V<N>:N:T	glsl
+lessThanEqual	V<N>:N:T;V<N>:N:T	glsl
+lit	C<float>;C<float>;C<float>
+loadAligned	*
+loadCoherent	X<Ptr>
+log	M<N,M>:F:T
+log	S:F:T
+log	V<N>:F:T
+log	X<CoopVec>
+log10	M<N,M>:F:T
+log10	S:F:T
+log10	V<N>:F:T
+log2	M<N,M>:F:T
+log2	S:F:T
+log2	V<N>:F:T
+log2	X<CoopVec>
+mad	M<N,M>:F:T;M<N,M>:F:T;M<N,M>:F:T
+mad	M<N,M>:I:T;M<N,M>:I:T;M<N,M>:I:T
+mad	S:F:T;S:F:T;S:F:T
+mad	S:I:T;S:I:T;S:I:T
+mad	V<N>:F:T;V<N>:F:T;V<N>:F:T
+mad	V<N>:I:T;V<N>:I:T;V<N>:I:T
+makeArrayFromElement	*:N:T
+makeTuple	?
+matrixCompMult	M<N,M>:F:T;M<N,M>:F:T	glsl
+max	*:C:T;*:C:T
+max	M<N,M>:F:T;M<N,M>:F:T
+max	M<N,M>:I:T;M<N,M>:I:T
+max	S:F:T;S:F:T
+max	S:I:T;S:I:T
+max	V<N>:F:T;S:F:T	glsl
+max	V<N>:F:T;V<N>:F:T
+max	V<N>:I:T;V<N>:I:T
+max	X<CoopVec>;X<CoopVec>
+max3	S:F:T;S:F:T;S:F:T
+max3	V<N>:F:T;V<N>:F:T;V<N>:F:T
+median3	S:F:T;S:F:T;S:F:T
+median3	V<N>:F:T;V<N>:F:T;V<N>:F:T
+memoryBarrier		glsl
+memoryBarrierAtomicCounter		glsl
+memoryBarrierBuffer		glsl
+memoryBarrierImage		glsl
+memoryBarrierShared		glsl
+min	*:C:T;*:C:T
+min	M<N,M>:F:T;M<N,M>:F:T
+min	M<N,M>:I:T;M<N,M>:I:T
+min	S:F:T;S:F:T
+min	S:I:T;S:I:T
+min	V<N>:F:T;S:F:T	glsl
+min	V<N>:F:T;V<N>:F:T
+min	V<N>:I:T;V<N>:I:T
+min	X<CoopVec>;X<CoopVec>
+min3	S:F:T;S:F:T;S:F:T
+min3	V<N>:F:T;V<N>:F:T;V<N>:F:T
+mix	*:N:T;*:N:T;C<bool>	glsl
+mix	S:F:T;S:F:T;S:F:T	glsl
+mix	V<N>:F:T;V<N>:F:T;S:F:T	glsl
+mix	V<N>:F:T;V<N>:F:T;V<N>:F:T	glsl
+mix	V<N>:N:T;V<N>:N:T;V<N>	glsl
+mod	S:F:T;S:F:T	glsl
+mod	V<N>:F:T;S:F:T	glsl
+mod	V<N>:F:T;V<N>:F:T	glsl
+modf	M<N,M>:F:T;&*
+modf	S:F:T;&S:F:T
+modf	V<N>:F:T;&V<N>:F:T
+msad4	C<uint>;C<uint2>;C<uint4>
+mul	&X<DifferentialPair>;&X<DifferentialPair>;*
+mul	M<N,M>:A:T;S:A:T
+mul	M<N,M>:A:T;V<M>:A:T
+mul	M<N,M>:F:T;V<M>:F:T
+mul	M<N,M>:I:T;V<M>:I:T
+mul	M<R,N>:A:T;M<N,C>:A:T
+mul	M<R,N>:F:T;M<N,C>:F:T
+mul	M<R,N>:I:T;M<N,C>:I:T
+mul	S:A:T;M<N,M>:A:T
+mul	S:A:T;S:A:T
+mul	S:A:T;V<N>:A:T
+mul	V<N>:A:T;M<N,M>:A:T
+mul	V<N>:A:T;S:A:T
+mul	V<N>:F:T;M<N,M>:F:T
+mul	V<N>:F:T;V<N>:F:T
+mul	V<N>:I:T;M<N,M>:I:T
+mul	V<N>:I:T;V<N>:I:T
+mul	X<DifferentialPair>;X<DifferentialPair>
+nextafter	S:F:T;S:F:T
+nextafter	V<N>:F:T;V<N>:F:T
+noise1	C<float>	glsl
+noise1	V<N>	glsl
+noise2	C<float>	glsl
+noise2	V<N>	glsl
+noise3	C<float>	glsl
+noise3	V<N>	glsl
+noise4	C<float>	glsl
+noise4	V<N>	glsl
+nonuniform	X<DescriptorHandle>
+nonuniformEXT	S:A:T	glsl
+normalize	S:F:T
+normalize	V<N>:F:T
+not	V<N>	glsl
+notEqual	V<N>:N:T;V<N>:N:T	glsl
+or	C<bool>;C<bool>
+or	C<bool>;V<N>
+or	V<N>;C<bool>
+or	V<N>;V<N>
+outerProduct	V<C>:F:T;V<R>:F:T	glsl
+pack32	*	glsl
+packDouble2x32	*	glsl
+packHalf2x16	C<float2>
+packHalf2x16	C<half2>
+packInt4x8	C<int16_t4>
+packInt4x8	C<int32_t4>
+packInt4x8Clamp	C<int16_t4>
+packInt4x8Clamp	C<int32_t4>
+packSnorm2x16	C<float2>
+packSnorm2x16	C<half2>
+packSnorm4x8	C<float4>
+packSnorm4x8	C<half4>
+packUint4x8	C<uint16_t4>
+packUint4x8	C<uint32_t4>
+packUint4x8Clamp	C<int16_t4>
+packUint4x8Clamp	C<int32_t4>
+packUnorm2x16	C<float2>
+packUnorm2x16	C<half2>
+packUnorm4x8	C<float4>
+packUnorm4x8	C<half4>
+pack_clamp_s8	C<int16_t4>
+pack_clamp_s8	C<int32_t4>
+pack_clamp_u8	C<int16_t4>
+pack_clamp_u8	C<int32_t4>
+pack_s8	C<int16_t4>
+pack_s8	C<int32_t4>
+pack_u8	C<uint16_t4>
+pack_u8	C<uint32_t4>
+pow	M<N,M>:F:T;M<N,M>:F:T
+pow	S:F:T;S:F:T
+pow	V<N>:F:T;V<N>:F:T
+powr	S:F:T;S:F:T
+powr	V<N>:F:T;V<N>:F:T
+printf	?
+radians	M<N,M>:F:T
+radians	S:F:T
+radians	V<N>:F:T
+rayQueryConfirmIntersectionEXT	&*	glsl
+rayQueryGenerateIntersectionEXT	&*;C<float>	glsl
+rayQueryGetIntersectionBarycentricsEXT	*;C<bool>	glsl
+rayQueryGetIntersectionCandidateAABBOpaqueEXT	*	glsl
+rayQueryGetIntersectionFrontFaceEXT	*;C<bool>	glsl
+rayQueryGetIntersectionGeometryIndexEXT	*;C<bool>	glsl
+rayQueryGetIntersectionInstanceCustomIndexEXT	*;C<bool>	glsl
+rayQueryGetIntersectionInstanceIdEXT	*;C<bool>	glsl
+rayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetEXT	*;C<bool>	glsl
+rayQueryGetIntersectionObjectRayDirectionEXT	*;C<bool>	glsl
+rayQueryGetIntersectionObjectRayOriginEXT	*;C<bool>	glsl
+rayQueryGetIntersectionObjectToWorldEXT	*;C<bool>	glsl
+rayQueryGetIntersectionPrimitiveIndexEXT	*;C<bool>	glsl
+rayQueryGetIntersectionTEXT	*;C<bool>	glsl
+rayQueryGetIntersectionTypeEXT	*;C<bool>	glsl
+rayQueryGetIntersectionWorldToObjectEXT	*;C<bool>	glsl
+rayQueryGetRayFlagsEXT	*	glsl
+rayQueryGetRayTMinEXT	*	glsl
+rayQueryGetWorldRayDirectionEXT	*	glsl
+rayQueryGetWorldRayOriginEXT	*	glsl
+rayQueryInitializeEXT	&*;*;C<uint>;C<uint>;*;C<float>;*;C<float>	glsl
+rayQueryProceedEXT	&*	glsl
+rayQueryTerminateEXT	&*	glsl
+rcp	M<N,M>:F:T
+rcp	S:F:T
+rcp	V<N>:F:T
+reflect	S:F:T;S:F:T
+reflect	V<N>:F:T;V<N>:F:T
+refract	S:F:T;S:F:T;S:F:T
+refract	V<N>:F:T;V<N>:F:T;S:F:T
+reinterpret	*:N:U
+reinterpret_pointer_cast	X<BufferPointer>
+reorderThreadEXT	*	glsl
+reorderThreadEXT	*;C<uint>;C<uint>	glsl
+reorderThreadEXT	C<uint>;C<uint>	glsl
+reorderThreadNV	*	glsl
+reorderThreadNV	*;C<uint>;C<uint>	glsl
+reorderThreadNV	C<uint>;C<uint>	glsl
+reportIntersectionEXT	C<float>;C<uint>	glsl
+requireGLSLExtForRayTracingBuiltin		glsl
+requireGLSLExtForSubgroupBallotBuiltin		glsl
+requireGLSLExtForSubgroupBasicBuiltin		glsl
+reversebits	S:I:T
+reversebits	V<N>:I:T
+rint	S:F:T
+rint	V<N>:F:T
+round	M<N,M>:F:T
+round	S:F:T
+round	V<N>:F:T
+roundEven	S:F:T	glsl
+roundEven	V<N>:F:T	glsl
+rsqrt	M<N,M>:F:T
+rsqrt	S:F:T
+rsqrt	V<N>:F:T
+saturate	M<N,M>:F:T
+saturate	S:F:T
+saturate	V<N>:F:T
+saturated_cooperation	*;*;S:A:A;*:N:B
+saturated_cooperation_using	*;*;*;*;*:N:A;*:N:B
+select	C<bool>;*:N:T;*:N:T
+select	C<bool>;*:N:T;X<__none_t>
+select	C<bool>;X<__none_t>;*:N:T
+select	M<N,M>;M<N,M>:N:T;M<N,M>:N:T
+select	V<N>;V<N>:N:T;V<N>:N:T
+setupExtForRayTracingBuiltIn		glsl
+setupExtForSubgroupBallotBuiltIn		glsl
+setupExtForSubgroupBasicBuiltIn		glsl
+shader_subgroup_preamble	
+shadow1D	X<sampler1DShadow>;*	glsl
+shadow1D	X<sampler1DShadow>;*;C<float>	glsl
+shadow1DLod	X<sampler1DShadow>;*;C<float>	glsl
+shadow1DProj	X<sampler1DShadow>;*	glsl
+shadow1DProj	X<sampler1DShadow>;*;C<float>	glsl
+shadow1DProjLod	X<sampler1DShadow>;*;C<float>	glsl
+shadow2D	X<sampler2DShadow>;*	glsl
+shadow2D	X<sampler2DShadow>;*;C<float>	glsl
+shadow2DLod	X<sampler2DShadow>;*;C<float>	glsl
+shadow2DProj	X<sampler2DShadow>;*	glsl
+shadow2DProj	X<sampler2DShadow>;*;C<float>	glsl
+shadow2DProjLod	X<sampler2DShadow>;*;C<float>	glsl
+sign	M<N,M>:A:T
+sign	S:A:T
+sign	V<N>:A:T
+sin	M<N,M>:F:T
+sin	S:F:T
+sin	V<N>:F:T
+sin	X<CoopVec>
+sincos	M<N,M>:F:T;&*;&*
+sincos	S:F:T;&S:F:T;&S:F:T
+sincos	V<N>:F:T;&V<N>:F:T;&V<N>:F:T
+sinh	M<N,M>:F:T
+sinh	S:F:T
+sinh	V<N>:F:T
+sinpi	S:F:T
+sinpi	V<N>:F:T
+smoothstep	M<N,M>:F:T;M<N,M>:F:T;M<N,M>:F:T
+smoothstep	S:F:T;S:F:T;S:F:T
+smoothstep	V<N>:F:T;V<N>:F:T;V<N>:F:T
+sqrt	M<N,M>:F:T
+sqrt	S:F:T
+sqrt	V<N>:F:T
+static_assert	C<bool>;X<NativeString>
+static_pointer_cast	X<BufferPointer>
+step	M<N,M>:F:T;M<N,M>:F:T
+step	S:F:T;S:F:T
+step	V<N>:F:T;V<N>:F:T
+step	X<CoopVec>;X<CoopVec>
+storeAligned	*;*:N:T
+storeCoherent	X<Ptr>;*:N:T
+subgroupAdd	S:A:T	glsl
+subgroupAdd	V<N>:A:T	glsl
+subgroupAll	C<bool>	glsl
+subgroupAllEqual	S:A:T	glsl
+subgroupAllEqual	V<N>:A:T	glsl
+subgroupAnd	S:A:T	glsl
+subgroupAnd	V<N>:A:T	glsl
+subgroupAny	C<bool>	glsl
+subgroupBallot	C<bool>	glsl
+subgroupBallotBitCount	*	glsl
+subgroupBallotBitExtract	*;C<uint>	glsl
+subgroupBallotExclusiveBitCount	*	glsl
+subgroupBallotFindLSB	*	glsl
+subgroupBallotFindMSB	*	glsl
+subgroupBallotInclusiveBitCount	*	glsl
+subgroupBarrier		glsl
+subgroupBroadcast	S:A:T;C<uint>	glsl
+subgroupBroadcast	V<N>:A:T;C<uint>	glsl
+subgroupBroadcastFirst	S:A:T	glsl
+subgroupBroadcastFirst	V<N>:A:T	glsl
+subgroupClusteredAdd	S:A:T;C<uint>	glsl
+subgroupClusteredAdd	V<N>:A:T;C<uint>	glsl
+subgroupClusteredAnd	S:A:T;C<uint>	glsl
+subgroupClusteredAnd	V<N>:A:T;C<uint>	glsl
+subgroupClusteredMax	S:A:T;C<uint>	glsl
+subgroupClusteredMax	V<N>:A:T;C<uint>	glsl
+subgroupClusteredMin	S:A:T;C<uint>	glsl
+subgroupClusteredMin	V<N>:A:T;C<uint>	glsl
+subgroupClusteredMul	S:A:T;C<uint>	glsl
+subgroupClusteredMul	V<N>:A:T;C<uint>	glsl
+subgroupClusteredOr	S:A:T;C<uint>	glsl
+subgroupClusteredOr	V<N>:A:T;C<uint>	glsl
+subgroupClusteredRotate	S:A:T;C<uint>;C<uint>	glsl
+subgroupClusteredRotate	V<N>:A:T;C<uint>;C<uint>	glsl
+subgroupClusteredXor	S:A:T;C<uint>	glsl
+subgroupClusteredXor	V<N>:A:T;C<uint>	glsl
+subgroupElect		glsl
+subgroupExclusiveAdd	S:A:T	glsl
+subgroupExclusiveAdd	V<N>:A:T	glsl
+subgroupExclusiveAnd	S:A:T	glsl
+subgroupExclusiveAnd	V<N>:A:T	glsl
+subgroupExclusiveMax	S:A:T	glsl
+subgroupExclusiveMax	V<N>:A:T	glsl
+subgroupExclusiveMin	S:A:T	glsl
+subgroupExclusiveMin	V<N>:A:T	glsl
+subgroupExclusiveMul	S:A:T	glsl
+subgroupExclusiveMul	V<N>:A:T	glsl
+subgroupExclusiveOr	S:A:T	glsl
+subgroupExclusiveOr	V<N>:A:T	glsl
+subgroupExclusiveXor	S:A:T	glsl
+subgroupExclusiveXor	V<N>:A:T	glsl
+subgroupInclusiveAdd	S:A:T	glsl
+subgroupInclusiveAdd	V<N>:A:T	glsl
+subgroupInclusiveAnd	S:A:T	glsl
+subgroupInclusiveAnd	V<N>:A:T	glsl
+subgroupInclusiveMax	S:A:T	glsl
+subgroupInclusiveMax	V<N>:A:T	glsl
+subgroupInclusiveMin	S:A:T	glsl
+subgroupInclusiveMin	V<N>:A:T	glsl
+subgroupInclusiveMul	S:A:T	glsl
+subgroupInclusiveMul	V<N>:A:T	glsl
+subgroupInclusiveOr	S:A:T	glsl
+subgroupInclusiveOr	V<N>:A:T	glsl
+subgroupInclusiveXor	S:A:T	glsl
+subgroupInclusiveXor	V<N>:A:T	glsl
+subgroupInverseBallot	*	glsl
+subgroupMax	S:A:T	glsl
+subgroupMax	V<N>:A:T	glsl
+subgroupMemoryBarrier		glsl
+subgroupMemoryBarrierBuffer		glsl
+subgroupMemoryBarrierImage		glsl
+subgroupMemoryBarrierShared		glsl
+subgroupMin	S:A:T	glsl
+subgroupMin	V<N>:A:T	glsl
+subgroupMul	S:A:T	glsl
+subgroupMul	V<N>:A:T	glsl
+subgroupOr	S:A:T	glsl
+subgroupOr	V<N>:A:T	glsl
+subgroupPartitionNV	S:A:T	glsl
+subgroupPartitionedAddNV	S:A:T;*	glsl
+subgroupPartitionedAddNV	V<N>:A:T;*	glsl
+subgroupPartitionedAndNV	S:A:T;*	glsl
+subgroupPartitionedAndNV	V<N>:A:T;*	glsl
+subgroupPartitionedExclusiveAddNV	S:A:T;*	glsl
+subgroupPartitionedExclusiveAddNV	V<N>:A:T;*	glsl
+subgroupPartitionedExclusiveAndNV	S:A:T;*	glsl
+subgroupPartitionedExclusiveAndNV	V<N>:A:T;*	glsl
+subgroupPartitionedExclusiveMaxNV	S:A:T;*	glsl
+subgroupPartitionedExclusiveMaxNV	V<N>:A:T;*	glsl
+subgroupPartitionedExclusiveMinNV	S:A:T;*	glsl
+subgroupPartitionedExclusiveMinNV	V<N>:A:T;*	glsl
+subgroupPartitionedExclusiveMulNV	S:A:T;*	glsl
+subgroupPartitionedExclusiveMulNV	V<N>:A:T;*	glsl
+subgroupPartitionedExclusiveOrNV	S:A:T;*	glsl
+subgroupPartitionedExclusiveOrNV	V<N>:A:T;*	glsl
+subgroupPartitionedExclusiveXorNV	S:A:T;*	glsl
+subgroupPartitionedExclusiveXorNV	V<N>:A:T;*	glsl
+subgroupPartitionedInclusiveAddNV	S:A:T;*	glsl
+subgroupPartitionedInclusiveAddNV	V<N>:A:T;*	glsl
+subgroupPartitionedInclusiveAndNV	S:A:T;*	glsl
+subgroupPartitionedInclusiveAndNV	V<N>:A:T;*	glsl
+subgroupPartitionedInclusiveMaxNV	S:A:T;*	glsl
+subgroupPartitionedInclusiveMaxNV	V<N>:A:T;*	glsl
+subgroupPartitionedInclusiveMinNV	S:A:T;*	glsl
+subgroupPartitionedInclusiveMinNV	V<N>:A:T;*	glsl
+subgroupPartitionedInclusiveMulNV	S:A:T;*	glsl
+subgroupPartitionedInclusiveMulNV	V<N>:A:T;*	glsl
+subgroupPartitionedInclusiveOrNV	S:A:T;*	glsl
+subgroupPartitionedInclusiveOrNV	V<N>:A:T;*	glsl
+subgroupPartitionedInclusiveXorNV	S:A:T;*	glsl
+subgroupPartitionedInclusiveXorNV	V<N>:A:T;*	glsl
+subgroupPartitionedMaxNV	S:A:T;*	glsl
+subgroupPartitionedMaxNV	V<N>:A:T;*	glsl
+subgroupPartitionedMinNV	S:A:T;*	glsl
+subgroupPartitionedMinNV	V<N>:A:T;*	glsl
+subgroupPartitionedMulNV	S:A:T;*	glsl
+subgroupPartitionedMulNV	V<N>:A:T;*	glsl
+subgroupPartitionedOrNV	S:A:T;*	glsl
+subgroupPartitionedOrNV	V<N>:A:T;*	glsl
+subgroupPartitionedXorNV	S:A:T;*	glsl
+subgroupPartitionedXorNV	V<N>:A:T;*	glsl
+subgroupQuadBroadcast	S:A:T;C<uint>	glsl
+subgroupQuadBroadcast	V<N>:A:T;C<uint>	glsl
+subgroupQuadSwapDiagonal	S:A:T	glsl
+subgroupQuadSwapDiagonal	V<N>:A:T	glsl
+subgroupQuadSwapHorizontal	S:A:T	glsl
+subgroupQuadSwapHorizontal	V<N>:A:T	glsl
+subgroupQuadSwapVertical	S:A:T	glsl
+subgroupQuadSwapVertical	V<N>:A:T	glsl
+subgroupRotate	S:A:T;C<uint>	glsl
+subgroupRotate	V<N>:A:T;C<uint>	glsl
+subgroupShuffle	S:A:T;C<uint>	glsl
+subgroupShuffle	V<N>:A:T;C<uint>	glsl
+subgroupShuffleDown	S:A:T;C<uint>	glsl
+subgroupShuffleDown	V<N>:A:T;C<uint>	glsl
+subgroupShuffleUp	S:A:T;C<uint>	glsl
+subgroupShuffleUp	V<N>:A:T;C<uint>	glsl
+subgroupShuffleXor	S:A:T;C<uint>	glsl
+subgroupShuffleXor	V<N>:A:T;C<uint>	glsl
+subgroupXor	S:A:T	glsl
+subgroupXor	V<N>:A:T	glsl
+subpassLoad	*	glsl
+subpassLoad	*;C<int>	glsl
+syncTorchCudaStream	
+tan	M<N,M>:F:T
+tan	S:F:T
+tan	V<N>:F:T
+tanh	M<N,M>:F:T
+tanh	S:F:T
+tanh	V<N>:F:T
+tanh	X<CoopVec>
+tanpi	S:F:T
+tanpi	V<N>:F:T
+texelFetch	X<Sampler1D>;C<int>;C<int>	glsl
+texelFetch	X<Sampler2DRect>;*	glsl
+texelFetch	X<SamplerBuffer>;C<int>	glsl
+texelFetch	X<_Texture>;*;C<int>	glsl
+texelFetchOffset	X<Sampler1D>;C<int>;C<int>;C<int>	glsl
+texelFetchOffset	X<Sampler2DRect>;*;*	glsl
+texelFetchOffset	X<_Texture>;*;C<int>;*	glsl
+texture	X<Sampler1D>;C<float>	glsl
+texture	X<Sampler1D>;C<float>;C<float>	glsl
+texture	X<_Texture>;*	glsl
+texture	X<_Texture>;*;C<float>	glsl
+texture	X<sampler1DArrayShadow>;*	glsl
+texture	X<sampler1DArrayShadow>;*;C<float>	glsl
+texture	X<sampler1DShadow>;*	glsl
+texture	X<sampler1DShadow>;*;C<float>	glsl
+texture	X<sampler2DArrayShadow>;*	glsl
+texture	X<sampler2DShadow>;*	glsl
+texture	X<sampler2DShadow>;*;C<float>	glsl
+texture	X<samplerCubeArrayShadow>;*;C<float>	glsl
+texture	X<samplerCubeArrayShadow>;*;C<float>;C<float>	glsl
+texture	X<samplerCubeShadow>;*	glsl
+texture	X<samplerCubeShadow>;*;C<float>	glsl
+texture1D	X<sampler1D>;C<float>	glsl
+texture1D	X<sampler1D>;C<float>;C<float>	glsl
+texture1DLod	X<sampler1D>;C<float>;C<float>	glsl
+texture1DProj	X<sampler1D>;*	glsl
+texture1DProj	X<sampler1D>;*;C<float>	glsl
+texture1DProjLod	X<sampler1D>;*;C<float>	glsl
+texture2D	X<sampler2D>;*	glsl
+texture2D	X<sampler2D>;*;C<float>	glsl
+texture2DLod	X<sampler2D>;*;C<float>	glsl
+texture2DProj	X<sampler2D>;*	glsl
+texture2DProj	X<sampler2D>;*;C<float>	glsl
+texture2DProjLod	X<sampler2D>;*;C<float>	glsl
+texture3D	X<sampler3D>;*	glsl
+texture3D	X<sampler3D>;*;C<float>	glsl
+texture3DLod	X<sampler3D>;*;C<float>	glsl
+texture3DProj	X<sampler3D>;*	glsl
+texture3DProj	X<sampler3D>;*;C<float>	glsl
+texture3DProjLod	X<sampler3D>;*;C<float>	glsl
+textureCube	X<samplerCube>;*	glsl
+textureCube	X<samplerCube>;*;C<float>	glsl
+textureCubeLod	X<samplerCube>;*;C<float>	glsl
+textureGather	X<_Texture>;*;C<float>	glsl
+textureGather	X<_Texture>;*;C<int>=	glsl
+textureGatherOffset	X<_Texture>;*;C<float>;V<2>	glsl
+textureGatherOffset	X<_Texture>;*;V<2>;C<int>=	glsl
+textureGatherOffsets	X<_Texture>;*;*;C<int>=	glsl
+textureGatherOffsets	X<_Texture>;*;C<float>;*	glsl
+textureGrad	X<Sampler1D>;C<float>;C<float>;C<float>	glsl
+textureGrad	X<_Texture>;*;*;*	glsl
+textureGrad	X<sampler1DArrayShadow>;*;C<float>;C<float>	glsl
+textureGrad	X<sampler1DShadow>;*;C<float>;C<float>	glsl
+textureGrad	X<sampler2DArrayShadow>;*;*;*	glsl
+textureGrad	X<sampler2DShadow>;*;*;*	glsl
+textureGrad	X<samplerCubeShadow>;*;*;*	glsl
+textureGradOffset	X<Sampler1D>;C<float>;C<float>;C<float>;C<int>	glsl
+textureGradOffset	X<_Texture>;*;*;*;*	glsl
+textureGradOffset	X<sampler1DArrayShadow>;*;C<float>;C<float>;C<int>	glsl
+textureGradOffset	X<sampler1DShadow>;*;C<float>;C<float>;C<int>	glsl
+textureGradOffset	X<sampler2DArrayShadow>;*;*;*;*	glsl
+textureGradOffset	X<sampler2DShadow>;*;*;*;*	glsl
+textureLod	X<Sampler1D>;C<float>;C<float>	glsl
+textureLod	X<_Texture>;*;C<float>	glsl
+textureLod	X<sampler1DArrayShadow>;*;C<float>	glsl
+textureLod	X<sampler1DShadow>;*;C<float>	glsl
+textureLod	X<sampler2DArrayShadow>;*;C<float>	glsl
+textureLod	X<sampler2DShadow>;*;C<float>	glsl
+textureLod	X<samplerCubeArrayShadow>;*;C<float>;C<float>	glsl
+textureLod	X<samplerCubeShadow>;*;C<float>	glsl
+textureLodOffset	X<Sampler1D>;C<float>;C<float>;C<int>	glsl
+textureLodOffset	X<_Texture>;*;C<float>;*	glsl
+textureLodOffset	X<sampler1DArrayShadow>;*;C<float>;C<int>	glsl
+textureLodOffset	X<sampler1DShadow>;*;C<float>;C<int>	glsl
+textureLodOffset	X<sampler2DShadow>;*;C<float>;*	glsl
+textureOffset	X<Sampler1D>;C<float>;C<int>;C<float>=	glsl
+textureOffset	X<Sampler1DArray>;*;C<int>;C<float>=	glsl
+textureOffset	X<Sampler2D>;*;*;C<float>=	glsl
+textureOffset	X<Sampler2DArray>;*;*;C<float>=	glsl
+textureOffset	X<Sampler3D>;*;*;C<float>=	glsl
+textureOffset	X<sampler1DArrayShadow>;*;C<int>	glsl
+textureOffset	X<sampler1DArrayShadow>;*;C<int>;C<float>	glsl
+textureOffset	X<sampler1DShadow>;*;C<int>	glsl
+textureOffset	X<sampler1DShadow>;*;C<int>;C<float>	glsl
+textureOffset	X<sampler2DArrayShadow>;*;*	glsl
+textureOffset	X<sampler2DShadow>;*;*;C<float>=	glsl
+textureProj	X<Sampler1D>;*	glsl
+textureProj	X<Sampler1D>;*;C<float>	glsl
+textureProj	X<Sampler2D>;*	glsl
+textureProj	X<Sampler2D>;*;C<float>	glsl
+textureProj	X<Sampler3D>;*	glsl
+textureProj	X<Sampler3D>;*;C<float>	glsl
+textureProj	X<sampler1DShadow>;*	glsl
+textureProj	X<sampler1DShadow>;*;C<float>	glsl
+textureProj	X<sampler2DShadow>;*	glsl
+textureProj	X<sampler2DShadow>;*;C<float>	glsl
+textureProjGrad	X<Sampler1D>;*;C<float>;C<float>	glsl
+textureProjGrad	X<Sampler2D>;*;*;*	glsl
+textureProjGrad	X<Sampler3D>;*;*;*	glsl
+textureProjGrad	X<sampler1DShadow>;*;C<float>;C<float>	glsl
+textureProjGrad	X<sampler2DShadow>;*;*;*	glsl
+textureProjGradOffset	X<Sampler1D>;*;C<float>;C<float>;C<int>	glsl
+textureProjGradOffset	X<Sampler2D>;*;*;*;*	glsl
+textureProjGradOffset	X<Sampler3D>;*;*;*;*	glsl
+textureProjGradOffset	X<sampler1DShadow>;*;C<float>;C<float>;C<int>	glsl
+textureProjGradOffset	X<sampler2DShadow>;*;*;*;*	glsl
+textureProjLod	X<Sampler1D>;*;C<float>	glsl
+textureProjLod	X<Sampler2D>;*;C<float>	glsl
+textureProjLod	X<Sampler3D>;*;C<float>	glsl
+textureProjLod	X<sampler1DShadow>;*;C<float>	glsl
+textureProjLod	X<sampler2DShadow>;*;C<float>	glsl
+textureProjLodOffset	X<Sampler1D>;*;C<float>;C<int>	glsl
+textureProjLodOffset	X<Sampler2D>;*;C<float>;*	glsl
+textureProjLodOffset	X<Sampler3D>;*;C<float>;*	glsl
+textureProjLodOffset	X<sampler1DShadow>;*;C<float>;C<int>	glsl
+textureProjLodOffset	X<sampler2DShadow>;*;C<float>;*	glsl
+textureProjOffset	X<Sampler1D>;*;C<int>	glsl
+textureProjOffset	X<Sampler1D>;*;C<int>;C<float>	glsl
+textureProjOffset	X<Sampler2D>;*;*	glsl
+textureProjOffset	X<Sampler2D>;*;*;C<float>	glsl
+textureProjOffset	X<Sampler3D>;*;*	glsl
+textureProjOffset	X<Sampler3D>;*;*;C<float>	glsl
+textureProjOffset	X<sampler1DShadow>;*;C<int>	glsl
+textureProjOffset	X<sampler1DShadow>;*;C<int>;C<float>	glsl
+textureProjOffset	X<sampler2DShadow>;*;*	glsl
+textureProjOffset	X<sampler2DShadow>;*;*;C<float>	glsl
+textureQueryLevels	X<Sampler1D>	glsl
+textureQueryLevels	X<Sampler1DArray>	glsl
+textureQueryLevels	X<Sampler2D>	glsl
+textureQueryLevels	X<Sampler2DArray>	glsl
+textureQueryLevels	X<Sampler3D>	glsl
+textureQueryLevels	X<SamplerCube>	glsl
+textureQueryLevels	X<SamplerCubeArray>	glsl
+textureQueryLevels	X<sampler1DArrayShadow>	glsl
+textureQueryLevels	X<sampler1DShadow>	glsl
+textureQueryLevels	X<sampler2DArrayShadow>	glsl
+textureQueryLevels	X<sampler2DShadow>	glsl
+textureQueryLevels	X<samplerCubeArrayShadow>	glsl
+textureQueryLevels	X<samplerCubeShadow>	glsl
+textureQueryLod	X<_Texture>;*	glsl
+textureQueryLod	X<_Texture>;C<float>	glsl
+textureSamples	X<Sampler2DMS>	glsl
+textureSamples	X<Sampler2DMSArray>	glsl
+textureSize	X<Sampler1D>;C<int>	glsl
+textureSize	X<Sampler1DArray>;C<int>	glsl
+textureSize	X<Sampler2D>;C<int>	glsl
+textureSize	X<Sampler2DArray>;C<int>	glsl
+textureSize	X<Sampler2DMS>	glsl
+textureSize	X<Sampler2DMSArray>	glsl
+textureSize	X<Sampler2DRect>	glsl
+textureSize	X<Sampler3D>;C<int>	glsl
+textureSize	X<SamplerBuffer>	glsl
+textureSize	X<SamplerCube>;C<int>	glsl
+textureSize	X<SamplerCubeArray>;C<int>	glsl
+textureSize	X<sampler1DArrayShadow>;C<int>	glsl
+textureSize	X<sampler1DShadow>;C<int>	glsl
+textureSize	X<sampler2DArrayShadow>;C<int>	glsl
+textureSize	X<sampler2DRectShadow>	glsl
+textureSize	X<sampler2DShadow>;C<int>	glsl
+textureSize	X<samplerCubeArrayShadow>;C<int>	glsl
+textureSize	X<samplerCubeShadow>;C<int>	glsl
+traceRayEXT	*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<int>	glsl
+traceRayMotionNV	*;C<uint>;C<uint>;C<uint>;C<uint>;C<uint>;*;C<float>;*;C<float>;C<float>;C<int>	glsl
+transpose	M<N,M>:A:T
+transpose	M<N,M>:F:T
+transpose	M<N,M>:I:T
+trunc	M<N,M>:F:T
+trunc	S:F:T
+trunc	V<N>:F:T
+typeRequireChecks_atomic_using_Logical_CAS		glsl
+typeRequireChecks_atomic_using_MinMax		glsl
+typeRequireChecks_atomic_using_add		glsl
+typeRequireChecks_atomic_using_float0_tier		glsl
+typeRequireChecks_atomic_using_float1_tier		glsl
+typeRequireChecks_atomic_using_float2_tier		glsl
+typeRequireChecks_image_atomic_int64		glsl
+typeRequireChecks_image_atomic_tier1		glsl
+typeRequireChecks_image_atomic_tier2		glsl
+uaddCarry	*;*;&*	glsl
+uintBitsToFloat	*	glsl
+umulExtended	*;*;&*;&*	glsl
+unmodified	&*
+unpack16	C<int32_t>	glsl
+unpack16	C<uint32_t>	glsl
+unpack8	C<int16_t>	glsl
+unpack8	C<int32_t>	glsl
+unpack8	C<uint16_t>	glsl
+unpack8	C<uint32_t>	glsl
+unpackDouble2x32	C<double>	glsl
+unpackHalf2x16	C<uint>	glsl
+unpackHalf2x16ToFloat	C<uint>
+unpackHalf2x16ToHalf	C<uint>
+unpackInt4x8ToInt16	C<uint>
+unpackInt4x8ToInt32	C<uint>
+unpackSnorm2x16	C<uint>	glsl
+unpackSnorm2x16ToFloat	C<uint>
+unpackSnorm2x16ToHalf	C<uint>
+unpackSnorm4x8	*	glsl
+unpackSnorm4x8ToFloat	C<uint>
+unpackSnorm4x8ToHalf	C<uint>
+unpackUint4x8ToUint16	C<uint>
+unpackUint4x8ToUint32	C<uint>
+unpackUnorm2x16	C<uint>	glsl
+unpackUnorm2x16ToFloat	C<uint>
+unpackUnorm2x16ToHalf	C<uint>
+unpackUnorm4x8	*	glsl
+unpackUnorm4x8ToFloat	C<uint>
+unpackUnorm4x8ToHalf	C<uint>
+unpack_s8s16	*
+unpack_s8s32	*
+unpack_u8u16	*
+unpack_u8u32	*
+unused	&*
+updateDiff	&X<DifferentialPair>;*
+updatePair	&X<DifferentialPair>;*:C:T;*
+updatePrimal	&X<DifferentialPair>;*:C:T
+usesNativeSpirvDescriptorHandle	
+usubBorrow	*;*;&*	glsl
+workgroupUniformLoad	&*:N:T

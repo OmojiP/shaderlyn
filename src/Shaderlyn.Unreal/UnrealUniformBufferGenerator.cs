@@ -42,19 +42,22 @@ public static partial class UnrealUniformBufferGenerator
     /// シェーダーのファイルの仮想パスを、解析で解決できるかを判定する手続き。解決できない頂点ファクトリ (割り当てていないプラグインのもの) は、構成を切り替えるシンボルの値に入れない。
     /// <see langword="null"/> なら判定しない。
     /// </param>
+    /// <param name="shaderPlatform">解析するシェーダープラットフォームの名前。</param>
     /// <returns>書き出した結果。</returns>
     public static UnrealUniformBufferGeneration Generate(
         IEnumerable<string> sourceRoots,
         string outputDirectory,
         ImmutableDictionary<string, string>? platformSettings = null,
         ImmutableDictionary<string, string>? consoleVariableOverrides = null,
-        Func<string, bool>? shaderFileExists = null)
+        Func<string, bool>? shaderFileExists = null,
+        string shaderPlatform = UnrealShaderLanguageVersions.DefaultShaderPlatform)
     {
         ArgumentNullException.ThrowIfNull(sourceRoots);
         ArgumentNullException.ThrowIfNull(outputDirectory);
 
         ParsedSources parsed = Parse(sourceRoots);
         parsed.Classes.PlatformSettings = platformSettings;
+        parsed.Classes.ShaderPlatform = shaderPlatform;
         parsed.Classes.ConsoleVariableOverrides = consoleVariableOverrides;
         parsed.ShaderFileExists = shaderFileExists;
         return Write(parsed, outputDirectory);
@@ -65,15 +68,18 @@ public static partial class UnrealUniformBufferGenerator
     /// <param name="outputDirectory">書き出す先。</param>
     /// <param name="platformSettings">解析するシェーダープラットフォームの設定。</param>
     /// <param name="consoleVariableOverrides">ini に書かれたコンソール変数の値。</param>
+    /// <param name="shaderPlatform">解析するシェーダープラットフォームの名前。</param>
     /// <returns>書き出した結果。</returns>
     internal static UnrealUniformBufferGeneration GenerateFromTexts(
         IEnumerable<(string Path, string Text)> files,
         string outputDirectory,
         ImmutableDictionary<string, string>? platformSettings = null,
-        ImmutableDictionary<string, string>? consoleVariableOverrides = null)
+        ImmutableDictionary<string, string>? consoleVariableOverrides = null,
+        string shaderPlatform = UnrealShaderLanguageVersions.DefaultShaderPlatform)
     {
         ParsedSources parsed = new();
         parsed.Classes.PlatformSettings = platformSettings;
+        parsed.Classes.ShaderPlatform = shaderPlatform;
         parsed.Classes.ConsoleVariableOverrides = consoleVariableOverrides;
 
         foreach ((string path, string text) in files)
@@ -211,6 +217,10 @@ public static partial class UnrealUniformBufferGenerator
                 && !text.Contains("PermutationDomain", StringComparison.Ordinal)
                 && !text.Contains("enum class", StringComparison.Ordinal)
                 && !text.Contains("FStaticShaderPlatform", StringComparison.Ordinal)
+                && !text.Contains("AutoConsoleVariable", StringComparison.Ordinal)
+                && !UnrealShaderClasses.DeclaresShaderClass(text)
+                && !text.Contains("FTargetPlatformSettingsBase::", StringComparison.Ordinal)
+                && !text.Contains("FTargetPlatformBase::", StringComparison.Ordinal)
                 && !IsSharedShaderHeader(path))
             {
                 // ほかのファイルの列挙は、メンバーを 1 つずつマクロにするものがあるので、宣言だけを読む (DebugViewModeHelpers.h)。

@@ -105,10 +105,15 @@ ShaderProbePack で実測した 2022.3〜6.6 (10 プロジェクト、DX11 / DX1
 | キー      | 内容                                                                 |
 | --------- | -------------------------------------------------------------------- |
 | `compiler` | コンパイラ: `dxc` (既定) / `fxc`。`fxc` のときは `version` を使用せず、DXC のマクロも定義しません |
-| `version` | HLSL の言語のバージョン (DXC の `-HV`): `2016` / `2017` / `2018` / `2021` (既定)。DXC 1.8 は `2015` をコンパイルできないので受け付けません |
+| `version` | HLSL の言語のバージョン (DXC の `-HV`): `2016` / `2017` / `2018` / `2021` (既定) / `202x`。`202x` は DXC 1.10 の確定前の次のバージョンで、`__HLSL_VERSION` を 2029 として定義します。DXC 1.8 は `2015` をコンパイルできないので受け付けません |
+| `dxc` | DXC の場所。DXC のフォルダー・dxc の実行ファイル・dxcompiler のどれかを書きます。`--dxc-generate` が組み込みのヘッダを取り出す元にします。省略すると PATH の dxc を使用します |
+| `generated` | `--dxc-generate` で DXC の組み込みのヘッダを書き出したフォルダー。取り込みを探す場所の最後に加えます |
 | `enable-16bit-types` | 16 ビットの型を使用する (DXC の `-enable-16bit-types`)。`true` で `__HLSL_ENABLE_16_BIT=1` を定義します。既定は `false`。`compiler: fxc`、`version` が `2018` より前、`units:` の `target` がシェーダーモデル 6.2 より前のときは使用できず、`TOOL0003` を報告します (DXC が受け付けないため) |
+| `payload-qualifiers` | レイトレーシングのペイロードに `[raypayload]` とアクセス修飾子を必須にする (DXC の `-enable-payload-qualifiers`)。`false` は `-disable-payload-qualifiers` に当たります。省略すると、DXC と同じく、シェーダーモデル 6.7 以上で必須にします ([HL0402](../rules/HL0402.md)) |
+| `default-linkage` | ライブラリ (`lib_6_x`) の既定のリンケージ (DXC の `-default-linkage`): `internal` (既定) / `external`。`external` では、`export` を付けていない関数も外部へ公開するものとして検査します。`static`・`inline` の関数とテンプレートは除きます。`target` が `lib_6_x` そのものの場合は、DXC と同じく常に `external` です |
+| `backwards-compatibility` | 互換モード (DXC の `-Gec`、FXC の `/Gec`) でコンパイルする。`true` で、定数バッファの変数への書き込みを報告しません ([HL0505](../rules/HL0505.md))。既定は `false` |
 
-使用できる構文はコンパイラと HLSL のバージョンで決まります ([HL0003 の表](../rules/HL0003.md#環境による違い))。
+使用できる構文はコンパイラと HLSL のバージョンで決まります ([HL0003 の表](../rules/HL0003.md#対象の環境))。
 
 汎用の HLSL 環境は、DXC が定義するマクロ (`__HLSL_VERSION`、`__SHADER_TARGET_STAGE`、`__SHADER_TARGET_MAJOR`、
 `__SHADER_TARGET_MINOR`、`__SHADER_STAGE_PIXEL` などのステージの番号、`__hlsl_dx_compiler`) を定義します。
@@ -186,20 +191,28 @@ Slang のファイル (`.slang`) で使用する設定です。
 
 | キー | 内容 |
 | ---- | ---- |
-| `target` | コンパイル先。`spirv` / `glsl` / `hlsl` / `dxil` / `metal` / `wgsl` / `cuda` / `ptx` / `cpp` を指定します (slangc の `-target`) |
+| `target` | コンパイル先。`spirv` / `glsl` / `hlsl` / `dxil` / `metal` / `wgsl` / `cuda` / `ptx` / `cpp` / `torch` を指定します (slangc の `-target`) |
+| `version` | 言語のバージョン。`2018` / `2025` / `2026` / `202a` / `202b` / `202c` / `legacy` / `latest` を指定します (slangc の `-std`)。既定は `2018` です。`#language` を書いたファイルでは、その指定を優先します |
 | `unscoped-enums` | `true` の場合は、どの列挙型の列挙子も型の名前で修飾せずに書けるものとします (slangc の `-unscoped-enum`)。既定は `false` で、`[UnscopedEnum]` を付けた列挙型だけです |
+| `allow-glsl` | `true` の場合は、GLSL の関数・型・変数の名前 (`mix`・`vec3`・`gl_FragCoord` など) を、`import glsl;` と `#version` を書かないファイルでも使用できるものとします (slangc の `-allow-glsl` と `-lang glsl`)。既定は `false` で、その名前を [CF0310](../rules/CF0310.md) にします |
 | `experimental-features` | `true` の場合は、実験中のモジュール (`slang.neural`・`slang.numerics`・`slang.functional`・`experimental.workgraph`) を import できるものとします (slangc の `-experimental-feature`)。既定は `false` で、その import を [SG0362](../rules/SG0362.md) にします |
 | `generic-entry-points` | `true` の場合は、ジェネリックのエントリポイント (`void main<T>(…)`) を、型引数を決めるもの (slangc の `-specialize` か `-entry main<Foo>`、Slang の API の `specialize`) として通します。ファイル全体のジェネリックの仮引数 (`type_param`) の型引数も、同じく決めるものとします。既定は `false` で、型引数を決めない slangc と同じく [SG0358](../rules/SG0358.md) にします |
+| `capabilities` | コンパイル先に追加する能力の並び (slangc の `-capability`)。`spvDescriptorHeapEXT` と `spvBindlessTextureNV` を指定すると、`ResourceDescriptorHeap` の要素のうち、その能力では変換できないものを [SG0413](../rules/SG0413.md) にします。ほかの名前は、検査に影響しません |
 
 `target` を省略すると、GPU のコンパイル先 (SPIR-V や HLSL) とみなします。
 `cpp` / `cuda` / `ptx` を指定すると、GPU のコンパイル先でだけ誤りになる書き方 (`StructuredBuffer` に資源を含む構造体を格納するなど。[SG0404](../rules/SG0404.md)) を報告しません。`metal` も、`StructuredBuffer` に資源を含む構造体を格納することを報告しません (slangc と同じ)。
+`target` を指定すると、そのコンパイル先で使用できない組み込みの関数と型、`[require(…)]` の関数の使用も報告します ([SG0703](../rules/SG0703.md))。
 
 ```yaml
 slang:
   target: cuda          # slangc -target cuda でコンパイルする
+  version: 2026         # slangc -std 2026 でコンパイルする
   unscoped-enums: true  # slangc -unscoped-enum でコンパイルする
+  allow-glsl: true      # slangc -allow-glsl でコンパイルする
   experimental-features: true  # slangc -experimental-feature でコンパイルする
   generic-entry-points: true   # エントリポイントの型引数を slangc -specialize か Slang の API で決める
+  capabilities:                # slangc -capability spvDescriptorHeapEXT でコンパイルする
+    - spvDescriptorHeapEXT
 ```
 
 `[shader("…")]` を書かずに、slangc の `-entry` と `-stage` でエントリポイントを選ぶ場合は、[units](#units) に `entry` と `stage` を書きます。
@@ -215,7 +228,7 @@ units:
 ## unreal
 
 `environment: unreal` で使用する設定です。コンパイル単位と構成を切り替えるシンボル (パーミュテーション) は、汎用の HLSL と同じく `units:` と `symbols:` に書きます。
-コンパイラと言語のバージョンは `hlsl: compiler` / `hlsl: version` で変えられます (Unreal の既定は DXC の `2018`。Unreal Engine の実際のコンパイラは確認していません)。
+コンパイラと言語のバージョンは `hlsl: compiler` / `hlsl: version` で変えられます (Unreal の既定は DXC で、バージョンはエンジンの設定に従います)。
 
 | キー            | 内容                                                                                   |
 | --------------- | -------------------------------------------------------------------------------------- |
@@ -223,6 +236,7 @@ units:
 | `project`       | プロジェクトのフォルダー。`/Project` を `Shaders` の下に割り当てます。書かなければ、上のフォルダーの `.uproject` から探します |
 | `generated`     | `--unreal-generate` で C++ から作ったフォルダー。`/Engine/Generated` に割り当てます ([環境ごとの使用方法](environments/unreal.md#c-から生成されるファイルを作る)) |
 | `virtual-paths` | そのほかの仮想パスの割り当て (`/Plugin/MyPlugin: Plugins/MyPlugin/Shaders`)            |
+| `shader-platform` | 解析するシェーダープラットフォーム。`PCD3D_SM6` (PC の Direct3D 12。既定) か `VULKAN_SM6` (PC の Vulkan)。`[PCD3D_SM6, VULKAN_SM6]` のように複数を指定できます ([シェーダープラットフォーム](environments/unreal.md#シェーダープラットフォーム)) |
 | `permutations`  | `true` で、`generated` に生成したパーミュテーションの組を、構成を切り替えるシンボルにします (既定は `false`) |
 
 ```yaml
@@ -245,13 +259,15 @@ units:
 - ビルドのときにエンジンが生成するファイル (`/Engine/Generated/…`) は、`generated` が存在しなければ解決できません。その `#include` は誤りとして報告しませんが、
   中身 (uniform buffer などの宣言) が不明なため、宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など) は行いません (UE0001 / UE0002 で伝えます)。
   欠けているのが uniform buffer の宣言だけの場合は、呼び出しの引数の検査 (CF0401 / CF0402) は行います ([Unreal Engine「生成ファイルが存在しない場合」](environments/unreal.md#生成ファイルが存在しない場合))
-- シェーダーコンパイラが定義するマクロは、PC の Direct3D 12 を想定して `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` を定義します。
+- シェーダーコンパイラが定義するマクロは、`shader-platform` に合わせて定義します。Direct3D 12 では `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1`、
+  Vulkan では `COMPILER_VULKAN=1` / `COMPILER_HLSLCC=1` / `VULKAN_PROFILE_SM6=1` などです。
+  `shader-platform` を変更した場合は、`--unreal-generate` で `generated` を再生成してください。
   プロジェクトのプラットフォームと合わないときは `defines` で上書きしてください
 - パーミュテーションは、既定では C++ から読みません。`SHADER_PERMUTATION_BOOL` / `SHADER_PERMUTATION_INT` に合わせて `symbols:` に書いてください
 - `permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを、構成を切り替えるシンボルにします。
   生成のときは、値の組ごとに `ShouldCompilePermutation` / `RemapPermutation` / `ModifyCompilationEnvironment` を解析し、
   コンパイルされない組を除きます。組で値の変わる定義 (`SetDefine`) とフラグ (`CFLAG_AllowRealTypes` など) は、構成を切り替えるシンボルにして、同時には現れない値の組を記録します。
-  プラットフォームを問う関数は PC の Direct3D 12 (SM6) として答えます。解析できなかった式があれば、その組は除きません。
+  プラットフォームを問う関数は `shader-platform` のプラットフォームとして答えます。複数を指定した場合は、プラットフォームごとに生成します。解析できなかった式があれば、その組は除きません。
   エントリポイントとステージが同じでも、定義するものが違うクラスは別のコンパイル単位にします
 
 ## symbols

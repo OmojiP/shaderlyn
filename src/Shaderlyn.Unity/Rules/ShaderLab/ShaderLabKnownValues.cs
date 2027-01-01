@@ -26,7 +26,8 @@ internal static class ShaderLabKnownValues
         "One", "Zero",
         "SrcColor", "SrcAlpha", "DstColor", "DstAlpha",
         "OneMinusSrcColor", "OneMinusSrcAlpha", "OneMinusDstColor", "OneMinusDstAlpha",
-        "SrcAlphaSaturate");
+        "SrcAlphaSaturate",
+        "AppSrcAdd", "AppDstAdd", "ConstantColor", "OneMinusConstantColor", "ConstantAlpha", "OneMinusConstantAlpha");
 
     /// <summary>ブレンド演算として指定できる値。</summary>
     public static FrozenSet<string> BlendOperations { get; } = Set(

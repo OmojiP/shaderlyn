@@ -36,11 +36,29 @@ internal sealed partial class ShaderPreprocessor
 
     private void ProcessFile(SourceText text, NodeBuilder output)
     {
-        SourceReader reader = new(Lex(text));
+        SourceReader reader = new(Lex(text, out ImmutableArray<ShaderLexer.LexerDiagnostic> unclosed));
+        List<TextSpan>? outer = _skippedSpans;
+        _skippedSpans = unclosed.IsEmpty ? null : [];
         ProcessLines(reader, output, isInConditional: false);
+
+        // 通らない分岐の中の閉じていない引用符 (don't など) は、コンパイラが無視する。
+        foreach (ShaderLexer.LexerDiagnostic diagnostic in unclosed)
+        {
+            if (!_skippedSpans!.Any(s => s.Contains(diagnostic.Span.Start)))
+            {
+                Report(ShaderDescriptors.SyntaxError, Location.Create(text, diagnostic.Span), diagnostic.Message);
+            }
+        }
+
+        _skippedSpans = outer;
     }
 
-    private ImmutableArray<ShaderSyntaxToken> Lex(SourceText text)
+    /// <summary>閉じていない引用符を、通らない分岐の中でもエラーにするか。GLSL は <c>"</c> だけ、Unity は取り込んだファイルだけをエラーにする。</summary>
+    private bool RejectsUnclosedInSkippedCode(SourceText text, char quote)
+        => _options.UnityRules ? text != _root : _options.GlslRules && quote == '"';
+
+    /// <summary>字句解析し、問題を報告する。閉じていない引用符は、通らない分岐の中にあるかが決まるまで報告を待つ。</summary>
+    private ImmutableArray<ShaderSyntaxToken> Lex(SourceText text, out ImmutableArray<ShaderLexer.LexerDiagnostic> unclosed)
     {
         ImmutableArray<ShaderLexer.LexerDiagnostic> diagnostics;
         ImmutableArray<ShaderSyntaxToken> tokens;
@@ -59,8 +77,15 @@ internal sealed partial class ShaderPreprocessor
             }.Lex(out diagnostics);
         }
 
+        unclosed = diagnostics.IsEmpty ? [] : [.. diagnostics.Where(d => d.Quote is { } quote && !RejectsUnclosedInSkippedCode(text, quote))];
+
         foreach (ShaderLexer.LexerDiagnostic diagnostic in diagnostics)
         {
+            if (unclosed.Contains(diagnostic))
+            {
+                continue;
+            }
+
             Report(ShaderDescriptors.SyntaxError, Location.Create(text, diagnostic.Span), diagnostic.Message);
         }
 
@@ -101,6 +126,11 @@ internal sealed partial class ShaderPreprocessor
         if (SourceLines.NameAt(reader.Tokens, reader.Index) is not { } directive)
         {
             // 内容のない # だけの行。C では空指令として許される。
+            if (_options.Language?.UsesFxcDirectiveRules == true)
+            {
+                ReportError(reader.Tokens[reader.Index], "FXC は、# だけの行をエラーにします。");
+            }
+
             reader.Index++;
             return;
         }
@@ -114,7 +144,7 @@ internal sealed partial class ShaderPreprocessor
         reader.Index += 2;
         ImmutableArray<ShaderSyntaxToken> line = reader.TakeLine();
 
-        // 環境が受け付けない指令 (Unity の #line など)。
+        // 環境が受け付けない指令。
         if (_options.UnsupportedDirectives.Contains(name))
         {
             Report(ShaderDescriptors.UnsupportedDeclaration, directive.GetLocation(), $"#{name} 指令", _options.DescribeUnavailable());
@@ -179,11 +209,26 @@ internal sealed partial class ShaderPreprocessor
     {
         if (line is not [{ Kind: ShaderSyntaxKind.IdentifierToken } name, ..])
         {
-            ReportError(line.IsEmpty ? directive : line[0], "#define にはマクロ名が必要です。");
+            ReportInvalidName(directive, line);
             return;
         }
 
-        MacroDefinition definition = MacroDefinition.Parse(line, ReportError);
+        bool fxc = _options.UnityRules || _options.Language?.UsesFxcDirectiveRules == true;
+
+        if (fxc && !System.Text.Ascii.IsValid(name.Text))
+        {
+            ReportError(name, $"マクロ名 '{name.Text}' に使用できるのは、英数字と _ だけです。");
+            return;
+        }
+
+        if (name.Text == "defined" && !_options.UnityRules && !_options.GlslRules && _options.Language?.RejectsExtraDirectiveTokens != true)
+        {
+            ReportError(name, "'defined' はマクロ名に使用できません。");
+            return;
+        }
+
+        MacroDefinition definition = MacroDefinition.Parse(
+            line, ReportError, fxc ? $"{(_options.UnityRules ? "Unity のプリプロセッサ" : "FXC")} は、可変長のマクロに対応していません。" : null);
         CheckRedefinition(name, definition);
 
         if (IsInRootFile(name))
@@ -205,6 +250,9 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
+        Diagnostic? reported = null;
+        Presence redefined = Presence.Never;
+
         foreach (MacroChoice previous in _table.Lookup(name.Text, _path))
         {
             if (previous.Definition is not { IsSymbolValue: false } written
@@ -214,31 +262,75 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            SymbolCondition both = _space.ToCondition(_space.And(_path, previous.When));
+            Presence when = _space.And(_path, previous.When);
+            SymbolCondition both = _space.ToCondition(when);
+            bool isInRoot = IsInRootSource(name) && IsInRootSource(written.NameToken);
 
             // どの構成でも起きる再定義は、解析しているファイルの中で完結する場合だけ報告する。
-            if (both.IsAlways && !(IsInRootSource(name) && IsInRootSource(written.NameToken)))
+            if (both.IsAlways && !isInRoot)
             {
                 continue;
             }
 
-            Report(ShaderDescriptors.MacroRedefinition, name.GetLocation(),
+            reported ??= Diagnostic.Create(ShaderDescriptors.MacroRedefinition, name.GetLocation(),
                 $"マクロ '{name.Text}' を中身を変えて再定義しています"
                 + (both.IsAlways ? string.Empty : $" ({both} のとき)")
                 + "。#undef してから定義してください。");
-            return;
+
+            if (isInRoot)
+            {
+                _records.Diagnostics.Add(reported);
+                return;
+            }
+
+            redefined = _space.Or(redefined, when);
         }
+
+        if (reported is not null)
+        {
+            _records.Diagnostics.Add(reported);
+            _records.CrossFileRedefinitions.Add((name.Text, redefined, reported));
+        }
+    }
+
+    /// <summary>ファイルをまたぐ再定義のうち、分岐ごとの再定義を合わせるとどの構成でも起きるものの報告を除く。</summary>
+    /// <remarks>どの構成でも起きる再定義は、取り込んだファイルの定義を意図して差し替えるものとして扱う。</remarks>
+    private void RemoveUnconditionalRedefinitions()
+    {
+        HashSet<Diagnostic> removed = new(ReferenceEqualityComparer.Instance);
+
+        foreach (IGrouping<string, (string Name, Presence When, Diagnostic Diagnostic)> macro in _records.CrossFileRedefinitions.GroupBy(r => r.Name, StringComparer.Ordinal))
+        {
+            if (macro.Aggregate(Presence.Always, (rest, r) => _space.And(rest, r.When.Not())).Kind == PresenceKind.Never)
+            {
+                removed.UnionWith(macro.Select(r => r.Diagnostic));
+            }
+        }
+
+        _records.Diagnostics.RemoveAll(removed.Contains);
     }
 
     private void ProcessUndef(ShaderSyntaxToken directive, ImmutableArray<ShaderSyntaxToken> line)
     {
         if (line is not [{ Kind: ShaderSyntaxKind.IdentifierToken } name, ..])
         {
-            ReportError(line.IsEmpty ? directive : line[0], "#undef にはマクロ名が必要です。");
+            ReportInvalidName(directive, line);
             return;
         }
 
         _table.Set(name.Text, _path, null);
+    }
+
+    /// <summary><c>#define</c> と <c>#undef</c> の名前の誤りを報告する。Unity は、名前以外の記述を無視してコンパイルを続ける。</summary>
+    private void ReportInvalidName(ShaderSyntaxToken directive, ImmutableArray<ShaderSyntaxToken> line)
+    {
+        if (_options.UnityRules && !line.IsEmpty)
+        {
+            Report(ShaderDescriptors.ExtraTokensAfterConditionName, line[0].GetLocation(), $"#{directive.Text} にはマクロ名が必要です。この行は無視されます。");
+            return;
+        }
+
+        ReportError(line.IsEmpty ? directive : line[0], $"#{directive.Text} にはマクロ名が必要です。");
     }
 
     private void ProcessPragma(ImmutableArray<ShaderSyntaxToken> line)
@@ -289,6 +381,12 @@ internal sealed partial class ShaderPreprocessor
                 ReportError(directive, "#line の後には行番号が必要です。");
             }
 
+            return;
+        }
+
+        // Unity は、解釈できない記述を無視する。
+        if (_options.UnityRules)
+        {
             return;
         }
 

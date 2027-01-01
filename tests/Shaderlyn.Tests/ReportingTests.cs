@@ -77,7 +77,7 @@ public sealed class ReportingTests : IDisposable
 
         JsonElement result = run.GetProperty("results")[0];
         Assert.Equal("SL1021", result.GetProperty("ruleId").GetString());
-        Assert.Equal("warning", result.GetProperty("level").GetString());
+        Assert.Equal("error", result.GetProperty("level").GetString());
 
         JsonElement region = result.GetProperty("locations")[0]
             .GetProperty("physicalLocation").GetProperty("region");
@@ -163,7 +163,7 @@ public sealed class ReportingTests : IDisposable
     {
         string output = await RunAsync("--format", "github");
 
-        Assert.Contains("::warning file=Assets/Shaders/Broken.shader,", output, StringComparison.Ordinal);
+        Assert.Contains("::error file=Assets/Shaders/Broken.shader,", output, StringComparison.Ordinal);
         Assert.Contains("line=7,", output, StringComparison.Ordinal);
         Assert.Contains("::SL1021:", output, StringComparison.Ordinal);
     }
@@ -193,11 +193,11 @@ public sealed class ReportingTests : IDisposable
         JsonElement root = document.RootElement;
 
         Assert.Equal(1, root.GetProperty("summary").GetProperty("analyzedFiles").GetInt32());
-        Assert.Equal(1, root.GetProperty("summary").GetProperty("warnings").GetInt32());
+        Assert.Equal(1, root.GetProperty("summary").GetProperty("errors").GetInt32());
 
         JsonElement diagnostic = root.GetProperty("diagnostics")[0];
         Assert.Equal("SL1021", diagnostic.GetProperty("id").GetString());
-        Assert.Equal("warning", diagnostic.GetProperty("severity").GetString());
+        Assert.Equal("error", diagnostic.GetProperty("severity").GetString());
         Assert.Equal("Assets/Shaders/Broken.shader", diagnostic.GetProperty("file").GetString());
         Assert.Equal(7, diagnostic.GetProperty("line").GetInt32());
     }
@@ -242,7 +242,7 @@ public sealed class ReportingTests : IDisposable
         string annotations = await RunAsync("--format", "sarif", "--output", sarifPath, "--annotate");
 
         // 標準出力にはワークフローコマンドだけが出る。
-        Assert.StartsWith("::warning ", annotations, StringComparison.Ordinal);
+        Assert.StartsWith("::error ", annotations, StringComparison.Ordinal);
         Assert.DoesNotContain("\"$schema\"", annotations, StringComparison.Ordinal);
 
         // SARIF はファイルへ書かれている。
@@ -674,7 +674,7 @@ public sealed class ReportingTests : IDisposable
     public async Task GitHub形式に対しては注釈を重ねて出さない()
     {
         string output = await RunAsync("--format", "github", "--annotate");
-        Assert.Single(output.Split("::warning ", StringSplitOptions.None)[1..]);
+        Assert.Single(output.Split("::error ", StringSplitOptions.None)[1..]);
     }
 
     [Theory]

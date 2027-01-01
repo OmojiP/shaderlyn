@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -84,6 +85,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                                               && body.OpenBrace.Span.Start < token.Span.Start && token.Span.Start < body.CloseBrace.Span.Start);
 
             // 関数の、制約の無いジェネリックの型の仮引数 (<T> の T。where で制約を足したものは除く)。
+            // 型の仮引数の唯一の制約が、このファイルで宣言した基底のないインターフェイスの場合、その名前。
             HashSet<string> UnconstrainedAt(ShaderSyntaxToken token)
             {
                 HashSet<string> names = new(StringComparer.Ordinal);
@@ -151,7 +153,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 return false;
             }
 
-            CheckTokens(tokens, kinds, VariablesAt, UnconstrainedAt, (a, b) => Derives(a, b) || Derives(b, a), DeclarationSyntaxAnalyzer.IsSlang2026(root), Report, ReportFix);
+            CheckTokens(tokens, kinds, VariablesAt, UnconstrainedAt, (a, b) => Derives(a, b) || Derives(b, a), SlangLanguageVersion.Of(compilation, root) >= 2026, Report, ReportFix);
             // extension で足されうる型と、既定の実装を足されうるインターフェイスの名前 (extension NAME)。
             HashSet<string> extended = new(StringComparer.Ordinal);
 
@@ -170,28 +172,6 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
             CheckInterfaceMembers(tokens, Report);
             CheckCycles(types, Report);
             CheckReadOnlyProperties(tokens, types, Report);
-
-            // a + b (制約の無いジェネリックの型の値どうしの組み込みの演算子。E39999)
-            for (int i = 1; i + 2 < tokens.Length; i++)
-            {
-                if (tokens[i].Kind is not (ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken or ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken)
-                    || tokens[i - 1].Kind != ShaderSyntaxKind.IdentifierToken || tokens[i + 1].Kind != ShaderSyntaxKind.IdentifierToken
-                    || (i > 1 && tokens[i - 2].Kind is ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken)
-                    || tokens[i + 2].Kind is ShaderSyntaxKind.DotToken or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.OpenBracketToken or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.ColonColonToken
-                    || UnconstrainedAt(tokens[i]) is not { Count: > 0 } unconstrained || VariablesAt(tokens[i]) is not { } variables)
-                {
-                    continue;
-                }
-
-                string? left = variables.GetValueOrDefault(tokens[i - 1].Text);
-                string? right = variables.GetValueOrDefault(tokens[i + 1].Text);
-
-                if (left is not null && right is not null && unconstrained.Contains(left) && left == right)
-                {
-                    Report(SlangRuleDescriptors.WrongOperandTypes, tokens[i],
-                        $"制約が存在しないジェネリックの型 {left} の値に、{tokens[i].Text} は使用できません。{left} に IArithmetic などの制約を付けてください。");
-                }
-            }
         }
     }
 
@@ -219,6 +199,15 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 .Where(f => !f.ModifierTokens.Any(t => t.Text is "static" or "const") && !f.Type.IsPointer && f.Type.QualifierTokens.IsDefaultOrEmpty && f.Type.NestedTypeTokens.IsDefaultOrEmpty)
                 .Select(f => f.Type.NameToken.Text)
                 .Where(n => byName.TryGetValue(n, out StructDeclarationSyntax? target) && target is { Keyword.Text: "struct" })];
+
+            // __packBranch(P, A, S<P>) は、渡された型引数の並びをそのまま使うため、何度展開しても終わらない。
+            if (!type.GenericParameterTokens.IsDefaultOrEmpty && string.Concat(SlangGenericNames.Of(type.GenericParameterTokens).Select((p, i) => (i == 0 ? "" : ",") + p)) is var own
+                && type.Members.SelectMany(m => m.DescendantTokens()).Any(t => t.Text == "__packBranch")
+                && string.Concat(type.Members.SelectMany(m => m.DescendantTokens()).Select(t => t.Text)) is var text && text.Contains("__packBranch(", StringComparison.Ordinal)
+                && text[text.IndexOf("__packBranch(", StringComparison.Ordinal)..].Split(';')[0].Contains($"{name}<{own}>", StringComparison.Ordinal))
+            {
+                edges[name].Add(name);
+            }
         }
 
         foreach ((string start, StructDeclarationSyntax? type) in byName)
@@ -382,7 +371,9 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
             // __subscript(int x) { … } (-> で戻り値の型を書いていない)。
             if (token.Text == "__subscript" && next?.Kind == ShaderSyntaxKind.OpenParenToken
                 && Matching(tokens, i + 1) is { } close && close + 1 < tokens.Length
-                && tokens[close + 1].Kind == ShaderSyntaxKind.OpenBraceToken)
+                && tokens[close + 1].Kind == ShaderSyntaxKind.OpenBraceToken
+                // int __subscript() { … } は、__subscript という名前のメソッド。
+                && !(i > 0 && (tokens[i - 1].Kind == ShaderSyntaxKind.GreaterThanToken || (tokens[i - 1].Kind == ShaderSyntaxKind.IdentifierToken && !Shaderlyn.Slang.Parsing.SlangKeywords.IsDeclarationModifier(tokens[i - 1].Text)))))
             {
                 report(SlangRuleDescriptors.AccessorForm, token, "__subscript には、-> で戻り値の型を書いてください (__subscript(int i) -> float)。");
             }
@@ -636,7 +627,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         bool module = tokens.Select((t, i) => (t, i)).Any(x => x.t.Text == "module" && x.i + 2 < tokens.Length && tokens[x.i + 1].Kind == ShaderSyntaxKind.IdentifierToken
                                                                 && tokens[x.i + 2].Kind == ShaderSyntaxKind.SemicolonToken);
 
-        if (!module && !root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads")))
+        if (!module && !root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads"))))
         {
             return;
         }
@@ -1053,6 +1044,21 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
             .Where(g => g.Count() == 1)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
+        // 要件の仮引数の値を、実装の仮引数に渡せないことが型から分かるか。渡せない場合、slangc は既定の実装を置き換えるメソッドとして扱わない。
+        bool HaveUnrelatedTypes(FunctionDeclarationSyntax requirement, FunctionDeclarationSyntax method)
+            => requirement.ParameterList.Zip(method.ParameterList).Any(p =>
+            {
+                (string from, string to) = (p.First.Type.Name, p.Second.Type.Name);
+                bool fromNumeric = HlslTypeSystem.Instance.TryDescribeNumeric(from, out ShaderNumericShape a);
+                bool toNumeric = HlslTypeSystem.Instance.TryDescribeNumeric(to, out ShaderNumericShape b);
+
+                return fromNumeric && toNumeric
+                    ? a.Kind != ShaderNumericKind.Scalar && (a.Rows, a.Columns) != (b.Rows, b.Columns)
+                    : from != to && (fromNumeric || IsStruct(from)) && (toNumeric || IsStruct(to));
+            });
+
+        bool IsStruct(string name) => types.Any(t => t.Keyword.Text == "struct" && t.NameToken?.Text == name);
+
         foreach (StructDeclarationSyntax type in types)
         {
             if (type.Keyword.Text is not ("struct" or "class") || type.ColonToken is null)
@@ -1093,30 +1099,9 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
             // 継承の並びのどこかで本体を書いた (既定の実装のある) 要件は、満たしている。
             HashSet<string> implemented = [.. required.Where(r => r.Body is not null).Select(r => r.Name)];
             required = [.. required.Where(r => r.Body is not null || !implemented.Contains(r.Name))];
-            List<StructDeclarationSyntax> direct = bases;
             bases = all;
 
-            // 継承したインターフェイスの要件が無いときは、slangc と同じく、そのインターフェイスを継承の並びに書いた位置で伝える。
-            ShaderSyntaxToken MissingAt(FunctionDeclarationSyntax requirement)
-            {
-                if (requirement.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is not { NameToken: { } ownerName } owner || direct.Contains(owner))
-                {
-                    return type.NameToken!;
-                }
-
-                foreach (StructDeclarationSyntax inheritor in all)
-                {
-                    if (inheritor.DescendantTokens().TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken).SkipWhile(t => t.Kind != ShaderSyntaxKind.ColonToken)
-                        .FirstOrDefault(t => t.Text == ownerName.Text) is { } written)
-                    {
-                        return written;
-                    }
-                }
-
-                return type.NameToken!;
-            }
-
-            // インターフェイスの要件 (本体の無いメソッド) を、型が持っているか (E38100)。持っていれば、[mutating] と static が合うか (E38105)。
+            // インターフェイスの要件 (本体の無いメソッド) と、[mutating] と static が合うか (E38105)。要件の有無と型は SlangRequirementAnalyzer が検査する。
             // extension で足されうる型とインターフェイス、ジェネリックのインターフェイスは見ない。
             // どの型にも当たる extension (extension<T : IBar> T { … }) は、その制約に適合しうる型にだけ足しうる。
             if (!(extended.Contains("*") && model.MethodExtensionsMayApply(type.NameToken!.Text)) && !extended.Contains(type.NameToken!.Text) && type.Keyword.Text is "struct" or "class"
@@ -1127,12 +1112,6 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 foreach (FunctionDeclarationSyntax requirement in required.Where(r => r.Body is null && r.Name != "__init"))
                 {
                     FunctionDeclarationSyntax[] candidates = [.. own.Where(m => m.Name == requirement.Name)];
-
-                    if (candidates.Length == 0)
-                    {
-                        report(SlangRuleDescriptors.InterfaceRequirement, MissingAt(requirement), $"{type.Name} に、インターフェイスの要件 '{requirement.Name}' がありません。");
-                        continue;
-                    }
 
                     if (candidates.FirstOrDefault(c => c.ParameterList.Count() == requirement.ParameterList.Count()) is not { } implementation || candidates.Length > 1)
                     {
@@ -1146,10 +1125,14 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                     {
                         report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken, $"インターフェイスの要件 '{requirement.Name}' は [mutating] でないので、[mutating] のメソッドで満たせません。");
                     }
-                    else if (Static(implementation) != Static(requirement))
+                    else if (Static(requirement) && !Static(implementation))
+                    {
+                        report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken, $"インターフェイスの要件 '{requirement.Name}' は static なので、static でないメソッドで満たせません。");
+                    }
+                    else if (MismatchedDirection(requirement, implementation) is { } mismatched)
                     {
                         report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken,
-                            Static(requirement) ? $"インターフェイスの要件 '{requirement.Name}' は static なので、static でないメソッドで満たせません。" : $"インターフェイスの要件 '{requirement.Name}' は static でないので、static のメソッドで満たせません。");
+                            $"仮引数 '{mismatched.Name}' の in・out・inout が、インターフェイスの要件 '{requirement.Name}' と一致しません。");
                     }
                     else if (Signature(tokens, implementation) is { } actual && Signature(tokens, requirement) is { } expected)
                     {
@@ -1182,7 +1165,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 {
                     report(SlangRuleDescriptors.InheritanceAndOverride, method.NameToken, $"override の '{method.Name}' に当たるメソッド (同じ名前と仮引数の数) が、基底にありません。");
                 }
-                else if (!marked && required.Any(r => r.Name == method.Name && r.Body is not null && r.ParameterList.Count() == count))
+                else if (!marked && required.Any(r => r.Name == method.Name && r.Body is not null && r.ParameterList.Count() == count && MismatchedDirection(r, method) is null && !HaveUnrelatedTypes(r, method)))
                 {
                     // 戻り値の型 (その修飾子を含む) の前に書く。関数の修飾子 (public など) の後ろになる。
                     ShaderSyntaxToken returnType = method.ReturnType.ModifierTokens.FirstOrDefault() ?? method.ReturnType.NameToken;
@@ -1190,6 +1173,23 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                         TokenFixes.InsertBefore(returnType, "override ", "override を付ける"));
                 }
             }
+        }
+    }
+
+
+    /// <summary>要件の仮引数と、値を渡す方向が一致しない仮引数。<c>inout</c> の要件は、どの方向の仮引数でも満たせる。</summary>
+    private static ParameterSyntax? MismatchedDirection(FunctionDeclarationSyntax requirement, FunctionDeclarationSyntax implementation)
+    {
+        return requirement.ParameterList.Zip(implementation.ParameterList)
+            .FirstOrDefault(p => (Direction(p.First), Direction(p.Second)) is ("in", "out" or "inout") or ("out", "in" or "inout")).Second;
+
+        static string? Direction(ParameterSyntax parameter)
+        {
+            string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
+            return modifiers.Any(m => m is "ref" or "__ref" or "__constref" or "constref" or "borrow" or "each" or "expand") ? null
+                : modifiers.Contains("inout") || (modifiers.Contains("in") && modifiers.Contains("out")) ? "inout"
+                : modifiers.Contains("out") ? "out"
+                : "in";
         }
     }
 

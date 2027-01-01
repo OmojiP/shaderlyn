@@ -35,6 +35,33 @@ internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.DeclarationNotAllowed];
 
+    /// <summary>構文木に残らない部分 (<c>where</c> の制約、<c>attribute_syntax</c>、<c>semantic</c> の <c>get</c>・<c>set</c>) か。</summary>
+    private static bool IsInSkippedPart(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+    {
+        if (index >= 5 && tokens[index - 2].Text is "get" or "set")
+        {
+            for (int i = index - 3; i >= 2; i--)
+            {
+                if (tokens[i].Kind == ShaderSyntaxKind.OpenBraceToken)
+                {
+                    return tokens[i - 2].Text == "semantic";
+                }
+            }
+
+            return false;
+        }
+
+        for (int i = index - 1; i >= 0 && tokens[i].Kind is not (ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.SemicolonToken); i--)
+        {
+            if (tokens[i].Text is "where" or "attribute_syntax")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
@@ -47,6 +74,17 @@ internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
+            // where の制約・attribute_syntax・semantic の中のトークンは、構文木に残らない。
+            ImmutableArray<ShaderSyntaxToken> written = program.Tree.PreprocessResult.Tokens;
+
+            for (int i = 1; i < written.Length; i++)
+            {
+                if (written[i].Text == "struct" && written[i - 1].Kind is ShaderSyntaxKind.ColonToken or ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.OpenParenToken && IsInSkippedPart(written, i))
+                {
+                    Report(written[i], "型を書く位置に構造体を定義することはできません。構造体を先に宣言してから、その名前を書いてください。");
+                }
+            }
+
             // 構文解析が合成したトークン (__init の前の void など。幅が 0) は、書いたものではないので除く。
             ShaderSyntaxToken[] tokens = [.. program.Tree.Root.DescendantTokens().Where(t => !t.IsMissing && t.Span.Length > 0)];
 

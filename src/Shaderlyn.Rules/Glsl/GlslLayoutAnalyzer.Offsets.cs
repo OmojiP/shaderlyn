@@ -11,10 +11,10 @@ namespace Shaderlyn.Rules.Glsl;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 書いた <c>offset</c> はメンバーの型の揃えの倍数でなければならず、SPIR-V を作らないときは前のメンバーの範囲に重なってはならない。
+/// 書いた <c>offset</c> はメンバーの型のアラインメントの倍数でなければならず、SPIR-V を作らないときは前のメンバーの範囲に重なってはならない。
 /// </para>
 /// <para>
-/// 型の大きさと揃えが分からないメンバー (大きさを式で書いた配列、行の順の行列、分からない型など) があれば、そこから後ろは見ない。
+/// 型の大きさとアラインメントが分からないメンバー (大きさを式で書いた配列、行の順の行列、分からない型など) があれば、そこから後ろは見ない。
 /// scalar のパッキングも見ない。
 /// </para>
 /// </remarks>
@@ -56,7 +56,7 @@ internal sealed partial class GlslLayoutAnalyzer
                         if (offset % alignment != 0)
                         {
                             Invalid(GlslRuleDescriptors.InvalidLayoutValue, declarator.NameToken,
-                                $"offset {offset.ToString(CultureInfo.InvariantCulture)} は、メンバーの揃え {alignment.ToString(CultureInfo.InvariantCulture)} の倍数でなければなりません。");
+                                $"offset {offset.ToString(CultureInfo.InvariantCulture)} は、メンバーのアラインメント {alignment.ToString(CultureInfo.InvariantCulture)} の倍数でなければなりません。");
                         }
 
                         if (_r.SpirvVersion == 0)
@@ -85,7 +85,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>std140 / std430 の型の揃えと大きさ (getBaseAlignment)。分からなければ <see langword="null"/>。</summary>
+        /// <summary>std140 / std430 の型のアラインメントと大きさ (getBaseAlignment)。分からなければ <see langword="null"/>。</summary>
         private (int Alignment, long Size)? BaseLayout(string typeName, VariableDeclaratorSyntax? declarator, bool std140, int depth)
         {
             if (depth > 8)
@@ -150,7 +150,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return maxAlignment == 0 ? null : (maxAlignment, RoundUp(size, maxAlignment));
         }
 
-        /// <summary>列の順の行列 (列ベクトルの配列) の揃えと大きさ。</summary>
+        /// <summary>列の順の行列 (列ベクトルの配列) のアラインメントと大きさ。</summary>
         private static (int Alignment, long Size)? MatrixLayout(int scalar, ShaderNumericShape shape, bool std140)
         {
             // 列ベクトルの成分の数は行の数。GLSL の matCxR は C 列 R 行。

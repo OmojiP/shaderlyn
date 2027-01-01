@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Semantics.Symbols;
@@ -75,6 +76,9 @@ public sealed class ExpressionTypeEvaluator
     /// <summary>typedef の別名から、元の型の名前への対応。</summary>
     public FrozenDictionary<string, string> TypeAliases { get; init; } = FrozenDictionary<string, string>.Empty;
 
+    /// <summary>HLSL の多重定義を選ぶコンパイラ。どれでも戻り値の型が同じ場合だけ、呼び出しの型を決める。</summary>
+    internal ImmutableArray<HlslDialect> Dialects { get; init; } = [HlslDialect.Fxc];
+
     /// <summary>構造体の名前から、そのメソッドと多重定義した演算子 (<c>Get</c> / <c>operator+</c>) の宣言への対応 (HLSL 2021)。継承した基底のものを含む。</summary>
     internal FrozenDictionary<string, FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>> StructFunctions { get; init; }
         = FrozenDictionary<string, FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>>.Empty;
@@ -113,13 +117,34 @@ public sealed class ExpressionTypeEvaluator
     internal FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>> TemplateFunctions { get; init; }
         = FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>>.Empty;
 
+    /// <summary>式が配列の変数か、配列のフィールドであるか。</summary>
+    internal bool IsArray(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => IsArray(parenthesized.Expression),
+        _ => ResolveArray(expression) is not null,
+    };
+
     /// <summary>式の型名を求める。</summary>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     public string? Evaluate(ExpressionSyntax? expression)
     {
-        string? type = EvaluateCore(expression);
-        return type is not null && UnknownTypeNames.Contains(type) ? null : type;
+        if (expression is null)
+        {
+            return null;
+        }
+
+        if (!_evaluated.TryGetValue(expression, out string? type))
+        {
+            type = EvaluateCore(expression);
+            type = type is not null && UnknownTypeNames.Contains(type) ? null : type;
+            _evaluated[expression] = type;
+        }
+
+        return type;
     }
+
+    /// <summary><see cref="Evaluate"/> の結果。多くのルールが同じ式の型を求め、大きな式は部分式ごとにも求める。</summary>
+    private readonly Dictionary<ExpressionSyntax, string?> _evaluated = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>式の型名を求める。型引数による絞り込みの前の値。</summary>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -129,7 +154,7 @@ public sealed class ExpressionTypeEvaluator
 
         // 変換先が書かれている。パーサーが優先順位を解決済みなので、
         // (half)x * y の型を half と誤って主張することはない。
-        CastExpressionSyntax cast => cast.Type.Name,
+        CastExpressionSyntax cast => cast.Type.ArrayRanks.IsEmpty ? cast.Type.Name : null,
 
         LiteralExpressionSyntax literal => TypeSystem.GetLiteralTypeName(literal.Token),
         InvocationExpressionSyntax invocation => EvaluateInvocation(invocation),
@@ -137,14 +162,14 @@ public sealed class ExpressionTypeEvaluator
         MemberAccessExpressionSyntax member => EvaluateSwizzle(member),
         ElementAccessExpressionSyntax element => EvaluateElementAccess(element),
         BinaryExpressionSyntax binary => EvaluateBinary(binary),
-        ConditionalExpressionSyntax conditional => Combine(conditional.WhenTrue, conditional.WhenFalse),
+        ConditionalExpressionSyntax conditional => EvaluateSelection(conditional),
 
         // 代入の値は、代入した後の代入先である。a = b = 0 の b = 0 は b の型になる。
         AssignmentExpressionSyntax assignment => Evaluate(assignment.Left),
 
-        // 符号の反転は型を変えない。
-        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken }
-            unary => Evaluate(unary.Operand),
+        // 符号の反転は、数値の型を変えない。構造体では、多重定義した演算子が別の型を返す場合がある。
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken } unary
+            => EvaluateStep(unary.Operand),
 
         // 論理否定は成分ごとに bool を返す。
         PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.ExclamationToken }
@@ -188,10 +213,15 @@ public sealed class ExpressionTypeEvaluator
             return EvaluateTemplateCall(candidates, invocation);
         }
 
-        // ほかの型引数を書いた呼び出し (buffer.Load<float4>(i)) の型は主張しない。
+        // ほかの型引数を書いた呼び出しの型は、ByteAddressBuffer の Load<float4>(i) と Load<S>(i) だけを主張する。
         if (invocation.HasTypeArguments)
         {
-            return null;
+            return TypeSystem is HlslTypeSystem
+                && invocation is { Target: MemberAccessExpressionSyntax { Name: "Load", Target: IdentifierExpressionSyntax buffer }, TypeArgumentTokens: [{ Kind: ShaderSyntaxKind.IdentifierToken, Text: var loaded }] }
+                && _resolve(buffer) is { IsArray: false, TypeName: "ByteAddressBuffer" or "RWByteAddressBuffer" }
+                && (TypeSystem.TryDescribeNumeric(loaded, out _) || (_structFields.ContainsKey(loaded) && !TemplateStructs.ContainsKey(loaded) && !UnknownTypeNames.Contains(loaded)))
+                    ? loaded
+                    : null;
         }
 
         int count = invocation.ArgumentExpressions.Count();
@@ -206,7 +236,7 @@ public sealed class ExpressionTypeEvaluator
             // 構造体のメソッド (s.Get()、HLSL 2021)。
             if (StructFunctions.Count > 0
                 && access.DotToken.Kind == ShaderSyntaxKind.DotToken
-                && AsStruct(Evaluate(access.Target)) is { } receiver)
+                && AsStruct(EvaluateReceiver(access.Target)) is { } receiver)
             {
                 return EvaluateStructCall(receiver, access.Name, count, access.Target);
             }
@@ -215,6 +245,27 @@ public sealed class ExpressionTypeEvaluator
             if (TypeSystem.HasLengthMethod && access.Name == "length" && count == 0)
             {
                 return "int";
+            }
+
+            // ワークグラフのノードのレコード (input.Get())。
+            if (TypeSystem is HlslTypeSystem && access is { Name: "Get" or "Count", Target: IdentifierExpressionSyntax receiverName }
+                && _resolve(receiverName) is { IsArray: false } record
+                && HlslNodeObjects.Find(record.TypeName) is { } node && node.Methods.ContainsKey(access.Name))
+            {
+                return access.Name == "Count" ? "uint" : record.TemplateArgument;
+            }
+
+            // レイトレーシングの型 (query.CommittedRayT()・hit.IsMiss()・dx::HitObject::MakeNop())。
+            if (TypeSystem is HlslTypeSystem && EvaluateRayObjectMethod(access) is { } returned)
+            {
+                return returned == "void" ? null : returned;
+            }
+
+            // ByteAddressBuffer の Load・Load2・Load3・Load4。
+            if (TypeSystem is HlslTypeSystem or SlangTypeSystem && access is { Name: "Load" or "Load2" or "Load3" or "Load4", Target: IdentifierExpressionSyntax bytes }
+                && _resolve(bytes) is { IsArray: false, TypeName: "ByteAddressBuffer" or "RWByteAddressBuffer" })
+            {
+                return "uint" + access.Name["Load".Length..];
             }
 
             // tex.Sample(...) のように、呼び出しの対象がメンバーの場合。
@@ -248,7 +299,7 @@ public sealed class ExpressionTypeEvaluator
             return EvaluateStructCall(callable, "operator()", count, callee);
         }
 
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
         if (_functionOverrides?.TryGetValue(name, out ImmutableArray<FunctionSignature> visible) == true)
         {
@@ -339,6 +390,12 @@ public sealed class ExpressionTypeEvaluator
     /// </remarks>
     private string? ResolveReturnType(ImmutableArray<FunctionSignature> signatures, ImmutableArray<ExpressionSyntax> arguments)
     {
+        // HLSL の配列を返す関数 (float f()[2])。配列の型は表せない。
+        if (TypeSystem is HlslTypeSystem && signatures.Any(s => s.Declaration is { ReturnType.ArrayRanks.IsEmpty: false }))
+        {
+            return null;
+        }
+
         int argumentCount = arguments.Length;
         string? resolved = null;
         bool divided = false;
@@ -401,7 +458,7 @@ public sealed class ExpressionTypeEvaluator
                 continue;
             }
 
-            ImmutableArray<ParameterSyntax> parameters = [.. declaration.ParameterList];
+            ImmutableArray<ParameterSyntax> parameters = declaration.ParameterArray;
             bool exact = true;
 
             for (int i = 0; i < arguments.Length && exact; i++)
@@ -458,9 +515,9 @@ public sealed class ExpressionTypeEvaluator
     /// <summary>実引数 1 つを仮引数へ渡すときの変換。</summary>
     /// <param name="Shape">成分の形の変換。</param>
     /// <param name="Source">実引数の基底型。</param>
-    /// <param name="IsLiteral">実引数が、接尾辞のない数値だけの式か。</param>
     /// <param name="Target">仮引数の基底型。</param>
-    private readonly record struct ArgumentConversion(ShapeConversion Shape, string Source, bool IsLiteral, string Target)
+    /// <param name="Costs">HLSL の、コンパイラごとの変換の費用。ほかの言語では空。</param>
+    private readonly record struct ArgumentConversion(ShapeConversion Shape, string Source, string Target, ulong?[] Costs)
     {
         /// <summary>基底型どうしの優先順位を使用せずに比較するときの順位。小さいほど優先される。</summary>
         public int Rank => Shape == ShapeConversion.Same && Source != Target ? 1 : (int)Shape * 2;
@@ -503,12 +560,17 @@ public sealed class ExpressionTypeEvaluator
             conversions[i] = new ArgumentConversion(
                 sameShape ? ShapeConversion.Same : argument.Kind == ShaderNumericKind.Scalar ? ShapeConversion.Splat : ShapeConversion.Truncation,
                 argument.BaseName,
-                IsUntypedLiteral(arguments[i]),
-                target.BaseName);
+                target.BaseName,
+                TypeSystem is HlslTypeSystem ? DescribeCosts(argument, IsUntypedLiteral(arguments[i]), target, CallCompatibility.DirectionOf(parameter)) : []);
         }
 
         return conversions;
     }
+
+    private ulong?[] DescribeCosts(ShaderNumericShape argument, bool isLiteral, ShaderNumericShape target, string direction)
+        => [.. Dialects.Select(d =>
+            (direction == "out" ? 0 : HlslOverloadCost.Of(argument, isLiteral, target, d))
+            + (direction.Length == 0 ? 0 : HlslOverloadCost.Of(target, isLiteral: false, argument, d)))];
 
     /// <summary>接尾辞のない数値だけで書いた式か (<c>2.2</c>・<c>-1</c>・<c>1.0 / 2.2</c>)。</summary>
     /// <remarks>FXC と DXC は、こうした式の型を、渡す先に合わせて決める。</remarks>
@@ -526,6 +588,11 @@ public sealed class ExpressionTypeEvaluator
     /// <returns>残った候補がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
     private string? ResolveByConversions(List<(string ReturnType, ArgumentConversion[] Conversions)> viable)
     {
+        if (TypeSystem is HlslTypeSystem)
+        {
+            return ResolveByCosts(viable);
+        }
+
         string? resolved = null;
 
         foreach ((string returnType, ArgumentConversion[] conversions) in viable)
@@ -546,6 +613,23 @@ public sealed class ExpressionTypeEvaluator
         return resolved;
     }
 
+    /// <summary>HLSL の変換の費用で候補を選び、戻り値の型を決める。</summary>
+    private string? ResolveByCosts(List<(string ReturnType, ArgumentConversion[] Conversions)> viable)
+    {
+        HashSet<string> selected = new(StringComparer.Ordinal);
+
+        for (int d = 0; d < Dialects.Length; d++)
+        {
+            ulong?[] costs = [.. viable.Select(v => v.Conversions.Aggregate((ulong?)0, (sum, c) => sum + c.Costs[d]))];
+
+            // 費用の不明な型があっても、候補の戻り値がすべて同じ型なら決められる。
+            ulong? least = costs.Contains(null) ? null : costs.Min();
+            selected.UnionWith(viable.Where((_, i) => least is null || costs[i] == least).Select(v => v.ReturnType));
+        }
+
+        return selected.Count == 1 ? selected.First() : null;
+    }
+
     /// <summary>候補が、別の候補より必ず優先されるかを判定する。</summary>
     /// <param name="better">優先されうる候補の変換。</param>
     /// <param name="worse">比較する候補の変換。</param>
@@ -555,10 +639,9 @@ public sealed class ExpressionTypeEvaluator
     /// </returns>
     private bool IsPreferred(ArgumentConversion[] better, ArgumentConversion[] worse)
     {
-        // FXC と DXC は、切り捨てずに渡せる候補があれば、成分を切り捨てる候補を選ばない。ほかの言語では、どの引数でも劣らない場合に限る。
         if (worse.Any(c => c.Shape == ShapeConversion.Truncation)
             && !better.Any(c => c.Shape == ShapeConversion.Truncation)
-            && (TypeSystem is HlslTypeSystem || better.Zip(worse).All(pair => pair.First.Rank <= pair.Second.Rank)))
+            && better.Zip(worse).All(pair => pair.First.Rank <= pair.Second.Rank))
         {
             return true;
         }
@@ -568,19 +651,18 @@ public sealed class ExpressionTypeEvaluator
         foreach ((ArgumentConversion first, ArgumentConversion second) in better.Zip(worse))
         {
             if (first.Shape > second.Shape
-                || TypeSystem.CompareOverloadTargets(first.Source, first.IsLiteral, first.Target, second.Target) is not { } order
-                || order > 0)
+                || !string.Equals(first.Target, second.Target, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            wins |= first.Shape < second.Shape || order < 0;
+            wins |= first.Shape < second.Shape;
         }
 
         return wins;
     }
 
-    /// <summary>テクスチャのメソッドの結果の型を求める。</summary>
+    /// <summary>テクスチャのメソッドと、バッファーの要素を読み込むメソッドの結果の型を求める。</summary>
     /// <param name="access">呼び出しの対象となっているメンバーアクセス。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -595,9 +677,18 @@ public sealed class ExpressionTypeEvaluator
     /// </remarks>
     private string? EvaluateTextureMethod(MemberAccessExpressionSyntax access)
     {
-        if (access.Target is not IdentifierExpressionSyntax identifier
-            || _resolve(identifier) is not { } texture
-            || !TypeSystem.Classify(texture.TypeName).IsTexture())
+        if (ResolveContainer(access.Target) is not { } texture)
+        {
+            return null;
+        }
+
+        if (TypeSystem is HlslTypeSystem && (access.Name, texture.TypeName) is ("Load", "StructuredBuffer" or "RWStructuredBuffer" or "Buffer" or "RWBuffer") or ("Load", "RasterizerOrderedStructuredBuffer" or "RasterizerOrderedBuffer")
+            or ("Consume", "ConsumeStructuredBuffer"))
+        {
+            return texture.TemplateArgument;
+        }
+
+        if (!TypeSystem.Classify(texture.TypeName).IsTexture() && !(TypeSystem is HlslTypeSystem && texture.TypeName is "Texture1D" or "Texture1DArray"))
         {
             return null;
         }
@@ -778,9 +869,26 @@ public sealed class ExpressionTypeEvaluator
         }
 
         // バッファとテクスチャは、それ自体の型と取り出したものの型が別物である。名前の宣言を先に見る。
-        if (element.Target is IdentifierExpressionSyntax identifier
-            && _resolve(identifier) is { IsArray: false } resolved)
+        if (ResolveContainer(element.Target) is { } resolved)
         {
+            if (resolved.TypeName is "InputPatch" or "OutputPatch")
+            {
+                return resolved.TemplateArgument;
+            }
+
+            if (TypeSystem is HlslTypeSystem && HlslNodeObjects.Find(resolved.TypeName) is { HasSubscript: true, HasRecord: true })
+            {
+                return resolved.TemplateArgument;
+            }
+
+            // 分類を持たない 1 次元のテクスチャと、順序付きのリソース。
+            if (TypeSystem is HlslTypeSystem
+                && (resolved.TypeName is "Texture1D" or "Texture1DArray" or "RWTexture1D" or "RWTexture1DArray"
+                    || resolved.TypeName.StartsWith("RasterizerOrdered", StringComparison.Ordinal)))
+            {
+                return resolved.TemplateArgument ?? (resolved.TypeName.StartsWith("Texture", StringComparison.Ordinal) ? "float4" : null);
+            }
+
             switch (TypeSystem.Classify(resolved.TypeName))
             {
                 // ConstantBuffer<T> / ParameterBlock<T> / TextureBuffer<T> は、それ自体が T の値として振る舞う。添字は T の添字である
@@ -818,10 +926,47 @@ public sealed class ExpressionTypeEvaluator
 
         return shape.Kind switch
         {
+            // 列が 1 つの行列 (float2x1) の行は、スカラーではなく 1 成分のベクトルである。
+            ShaderNumericKind.Matrix when shape.Columns == 1 && TypeSystem is HlslTypeSystem => shape.BaseName + "1",
             ShaderNumericKind.Matrix => TypeSystem.ComposeNumeric(shape.BaseName, shape.Columns),
             ShaderNumericKind.Vector => shape.BaseName,
             _ => null,
         };
+    }
+
+    /// <summary>添字の対象がリソースの変数・リソースの配列の要素・構造体のメンバーの場合に、その宣言の型を求める。</summary>
+    private ResolvedTypeName? ResolveContainer(ExpressionSyntax target)
+    {
+        if (target is IdentifierExpressionSyntax identifier)
+        {
+            return _resolve(identifier) is { IsArray: false } resolved ? resolved : null;
+        }
+
+        if (TypeSystem is not HlslTypeSystem)
+        {
+            return null;
+        }
+
+        if (target is MemberAccessExpressionSyntax member)
+        {
+            return Evaluate(member.Target) is { } structure
+                && _structFields.TryGetValue(structure, out FrozenDictionary<string, ResolvedTypeName>? fields)
+                && fields.TryGetValue(member.Name, out ResolvedTypeName field)
+                && !field.IsArray
+                    ? field
+                    : null;
+        }
+
+        int depth = 0;
+        ExpressionSyntax root = target;
+
+        while (root is ElementAccessExpressionSyntax inner)
+        {
+            depth++;
+            root = inner.Target;
+        }
+
+        return depth > 0 && ResolveArray(root) is { } array && Math.Max(1, array.ArrayDimensions) == depth ? array : null;
     }
 
     /// <summary>名前の宣言の型を引く。宣言が見つからなければ、組み込み変数 (GLSL の <c>gl_FragCoord</c> など) を引く。</summary>
@@ -853,6 +998,26 @@ public sealed class ExpressionTypeEvaluator
         }
     }
 
+    /// <summary>メンバーを参照する値の型を求める。<c>ConstantBuffer&lt;S&gt;</c> の値は、中の構造体として扱う。</summary>
+    internal string? EvaluateReceiver(ExpressionSyntax target)
+    {
+        string? type = Evaluate(target);
+
+        if (!(TypeSystem is HlslTypeSystem && type is "ConstantBuffer" or "TextureBuffer") && !(TypeSystem is SlangTypeSystem && type is "ConstantBuffer" or "ParameterBlock"))
+        {
+            return type;
+        }
+
+        ExpressionSyntax root = target;
+
+        while (root is ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax)
+        {
+            root = root is ElementAccessExpressionSyntax element ? element.Target : ((ParenthesizedExpressionSyntax)root).Expression;
+        }
+
+        return root is IdentifierExpressionSyntax identifier && Resolve(identifier) is { TemplateArgument: { } structure } && _structFields.ContainsKey(structure) ? structure : type;
+    }
+
     /// <summary>スウィズルの結果の型を求める。</summary>
     /// <param name="member">対象のメンバーアクセス。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -866,14 +1031,28 @@ public sealed class ExpressionTypeEvaluator
                 && Enums.ContainsKey(enumTarget.Name)
                 && _resolve(enumTarget) is null))
         {
-            return member.Target is IdentifierExpressionSyntax { Name: var enumName }
-                   && Enums.TryGetValue(enumName, out EnumInfo? enumeration)
-                   && enumeration.Members.Contains(member.Name)
-                ? enumName
-                : null;
+            string? qualifier = member.Target switch
+            {
+                IdentifierExpressionSyntax identifier => identifier.Name,
+                MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken } nested when Enums.TryGetValue(nested.Name, out EnumInfo? inner) && inner.Owner is not null => nested.Name,
+                _ => null,
+            };
+
+            if (qualifier is null)
+            {
+                return null;
+            }
+
+            // 構造体の中の列挙型の列挙子は、構造体の名前だけでも修飾できる (S::A)。
+            string[] types =
+            [
+                .. Enums.TryGetValue(qualifier, out EnumInfo? enumeration) && enumeration.Members.Contains(member.Name) ? [qualifier] : Array.Empty<string>(),
+                .. Enums.Values.Where(e => e.Owner == qualifier && !e.MembersNeedQualification && e.Members.Contains(member.Name)).Select(e => e.Name),
+            ];
+            return types is [{ } only] ? only : null;
         }
 
-        string? targetType = Evaluate(member.Target);
+        string? targetType = EvaluateReceiver(member.Target);
 
         if (!TypeSystem.TryDescribeNumeric(targetType, out ShaderNumericShape shape))
         {
@@ -884,7 +1063,9 @@ public sealed class ExpressionTypeEvaluator
                    && fields.TryGetValue(member.Name, out ResolvedTypeName field)
                    && !field.IsArray
                 ? Specialize(targetType, field.TypeName, member.Target)
-                : null;
+                : TypeSystem is HlslTypeSystem && targetType is not null && !_structFields.ContainsKey(targetType)
+                    ? HlslBuiltInStructs.FieldsOf(targetType)?.GetValueOrDefault(member.Name)
+                    : null;
         }
 
         if (shape.Kind == ShaderNumericKind.Matrix)
@@ -1037,6 +1218,7 @@ public sealed class ExpressionTypeEvaluator
             }
 
             if (overload.Parent is TemplateDeclarationSyntax
+                || !overload.ReturnType.ArrayRanks.IsEmpty
                 || (result is not null && result != overload.ReturnType.Name))
             {
                 return null;
@@ -1087,25 +1269,28 @@ public sealed class ExpressionTypeEvaluator
     private string? EvaluateBuiltInBinary(ShaderSyntaxKind kind, string? left, string? right) => kind switch
     {
         ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken
-            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => Combine(left, right),
+            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => CombineOperands(left, right),
 
         ShaderSyntaxKind.AsteriskToken => EvaluateMultiplication(left, right),
 
         ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken
-            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
+            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(CombineOperands(left, right)),
 
         ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
             or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken
             or ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken or ShaderSyntaxKind.CaretCaretToken
-            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
+            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(CombineOperands(left, right)),
 
         // ビット演算は整数どうしに限る。型の揃え方は算術と同じである。
         ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.CaretToken
-            => IsInteger(left) && IsInteger(right) ? Combine(left, right) : null,
+            => IsInteger(left) && IsInteger(right) ? CombineOperands(left, right) : null,
 
         // シフトの結果は左辺の基本型になる。成分数は揃える (1 << uint3(...) は int3)。
         ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken
             => EvaluateShift(left, right),
+
+        // カンマ演算子の値は、右の式の値である。Slang の言語のバージョン 2026 では、タプルを作る。
+        ShaderSyntaxKind.CommaToken => TypeSystem is SlangTypeSystem ? null : right,
 
         _ => null,
     };
@@ -1148,7 +1333,9 @@ public sealed class ExpressionTypeEvaluator
     private string? ToBool(string? operandType)
         => TypeSystem.TryDecomposeNumeric(operandType, out _, out int components)
             ? TypeSystem.ComposeNumeric("bool", components)
-            : null;
+            : TypeSystem is HlslTypeSystem && TypeSystem.TryDescribeNumeric(operandType, out ShaderNumericShape matrix) && matrix.Kind == ShaderNumericKind.Matrix
+                ? $"bool{matrix.Rows}x{matrix.Columns}"
+                : null;
 
     /// <summary>2 つの式の型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の式。</param>
@@ -1156,6 +1343,20 @@ public sealed class ExpressionTypeEvaluator
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     private string? Combine(ExpressionSyntax left, ExpressionSyntax right)
         => Combine(Evaluate(left), Evaluate(right));
+
+    /// <summary>条件演算子の結果の型を求める。HLSL (FXC) と Slang では、条件がベクトルの場合に、スカラーの値の成分を条件に揃える。</summary>
+    private string? EvaluateSelection(ConditionalExpressionSyntax conditional)
+    {
+        // HLSL は、成分の数が違う 2 つの値を、少ない方に揃える。
+        string? selected = TypeSystem is HlslTypeSystem ? CombineOperands(Evaluate(conditional.WhenTrue), Evaluate(conditional.WhenFalse)) : Combine(conditional.WhenTrue, conditional.WhenFalse);
+
+        return TypeSystem is SlangTypeSystem or HlslTypeSystem
+               && TypeSystem.TryDescribeNumeric(selected, out ShaderNumericShape value) && value.Kind == ShaderNumericKind.Scalar
+               && TypeSystem.TryDescribeNumeric(Evaluate(conditional.Condition), out ShaderNumericShape condition)
+               && (condition.Kind == ShaderNumericKind.Vector || (condition.Kind == ShaderNumericKind.Matrix && TypeSystem is HlslTypeSystem)) && condition.Rows * condition.Columns > 1
+            ? TypeSystem.Compose(condition with { BaseName = value.BaseName })
+            : selected;
+    }
 
     /// <summary>2 つの型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の型名。</param>
@@ -1199,6 +1400,26 @@ public sealed class ExpressionTypeEvaluator
             : null;
     }
 
+    /// <summary>二項演算子の両辺の型から、演算の型を求める。</summary>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
+    /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
+    /// <remarks>形の違う値どうしは、言語の決まり (<see cref="ShaderTypeSystem.CombineMismatchedShapes"/>) で揃える。</remarks>
+    private string? CombineOperands(string? left, string? right)
+    {
+        if (Combine(left, right) is { } combined)
+        {
+            return combined;
+        }
+
+        return TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape a)
+               && TypeSystem.TryDescribeNumeric(right, out ShaderNumericShape b)
+               && TypeSystem.GetWiderBaseName(a.BaseName, b.BaseName) is { } baseName
+               && TypeSystem.CombineMismatchedShapes(a, b) is { } shape
+            ? TypeSystem.Compose(shape with { BaseName = baseName })
+            : null;
+    }
+
     /// <summary><c>*</c> の結果の型を求める。</summary>
     /// <param name="left">左辺の型名。</param>
     /// <param name="right">右辺の型名。</param>
@@ -1211,7 +1432,7 @@ public sealed class ExpressionTypeEvaluator
     {
         if (!TypeSystem.MultipliesMatricesAlgebraically)
         {
-            return Combine(left, right);
+            return CombineOperands(left, right);
         }
 
         return TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape a)
@@ -1322,4 +1543,17 @@ public sealed class ExpressionTypeEvaluator
            && shape.Kind == ShaderNumericKind.Matrix
             ? shape.BaseName
             : null;
+
+    /// <summary><c>RayQuery</c> と <c>dx::HitObject</c> のメソッドの戻り値の型。該当しない場合は <see langword="null"/>。</summary>
+    private string? EvaluateRayObjectMethod(MemberAccessExpressionSyntax access)
+    {
+        string? type = access.DotToken.Kind == ShaderSyntaxKind.DotToken
+            ? Evaluate(access.Target)?.Split('<')[0]
+            : access.Target is MemberAccessExpressionSyntax { Name: "HitObject", Target: IdentifierExpressionSyntax { Name: "dx" } } ? "HitObject" : null;
+
+        return type is not null && AsStruct(type) is null
+            && HlslMethodSignatures.ReturnTypes.GetValueOrDefault(type) is { } methods
+            ? methods.GetValueOrDefault(access.Name)
+            : null;
+    }
 }

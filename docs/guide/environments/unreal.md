@@ -13,6 +13,7 @@
 - [生成ファイルが存在しない場合](#生成ファイルが存在しない場合)
 - [解析時の前提](#解析時の前提)
 - [C++ から生成されるファイルを作る](#c-から生成されるファイルを作る)
+- [エンジンのコンパイル結果との比較](#エンジンのコンパイル結果との比較)
 
 ## エンジンとプロジェクトの場所
 
@@ -74,9 +75,10 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
 
 ## 解析時の前提
 - エディタがプロジェクトの `Intermediate/ShaderAutogen/<プラットフォーム>` に生成する GBuffer の取り込み
-  (`/Engine/Generated/ShaderAutogen/AutogenShaderHeaders.ush`) は、そのフォルダーがあれば読み込みます。エディタで一度プロジェクトを開くと作られます
+  (`/Engine/Generated/ShaderAutogen/AutogenShaderHeaders.ush`) は、そのフォルダーがあれば読み込み、エンジンと同じく `GBUFFER_REFACTOR=1` を定義します。
+  エディタで一度プロジェクトを開くと作られます。存在しない場合は、`GBUFFER_REFACTOR=0` の分岐を解析します
 - マテリアルのシェーダーには、エンジンと同じく `IS_MATERIAL_SHADER=1` を定義します
-- シェーダーコンパイラのマクロは、PC の Direct3D 12 を想定して `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` を定義します。
+- シェーダーコンパイラのマクロは、[シェーダープラットフォーム](#シェーダープラットフォーム)に合わせて定義します。既定の Direct3D 12 では `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` です。
   ほかのプラットフォームに合わせるときは `defines` で上書きしてください
 - **言語のバージョンは、エンジンの設定に合わせてシェーダーごとに決めます。** エンジンはプラットフォームの設定
   (`Engine/Config/<プラットフォーム>/DataDrivenPlatformInfo.ini` の `EnablesHLSL2021ByDefault`) で決めており、
@@ -94,15 +96,15 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
 - `#pragma once` を扱います。エンジンのヘッダは、インクルードガードではなく `#pragma once` で二重の取り込みを防いでいます
 - エンジンは、シェーダーごとにエントリポイントの名前をマクロとして定義します。`#ifdef LightGridInjectionCS` のように
   エントリポイントの名前で分けたコードは、そのエントリポイントの単位で解析します (レイトレーシングのヒットグループを除く)。
-- エンジンの C++ がコンパイルのときに定義するマクロのうち、PC の Direct3D で値の決まる `HAS_INVERTED_Z_BUFFER=1` は既定で定義します。
-  プロジェクトの設定で値の変わるもの（`UE_LWC_RENDER_TILE_SIZE_*`、作業色空間の行列 `WORKING_COLOR_SPACE_*` など）と、
+- エンジンの C++ がコンパイルのときに定義するマクロのうち、PC で値の決まる `HAS_INVERTED_Z_BUFFER=1` は既定で定義します。
+  値を C++ から求められないもの（`UE_LWC_RENDER_TILE_SIZE_*`、作業色空間の行列 `WORKING_COLOR_SPACE_*` など）と、
   パーミュテーションの `DIM_*` は定義しません。使用している場合は `defines` / `symbols:` に書いてください。
   C++ から生成されるファイルがあれば、これらの名前は値を特定できない状態でも「宣言されている」ものとして扱います (CF0310 にしません)
 - マテリアルから生成される `/Engine/Generated/Material.ush` が定義するマクロ（`INPUT_POSITION_QUALIFIERS`、`OPTIONAL_IsFrontFace` など）は、
   そのままでは分かりません。マテリアルのシェーダー（`BasePassPixelShader.usf` など）では、これらを使用する行が構文エラー (CF0001) になります。
   C++ から生成されるファイルを作れば、その `Material.ush` が定義します ([下記](#c-から生成されるファイルを作る))
 
-> 既定のマクロは、PC の Direct3D 12 を想定した値です。プロジェクトのプラットフォームやエンジンのバージョンと合わないところがあれば、
+> 既定のマクロは、シェーダープラットフォームごとの、PC を想定した値です。プロジェクトのプラットフォームやエンジンのバージョンと合わないところがあれば、
 > `defines` で上書きしてください。仮想パスは `virtual-paths` で追加できます。`--env` で、適用中の割り当てとマクロを確認できます。
 
 ## C++ から生成されるファイルを作る
@@ -140,7 +142,7 @@ unreal:
   シェーダーのクラスもそれを見てコンパイルするかを決めます (`Substrate::IsSubstrateEnabled()` など)。
   値は C++ に書いた既定値 (`TAutoConsoleVariable` の宣言) を、エンジンとプロジェクトの ini (`DefaultEngine.ini` の `[/Script/Engine.RendererSettings]` など) が上書きします。
   プロジェクトの設定を変更した場合は再生成してください
-- プラットフォームを問う関数 (`IsMobilePlatform`、`FDataDrivenShaderPlatformInfo::GetSupportsPrimitiveShaders` など) には、PC の Direct3D 12 (SM6) として答えます。
+- プラットフォームを問う関数 (`IsMobilePlatform`、`FDataDrivenShaderPlatformInfo::GetSupportsPrimitiveShaders` など) には、設定した[シェーダープラットフォーム](#シェーダープラットフォーム)として答えます。
   どのパーミュテーションでもコンパイルされないクラスだけが登録したファイルは解析せず、UE0003 で伝えます
 - **マテリアルのシェーダーも、宣言を検査します。** エンジンは `Material.ush` を、マテリアルごとに `MaterialTemplate.ush` の穴 (`%{num_material_texcoords}` など) を埋めて作ります。
   Shaderlyn は、どのマテリアルでもない代わりを作ります。数を表す穴は `0`、値を返す関数は `0` を返すもの、
@@ -157,7 +159,22 @@ unreal:
 - **仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にします** (`NUM_VIRTUALTEXTURE_SAMPLES=0`、`NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS=0`)。
   エンジンはマテリアルごとにサンプル数を定義します。仮想テクスチャを使用するマテリアルでだけ有効になる分岐は解析しません
 - **マテリアルのブレンドモードは、既定のマテリアルと同じ不透明にします** (`MATERIALBLENDING_SOLID=1`)。
-  エンジンはマテリアルごとに `MATERIALBLENDING_*` のどれか 1 つを定義します。半透明などのマテリアルでだけ有効になる分岐は解析しません
+  エンジンは、マテリアルのブレンドモードに合わせて `MATERIALBLENDING_*` を定義します。半透明などのマテリアルでだけ有効になる分岐は、既定では解析しません。
+  ほかのブレンドモードで解析する場合は、`defines` か `symbols` に書いてください。その場合は、不透明の既定値を定義しません
+
+  ```yaml
+  # 1 つのブレンドモードで解析する (Alpha Composite と Alpha Holdout では、MATERIALBLENDING_TRANSLUCENT=1 も定義する)
+  defines: [MATERIALBLENDING_TRANSLUCENT=1]
+  ```
+
+  ```yaml
+  # まとめて解析する
+  symbols:
+    - one-of: [MATERIALBLENDING_SOLID, MATERIALBLENDING_MASKED, MATERIALBLENDING_TRANSLUCENT, MATERIALBLENDING_ADDITIVE, MATERIALBLENDING_MODULATE]
+  ```
+
+  UE 5.5 のエンジンのシェーダーを Modulate か Alpha Holdout で解析すると、パストレーシングのシェーダーに HL0412 が報告されます。
+  この 2 つは Unlit のシェーディングモデルが必要なので、`MATERIAL_SHADINGMODEL_UNLIT=1` も定義してください
 - 生成ファイルが存在しない場合、マテリアルのシェーダーでは従来どおり宣言の検査を行いません (UE0002。不要な場合は `rules:` で `UE0002: none` に設定します)
 - マテリアルの「使用する対象」のフラグ (Used with Geometry Cache など) は C++ から決められないので、`unreal: permutations: true` では、どのフラグも立ちうるものとして頂点ファクトリを選びます。
   UE 5.5 のエンジンでは `VolumetricFogVoxelization.usf` に CF0313 が報告されます。ボリュームのマテリアルに Geometry Cache・Beam/Trail・ランドスケープ・スケルタルメッシュ (APEX クロスを含む) のフラグが立つと、
@@ -174,3 +191,76 @@ unreal:
   ```
 
 UE 5.5 のエンジンのシェーダー (`Engine/Shaders` の `.usf` 522 個) では、宣言の検査を行えるものが 8 個から 460 個に増えます。
+522 個の解析にかかる時間は、8 コアの PC で約 5 分です。Direct3D 12 と Vulkan の[両方を指定した場合](#複数のシェーダープラットフォームを指定する)は、約 10 分です。
+
+## シェーダープラットフォーム
+
+既定では、PC の Direct3D 12 (`PCD3D_SM6`) でコンパイルした場合の誤りを報告します。
+PC の Vulkan 向けのシェーダーは、設定ファイルで `VULKAN_SM6` を指定して解析します。
+
+```yaml
+environment: unreal
+unreal:
+  shader-platform: VULKAN_SM6
+```
+
+指定したシェーダープラットフォームで、次の内容が決まります。
+
+- 定義するマクロ (`COMPILER_VULKAN`・`VULKAN_PROFILE_SM6` など) と、エンジンの `DataDrivenPlatformInfo.ini` から参照する設定
+- `--unreal-generate` で C++ を解析するときの、プラットフォームを問う関数の答え。変更した場合は再生成してください。
+  生成したときと異なる場合は、解析を始めるときに知らせます
+- 報告する誤り
+
+どちらも DXC でコンパイルしますが、Vulkan 向けでは SPIR-V を出力するため、結果が異なる場合があります。
+1,824 個の同じシェーダーを UE 5.5.4 でそれぞれのプラットフォーム向けにコンパイルした結果では、Direct3D 12 だけで失敗したものが 83 個、Vulkan だけで失敗したものが 227 個でした。
+
+- Direct3D 12 だけでエラーになるもの: DXIL の検証の誤り (メッシュシェーダーの出力の大きさ、ルートシグネチャ、レジスタの重複など) と、`vk::` の名前空間、エンジンが異常終了するリソースの配列です。
+  `VULKAN_SM6` では報告しません。異常終了する書き方は、`PCD3D_SM6` の場合に [UE0006](../../rules/UE0006.md) で報告します
+- Vulkan だけでエラーになるもの: `ResourceDescriptorHeap`・`EvaluateAttributeAtSample`・`WaveMatch` など、SPIR-V に変換できない書き方です。
+  `VULKAN_SM6` の場合に [UE0005](../../rules/UE0005.md) で報告します
+
+### 複数のシェーダープラットフォームを指定する
+
+Direct3D 12 と Vulkan の両方に対応するプロジェクトでは、並べて指定すると、1 回の実行でそれぞれのプラットフォームとして解析します。
+
+```yaml
+unreal:
+  shader-platform: [PCD3D_SM6, VULKAN_SM6]
+```
+
+- 同じ指摘は 1 件にまとめます。片方のプラットフォームだけの指摘には、メッセージの末尾に `(VULKAN_SM6 の場合)` のように付けます
+- 成り立たない条件 ([CF0202](../../rules/CF0202.md)・[CF0203](../../rules/CF0203.md)) は、どのプラットフォームでも成り立たない場合だけ報告します
+- `--unreal-generate` は、`generated` のフォルダーの中に `PCD3D_SM6` と `VULKAN_SM6` のフォルダーを作成し、それぞれに生成します。1 つだけの指定から変更した場合は、再生成してください
+- エディターでは、ホバーや補完などの指摘以外の機能は、先頭に書いたプラットフォームの内容を表示します
+- プラットフォームごとに解析するため、解析と生成にかかる時間は、指定した数にほぼ比例して増えます
+
+## エンジンのコンパイル結果との比較
+
+UE 5.5.4 の `ShaderCompileWorker` で、PC の Direct3D 12 (`PCD3D_SM6`)・Direct3D 11 (`PCD3D_SM5`)・Vulkan (`VULKAN_SM6`) 向けにコンパイルした結果と比較しています。
+比較の方法と結果は [tools/oracles/README.md](../../../tools/oracles/README.md) にあります。
+
+エンジンに付属する DXC は、公開されている DXC と次の点が違います。Shaderlyn はこの違いに合わせて検査します。
+
+| 書き方 | 付属する DXC (5.5) |
+| --- | --- |
+| `isnormal`・`auto`・`dx::`・`RAYQUERY_FLAG_…` など | 使用できません ([UE0004](../../rules/UE0004.md)) |
+| 要素が 5 つ以上の `vector` | 使用できません ([HL0404](../../rules/HL0404.md)) |
+| 構造体の外で定義した演算子 | 使用できます ([CF0406](../../rules/CF0406.md)) |
+| `Buffer` の要素の、16 バイト以下の構造体と行列 | 使用できます ([HL0403](../../rules/HL0403.md)) |
+
+使用できない書き方は、確認した 5.5 だけで報告します。使用できる書き方は、ほかのバージョンでも報告しません。
+
+### Direct3D 11 (SM5)
+
+SM5 (`hlsl: compiler: fxc`) では、FXC の誤りを報告します。エンジンは、FXC が失敗すると DXC を経由してコンパイルし直すため、Shaderlyn が報告したコードのコンパイルが成功する場合があります。
+
+### まだ見つけられないもの
+
+エンジンでエラーになるもののうち、次のものはまだ報告しません。
+
+- DXC の内部の誤りと、DXIL の検証の誤りの一部
+- ループを展開した後の値と、複雑な分岐を経由するリソースの選択が必要な誤り ([HLSL の「まだ見つけられないもの」](hlsl.md#まだ見つけられないもの))
+- マテリアルのノードが生成するコードと、有効にしていないパーミュテーションだけで起きる誤り
+- 不透明でないブレンドモードや、既定と違うシェーディングモデル・ドメインのマテリアルだけで起きる誤り。`defines` か `symbols` で切り替えると検査します ([解析時の前提](#解析時の前提))
+- C++ から値を求められないマクロ (構造体の大きさから決まるもの、値が途中で変わる変数から決まるものなど) の値で決まる誤り
+- Metal・コンソール機・モバイルのコンパイラだけの誤り

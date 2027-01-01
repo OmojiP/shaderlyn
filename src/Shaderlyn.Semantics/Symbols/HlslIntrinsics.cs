@@ -392,9 +392,12 @@ public static class HlslIntrinsics
         // シェーダーモデル 6.8 の Barrier の引数 (MEMORY_TYPE_FLAG と BARRIER_SEMANTIC_FLAG)
         "UAV_MEMORY", "GROUP_SHARED_MEMORY", "NODE_INPUT_MEMORY", "NODE_OUTPUT_MEMORY", "ALL_MEMORY",
         "GROUP_SYNC", "GROUP_SCOPE", "DEVICE_SCOPE",
+
+        // シェーダーモデル 6.9 の Barrier の引数
+        "REORDER_SCOPE",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>コンパイラがあらかじめ定義している、型が <c>uint</c> の定数の名前 (DXC 1.8 で確認)。</summary>
+    /// <summary>コンパイラがあらかじめ定義している、型が <c>uint</c> の定数の名前 (DXC 1.10 の ASTContextHLSL.cpp で確認)。</summary>
     /// <remarks>名前は DirectX Raytracing (DXR) Functional Spec の定義による。</remarks>
     private static readonly FrozenSet<string> UnsignedConstantNames = new[]
     {
@@ -404,6 +407,22 @@ public static class HlslIntrinsics
         "RAY_FLAG_CULL_BACK_FACING_TRIANGLES", "RAY_FLAG_CULL_FRONT_FACING_TRIANGLES",
         "RAY_FLAG_CULL_OPAQUE", "RAY_FLAG_CULL_NON_OPAQUE",
         "RAY_FLAG_SKIP_TRIANGLES", "RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES",
+        "HIT_KIND_NONE",
+
+        // シェーダーモデル 6.9 のオパシティマイクロマップと 6.10 のクラスターのジオメトリ
+        "RAY_FLAG_FORCE_OMM_2_STATE",
+        "RAYQUERY_FLAG_NONE", "RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS", "RAYQUERY_FLAG_ALLOW_CLUSTERED_GEOMETRY",
+        "CLUSTER_ID_INVALID",
+
+        // サブオブジェクト (StateObjectConfig・RaytracingPipelineConfig1) のフラグ。_FLAGS_ の綴りは DXC が互換のために残しているもの
+        "STATE_OBJECT_FLAGS_ALLOW_LOCAL_DEPENDENCIES_ON_EXTERNAL_DEFINITONS",
+        "STATE_OBJECT_FLAGS_ALLOW_EXTERNAL_DEPENDENCIES_ON_LOCAL_DEFINITIONS",
+        "STATE_OBJECT_FLAG_ALLOW_LOCAL_DEPENDENCIES_ON_EXTERNAL_DEFINITONS",
+        "STATE_OBJECT_FLAG_ALLOW_EXTERNAL_DEPENDENCIES_ON_LOCAL_DEFINITIONS",
+        "STATE_OBJECT_FLAG_ALLOW_STATE_OBJECT_ADDITIONS",
+        "RAYTRACING_PIPELINE_FLAG_NONE", "RAYTRACING_PIPELINE_FLAG_SKIP_TRIANGLES",
+        "RAYTRACING_PIPELINE_FLAG_SKIP_PROCEDURAL_PRIMITIVES",
+        "RAYTRACING_PIPELINE_FLAG_ALLOW_OPACITY_MICROMAPS", "RAYTRACING_PIPELINE_FLAG_ALLOW_CLUSTERED_GEOMETRY",
 
         // DXR 1.1 の RayQuery の CandidateType() と CommittedStatus() の値
         "CANDIDATE_NON_OPAQUE_TRIANGLE", "CANDIDATE_PROCEDURAL_PRIMITIVE",
@@ -420,8 +439,10 @@ public static class HlslIntrinsics
 
     /// <summary>その名前が組み込み関数かどうかを判定する。</summary>
     /// <returns>組み込み関数であれば <see langword="true"/>。</returns>
+    /// <remarks>手で書いた一覧に無い名前は、DXC の組み込み関数の表 (<see cref="HlslIntrinsicArity"/>) で探す。HLSL 2021 で入った <c>select</c> などは除く。</remarks>
     public static bool IsKnownFunction(string? name)
-        => name is not null && IntrinsicNames.Contains(name);
+        => name is not null
+           && (IntrinsicNames.Contains(name) || (HlslIntrinsicArity.Functions.ContainsKey(name) && !Hlsl2021Names.Contains(name)));
 
     /// <summary>その名前が、その言語のバージョンで使える組み込み関数かどうかを判定する。</summary>
     /// <param name="name">判定する名前。</param>

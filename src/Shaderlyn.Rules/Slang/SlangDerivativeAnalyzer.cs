@@ -175,7 +175,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         bool quad = function.Attributes.Any(a => a.Name == "DerivativeGroupQuad");
 
         if ((!linear && !quad)
-            || function.Attributes.FirstOrDefault(a => a.Name == "numthreads") is not { } threads
+            || function.Attributes.FirstOrDefault(a => a.Is("numthreads")) is not { } threads
             || Values(threads.ArgumentTokens) is not [long x, long y, long z])
         {
             return;

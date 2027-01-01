@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Shaderlyn.CFamily.Syntax;
 
@@ -32,8 +33,12 @@ public sealed class TypeSyntax(
     /// <remarks>
     /// <c>(const int) x</c> や <c>(unsigned int) x</c> のように、型変換の括弧の中にも現れる。読み飛ばすのではなく木に載せる。
     /// 捨てると、その範囲を指す位置が作れなくなる。
+    /// HLSL で型名の後ろに書いた修飾子 (<c>float const x</c>) は、末尾の <see cref="TrailingModifierCount"/> 個に入る。
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> ModifierTokens { get; } = modifierTokens;
+
+    /// <summary><see cref="ModifierTokens"/> の末尾のうち、型名の後ろに書いた修飾子の数。</summary>
+    internal int TrailingModifierCount { get; init; }
 
     /// <summary>型名のトークン。修飾がある場合は最後の要素。</summary>
     public ShaderSyntaxToken NameToken { get; } = nameToken;
@@ -56,7 +61,7 @@ public sealed class TypeSyntax(
     /// <remarks>
     /// HLSL の <c>vector&lt;float, 3&gt;</c> と <c>matrix&lt;half, 4, 4&gt;</c> は <c>float3</c> / <c>half4x4</c>、 引数の無い <c>vector</c> / <c>matrix</c> は <c>float4</c> / <c>float4x4</c> である。
     /// </remarks>
-    public string? CanonicalName { get; } = canonicalName;
+    public string? CanonicalName { get; internal set; } = canonicalName;
 
     /// <summary>名前空間の修飾を表すトークン。<c>UnifiedRT</c> と <c>::</c> が交互に並ぶ。</summary>
     /// <remarks>
@@ -89,12 +94,28 @@ public sealed class TypeSyntax(
     public ShaderSyntaxToken? CloseAngle { get; } = closeAngle;
 
     /// <summary>型の側に書いた配列の指定 (GLSL の <c>vec4[3] positions</c> の <c>[3]</c>)。角括弧と大きさの式を含む。無ければ空。</summary>
-    /// <remarks>HLSL では書けないので、HLSL の木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
+    /// <remarks>
+    /// HLSL では、配列に付けた typedef の別名 (<c>typedef int A[2];</c> の <c>A</c>) と、配列を返す関数の戻り値の次元が入る。
+    /// 名前 (<see cref="Name"/>) には含めない。
+    /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> ArrayRanks { get; init; } = [];
+
+    /// <summary><see cref="ArrayRanks"/> の末尾のうち、typedef の宣言から写したトークンの数。この型の構文には含まれない。</summary>
+    internal int AliasedRankCount { get; init; }
+
+    /// <summary>型の後ろに書いた二重角括弧の属性 (DXC の <c>__builtin_LinAlgMatrix [[__LinAlgMatrix_Attributes(…)]]</c>)。無ければ空。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> AnnotationTokens { get; init; } = [];
+
+    /// <summary>型を決める式 (DXC の <c>__decltype(式)</c>)。それ以外の型では <see langword="null"/>。</summary>
+    /// <remarks>子のノードには、<see cref="TemplateArguments"/> のトークンの代わりにこの式が入る。</remarks>
+    internal ExpressionSyntax? Operand { get; init; }
 
     /// <summary>型の後ろに書いたポインターの <c>*</c> (Slang の <c>float4* p</c>)。無ければ空。</summary>
     /// <remarks>HLSL・GLSL では書けないので、それらの木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
     public ImmutableArray<ShaderSyntaxToken> PointerTokens { get; init; } = [];
+
+    /// <summary>ポインターの指す配列の次元 (Slang の <c>int[4]* p</c> の <c>[4]</c>)。角括弧と大きさの式を含む。無ければ空。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> PointeeRanks { get; init; } = [];
 
     /// <summary>
     /// 型引数を書いた型の後ろの、中の型の名前 (Slang の <c>RWStructuredBuffer&lt;float&gt;.Handle</c> の <c>.Handle</c>)。無ければ空。
@@ -105,10 +126,27 @@ public sealed class TypeSyntax(
     /// <summary>ポインターの型か。</summary>
     public bool IsPointer => !PointerTokens.IsEmpty;
 
+    /// <summary>配列の次元を加えた型を作る (HLSL の配列を返す関数 <c>int getA() [2]</c>)。</summary>
+    /// <param name="ranks">加える配列の次元 (角括弧を含む)。</param>
+    /// <returns>新しい型。</returns>
+    internal TypeSyntax WithArrayRanks(ImmutableArray<ShaderSyntaxToken> ranks)
+        => new(ModifierTokens, NameToken, QualifierTokens, OpenAngle, TemplateArguments, CloseAngle, AliasOf, CanonicalName)
+        {
+            ArrayRanks = [.. ranks, .. ArrayRanks],
+            AliasedRankCount = AliasedRankCount,
+            TrailingModifierCount = TrailingModifierCount,
+            PointerTokens = PointerTokens,
+            PointeeRanks = PointeeRanks,
+            NestedTypeTokens = NestedTypeTokens,
+            Operand = Operand,
+        };
+
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {
-        foreach (ShaderSyntaxToken modifier in ModifierTokens)
+        int leading = ModifierTokens.Length - TrailingModifierCount;
+
+        foreach (ShaderSyntaxToken modifier in ModifierTokens.Take(leading))
         {
             yield return modifier;
         }
@@ -125,9 +163,16 @@ public sealed class TypeSyntax(
             yield return OpenAngle;
         }
 
-        foreach (ShaderSyntaxToken token in TemplateArguments)
+        if (Operand is not null)
         {
-            yield return token;
+            yield return Operand;
+        }
+        else
+        {
+            foreach (ShaderSyntaxToken token in TemplateArguments)
+            {
+                yield return token;
+            }
         }
 
         if (CloseAngle is not null)
@@ -140,12 +185,22 @@ public sealed class TypeSyntax(
             yield return token;
         }
 
+        foreach (ShaderSyntaxToken token in PointeeRanks)
+        {
+            yield return token;
+        }
+
         foreach (ShaderSyntaxToken token in PointerTokens)
         {
             yield return token;
         }
 
-        foreach (ShaderSyntaxToken token in ArrayRanks)
+        foreach (ShaderSyntaxToken modifier in ModifierTokens.Skip(leading))
+        {
+            yield return modifier;
+        }
+
+        foreach (ShaderSyntaxToken token in ArrayRanks.Take(ArrayRanks.Length - AliasedRankCount))
         {
             yield return token;
         }
@@ -275,7 +330,11 @@ public sealed class AttributeSyntax(
 }
 
 /// <summary>宣言の基底クラス。</summary>
-public abstract class DeclarationSyntax : ShaderSyntaxNode;
+public abstract class DeclarationSyntax : ShaderSyntaxNode
+{
+    /// <summary>関数以外の宣言の前に書いた属性。子のノードには含めない。関数の属性は <see cref="FunctionDeclarationSyntax.Attributes"/> にある。</summary>
+    internal ImmutableArray<AttributeSyntax> LeadingAttributes { get; set; } = [];
+}
 
 /// <summary>ファイル全体を表す根ノード。</summary>
 /// <param name="declarations">トップレベルの宣言。</param>
@@ -297,6 +356,9 @@ public sealed class CompilationUnitSyntax(
     /// </remarks>
     public System.Collections.Frozen.FrozenDictionary<string, string> TypeAliases { get; init; } =
         System.Collections.Frozen.FrozenDictionary<string, string>.Empty;
+
+    /// <summary>式で決まる型 (<see cref="TypeSyntax.Operand"/>)。宣言の順に並ぶ。</summary>
+    internal ImmutableArray<TypeSyntax> OperandTypes { get; init; } = [];
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
@@ -355,6 +417,15 @@ public sealed class VariableDeclaratorSyntax(
         => Parent is VariableDeclarationSyntax { Type.ArrayRanks: { IsEmpty: false } typeRanks }
             ? [.. ArrayRankTokens, .. typeRanks]
             : ArrayRankTokens;
+
+    /// <summary>宣言子の末尾の <c>{ … }</c> の <c>{</c> (<c>float v{1};</c>・<c>S s = (S){1};</c>)。状態の指定 (<c>SamplerState s { Filter = …; };</c>) では <see langword="null"/>。中身は構文木に残らない。</summary>
+    internal ShaderSyntaxToken? BraceInitializerToken { get; init; }
+
+    /// <summary>ビットフィールド (<c>uint a : 4;</c>) か。</summary>
+    internal bool IsBitfield => BitfieldWidth is not null;
+
+    /// <summary>ビットフィールドのビット数。ビットフィールドでない場合は <see langword="null"/>。構文木の子には含まれない。</summary>
+    internal ShaderSyntaxToken? BitfieldWidth { get; init; }
 
     /// <summary>セマンティクスやレジスタ指定。</summary>
     public ImmutableArray<SemanticSyntax> Semantics { get; } = semantics;
@@ -422,7 +493,10 @@ public sealed class VariableDeclarationSyntax(
     /// <summary>指定した修飾子が付いているかどうかを判定する。</summary>
     /// <param name="modifier">調べる修飾子。</param>
     /// <returns>付いている場合は <see langword="true"/>。</returns>
-    public bool HasModifier(string modifier) => ModifierTokens.Any(t => t.TextIs(modifier));
+    /// <remarks>型名の後ろに書いた修飾子 (<c>float const x</c>) も含める。</remarks>
+    public bool HasModifier(string modifier)
+        => ModifierTokens.Any(t => t.TextIs(modifier))
+           || (Type.TrailingModifierCount > 0 && Type.ModifierTokens.Any(t => t.TextIs(modifier)));
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
@@ -482,6 +556,15 @@ public sealed class ParameterSyntax(
     /// <summary>配列の次元の数。配列でなければ 0。</summary>
     public int ArrayDimensions => ShaderSyntaxFacts.CountArrayDimensions(AllArrayRanks);
 
+    /// <summary>可変長テンプレートの仮引数のパック (HLSL 202x の <c>Rest... Others</c>) か。0 個以上の実引数を受け取る。</summary>
+    internal bool IsPack { get; init; }
+
+    /// <summary>名前も配列の次元もない <c>void</c> か。</summary>
+    internal bool IsAbsenceMarker => Type.Name == "void" && (NameToken.IsMissing || NameToken.Text.Length == 0) && !Type.IsPointer && AllArrayRanks.IsEmpty;
+
+    /// <summary>仮引数の属性 (ワークグラフの <c>[MaxRecords(2)]</c>)。</summary>
+    internal ImmutableArray<AttributeSyntax> Attributes { get; init; } = [];
+
     /// <summary>配列の要素の総数を求める。</summary>
     /// <param name="length">要素の総数。</param>
     /// <returns>数として書かれていた場合は <see langword="true"/>。</returns>
@@ -505,6 +588,11 @@ public sealed class ParameterSyntax(
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {
+        foreach (AttributeSyntax attribute in Attributes)
+        {
+            yield return attribute;
+        }
+
         foreach (ShaderSyntaxToken modifier in ModifierTokens)
         {
             yield return modifier;
@@ -580,6 +668,9 @@ public sealed class FunctionDeclarationSyntax(
     /// <remarks>構文木にはせず、トークンのまま持つ (子のトークンには入れない)。HLSL・GLSL の木では常に空である。</remarks>
     public ImmutableArray<ShaderSyntaxToken> GenericParameterTokens { get; init; } = [];
 
+    /// <summary>仮引数の後ろに const を書いたメソッド (HLSL 202x の <c>int get() const</c>) か。const の有無だけが違うメソッドは別の多重定義である。</summary>
+    internal bool IsConstMethod { get; init; }
+
     /// <summary>ジェネリックの仮引数の並びのうち、可変長の型の名前 (<c>each T</c> の <c>T</c>)。</summary>
     public IEnumerable<string> GenericPackNames
         => GenericParameterTokens.IsEmpty
@@ -652,9 +743,17 @@ public sealed class FunctionDeclarationSyntax(
     /// </remarks>
     public bool IsDefinition => Body is not null || ModifierTokens.Any(m => m.Text == "spirv_instruction");
 
-    /// <summary>区切りのカンマを除いた仮引数。</summary>
+    /// <summary>区切りのカンマを除いた仮引数。仮引数が存在しないことを表す <c>(void)</c> の場合は空。</summary>
     public IEnumerable<ParameterSyntax> ParameterList
-        => Parameters.Select(p => p.Node).OfType<ParameterSyntax>();
+        => _parameterList ??= FindParameters();
+
+    /// <summary><see cref="ParameterList"/> を、複製せずに配列として返す。</summary>
+    internal ImmutableArray<ParameterSyntax> ParameterArray => ImmutableCollectionsMarshal.AsImmutableArray(_parameterList ??= FindParameters());
+
+    private ParameterSyntax[]? _parameterList;
+
+    private ParameterSyntax[] FindParameters()
+        => Parameters is [{ Node: ParameterSyntax { IsAbsenceMarker: true } }] ? [] : Parameters.Select(p => p.Node).OfType<ParameterSyntax>().ToArray();
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
@@ -767,6 +866,12 @@ public sealed class StructDeclarationSyntax(
     /// <remarks>基底のフィールドとメソッドは、この構造体のメンバーとしても使える。</remarks>
     public string? BaseTypeName => BaseType?.NameToken.Text;
 
+    /// <summary>宣言に書いた順の、すべての継承元 (<c>struct A : Base, IFoo</c>)。<see cref="BaseType"/> を含む。</summary>
+    internal ImmutableArray<TypeSyntax> BaseTypes { get; init; } = baseType is null ? [] : [baseType];
+
+    /// <summary>キーワードの後ろの属性 (<c>struct [raypayload] P</c>)。子のノードには含めない。</summary>
+    internal ImmutableArray<AttributeSyntax> Attributes { get; init; } = [];
+
     /// <summary>キーワードの前の修飾子。</summary>
     /// <remarks>
     /// <para>
@@ -779,6 +884,9 @@ public sealed class StructDeclarationSyntax(
     /// </para>
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> Modifiers { get; init; } = [];
+
+    /// <summary>構造体の typedef (<c>typedef struct { … } S, T[2];</c>) の別名。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> AliasTokens { get; init; } = [];
 
     /// <summary><c>struct</c> キーワード。GLSL のインターフェースブロックでは、ブロックを作る修飾子 (<c>uniform</c> など)。</summary>
     public ShaderSyntaxToken Keyword { get; } = keyword;
@@ -813,6 +921,19 @@ public sealed class StructDeclarationSyntax(
     /// <summary>終端のセミコロン。</summary>
     public ShaderSyntaxToken SemicolonToken { get; } = semicolonToken;
 
+    /// <summary>メンバーだけを変更した宣言を作る。</summary>
+    internal StructDeclarationSyntax WithMembers(ImmutableArray<DeclarationSyntax> replaced)
+        => new(Keyword, NameToken, OpenBrace, replaced, CloseBrace, Declarators, SemicolonToken, ColonToken, BaseType, SpecializationTokens)
+        {
+            GenericParameterTokens = GenericParameterTokens,
+            BaseTypes = BaseTypes,
+            Attributes = Attributes,
+            Modifiers = Modifiers,
+            NameOverride = NameOverride,
+            AliasTokens = AliasTokens,
+            LeadingAttributes = LeadingAttributes,
+        };
+
     /// <summary>メンバーのうち変数宣言であるもの。</summary>
     public IEnumerable<VariableDeclarationSyntax> Fields => Members.OfType<VariableDeclarationSyntax>();
 
@@ -841,9 +962,9 @@ public sealed class StructDeclarationSyntax(
             yield return ColonToken;
         }
 
-        if (BaseType is not null)
+        foreach (TypeSyntax parent in BaseTypes)
         {
-            yield return BaseType;
+            yield return parent;
         }
 
         yield return OpenBrace;
@@ -950,7 +1071,13 @@ public sealed class EnumDeclarationSyntax(
     public ShaderSyntaxToken? NameToken { get; } = nameToken;
 
     /// <summary>型の名前。無名の場合は空文字列。</summary>
-    public string Name => NameToken?.Text ?? string.Empty;
+    public string Name => NameOverride ?? NameToken?.Text ?? string.Empty;
+
+    /// <summary>配列の別名だけを付けた名前のない列挙型 (<c>typedef enum { … } E[2];</c>) に使用する名前。</summary>
+    internal string? NameOverride { get; init; }
+
+    /// <summary>列挙型の typedef (<c>typedef enum { … } E, F;</c>) の別名。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> AliasTokens { get; init; } = [];
 
     /// <summary>基になる型の指定 (<c>: uint</c>) のトークン。</summary>
     public ImmutableArray<ShaderSyntaxToken> BaseTypeTokens { get; } = baseTypeTokens;
@@ -963,6 +1090,12 @@ public sealed class EnumDeclarationSyntax(
 
     /// <summary>閉じ波括弧。</summary>
     public ShaderSyntaxToken CloseBrace { get; } = closeBrace;
+
+    /// <summary>宣言に続けて宣言した変数 (<c>enum Mode { … } g_mode;</c>) と区切りのカンマ。</summary>
+    internal ImmutableArray<ShaderNodeOrTokenEntry> Declarators { get; init; } = [];
+
+    /// <summary>宣言に続けて宣言した変数。</summary>
+    internal IEnumerable<VariableDeclaratorSyntax> Variables => Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>();
 
     /// <summary>セミコロン。</summary>
     public ShaderSyntaxToken SemicolonToken { get; } = semicolonToken;
@@ -995,6 +1128,12 @@ public sealed class EnumDeclarationSyntax(
         }
 
         yield return CloseBrace;
+
+        foreach (ShaderNodeOrTokenEntry entry in Declarators)
+        {
+            yield return entry.ToNodeOrToken();
+        }
+
         yield return SemicolonToken;
     }
 }
@@ -1056,17 +1195,38 @@ public sealed class IncompleteDeclarationSyntax(ImmutableArray<ShaderSyntaxToken
 
     /// <summary>本体の中を宣言として読んだもの (Slang の <c>extension</c> の本体のメンバー)。読んでいなければ空。</summary>
     /// <remarks>
-    /// 子のノードにはしない。本体の中の名前は拡張する型のメンバーを指すが、意味の解析はそれを知らない。子にすると、木をたどる検査が本体の中の名前を「宣言されていない」と報告する。
-    /// 本体を見る検査 (メンバーの可視性など) だけが、このプロパティから読む。
+    /// 子のノードには含めない。拡張する構造体を特定できる場合は、本体の関数をその構造体のメンバーに追加するため、通常の検査の対象になる。
+    /// 特定できない場合に子に含めると、本体の中の名前を「宣言されていない」と誤って報告する。
     /// </remarks>
     public ImmutableArray<DeclarationSyntax> BodyMembers { get; init; } = [];
+
+    /// <summary>表明の中の <c>__decltype(式)</c> の式。</summary>
+    /// <remarks>子のノードには、式のトークンの代わりにこの式が入る。</remarks>
+    internal ImmutableArray<(int Start, int Length, ExpressionSyntax Expression)> TypeOperands { get; init; } = [];
+
+    /// <summary>Slang の <c>property</c> と <c>__subscript</c> の、本体のある accessor を、同じ仮引数と戻り値の関数にしたもの。</summary>
+    /// <remarks>子のノードには含めない。構文解析が、同じ型のメンバーとして宣言の後ろに追加する。</remarks>
+    internal ImmutableArray<FunctionDeclarationSyntax> AccessorFunctions { get; init; } = [];
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {
-        foreach (ShaderSyntaxToken token in Tokens)
+        int next = 0;
+
+        foreach ((int start, int length, ExpressionSyntax expression) in TypeOperands)
         {
-            yield return token;
+            for (; next < start; next++)
+            {
+                yield return Tokens[next];
+            }
+
+            yield return expression;
+            next = start + length;
+        }
+
+        for (; next < Tokens.Length; next++)
+        {
+            yield return Tokens[next];
         }
     }
 }

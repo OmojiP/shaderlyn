@@ -53,11 +53,11 @@ shaderlyn Shaders --env      # どの環境で、何を解析するかを表示�
 | ページ | 内容 |
 | --- | --- |
 | [Unity](environments/unity.md) | プロジェクトと Unity Editor の指定、Library が存在しないマシンでの解析 (`--unity-generate`)、レンダーパイプライン、FXC と DXC の選ばれ方 |
-| [汎用の HLSL (DXC)](environments/hlsl.md) | コンパイル単位 (`units:`) と構成を切り替えるシンボル (`symbols:`)、コンパイラと言語のバージョンで使用できる構文 |
-| [Unreal Engine](environments/unreal.md) | エンジンとプロジェクトの仮想パス、C++ から生成されるファイル (`--unreal-generate`)、解析の前提 |
+| [汎用の HLSL (DXC)](environments/hlsl.md) | コンパイル単位 (`units:`) と構成を切り替えるシンボル (`symbols:`)、DXC に組み込まれたヘッダ (`--dxc-generate`)、コンパイラと言語のバージョンで使用できる構文 |
+| [Unreal Engine](environments/unreal.md) | エンジンとプロジェクトの仮想パス、C++ から生成されるファイル (`--unreal-generate`)、シェーダープラットフォーム (Direct3D 12 / Vulkan)、解析の前提 |
 | [GLSL](environments/glsl.md) | glslang と同じ検査、`glsl: target` (Vulkan / OpenGL)、ステージと `#version` の決め方 |
 | [Godot](environments/godot.md) | Godot 4.7.2 と同じ検査、`project.godot` と `res://`、レンダラーの決め方 |
-| [Slang](environments/slang.md) | slangc 2026.19 と同じ検査、`import` するモジュールの探し方、`slang: target` / `unscoped-enums` / `experimental-features` / `generic-entry-points`、まだ見つけられないもの |
+| [Slang](environments/slang.md) | slangc 2026.19 と同じ検査、`import` するモジュールの探し方、`slang: target` / `version` / `capabilities` / `unscoped-enums` / `allow-glsl` / `experimental-features` / `generic-entry-points`、まだ見つけられないもの |
 | [WGSL](environments/wgsl.md) | naga 30 と同じ検査、`enable` の必要な機能、naga と違う所 |
 
 ## 環境によって変わること
@@ -89,7 +89,7 @@ Unity の環境でも、`--unity-generate` で解析に必要なヘッダを生�
 ([CI に組み込む「GitHub-hosted runner で実行する」](ci-setup.md#1-github-hosted-runner-で実行する))。
 
 ```yaml
-- uses: OmojiP/shaderlyn/action@v0.3.7
+- uses: OmojiP/shaderlyn/action@v0.4.0
   with:
     paths: Shaders
     environment: hlsl      # 省略時は設定ファイルの environment

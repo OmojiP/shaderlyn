@@ -13,7 +13,7 @@ public abstract record ShaderLanguageOptions
     /// <returns>固有の指令なら <see langword="true"/>。既定は <see langword="false"/>。</returns>
     public virtual bool IsLanguageDirective(string name) => false;
 
-    /// <summary>条件式の <c>__has_feature(名前)</c> の値 (Slang)。その言語に無い書き方なら <see langword="null"/>。</summary>
+    /// <summary>条件式の <c>__has_feature(名前)</c> と <c>__has_extension(名前)</c> の値 (Slang・DXC)。その言語に無い書き方なら <see langword="null"/>。</summary>
     /// <param name="feature">機能の名前。</param>
     /// <returns>
     /// 機能があれば <see langword="true"/>、無ければ <see langword="false"/>。既定は <see langword="null"/> (読まない)。
@@ -22,6 +22,13 @@ public abstract record ShaderLanguageOptions
 
     /// <summary>行番号を書かない <c>#line</c> を許すか (Slang。行番号の付け替えを元に戻す)。既定は <see langword="false"/>。</summary>
     public virtual bool AllowsBareLineDirective => false;
+
+    /// <summary><c>#ifdef</c>・<c>#else</c>・<c>#endif</c> の余分な記述を、コンパイラがエラーにするか (Slang)。既定は <see langword="false"/> (FXC と DXC は無視する)。</summary>
+    public virtual bool RejectsExtraDirectiveTokens => false;
+
+    /// <summary>FXC のプリプロセッサの規則で検査するか。既定は <see langword="false"/>。</summary>
+    /// <remarks>FXC は、可変長のマクロ、条件式の <c>%</c>・<c>~</c>・<c>&lt;&lt;</c>・<c>&gt;&gt;</c>、<c>#</c> だけの行、<c>#include</c> の余分な記述をエラーにする。</remarks>
+    public virtual bool UsesFxcDirectiveRules => false;
 
     /// <summary>関数形式マクロの実引数を、中のマクロを展開してから区切るか (FXC)。既定は <see langword="false"/> (C の規則。展開する前に区切る)。</summary>
     /// <remarks>

@@ -90,16 +90,111 @@ public sealed class UnityGraphicsApiAxisTests
         Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
     }
 
-    /// <summary>Unity 6.6 からは、DX11・DX12 でも <c>SHADER_TARGET</c> に関わらず <c>SHADER_AVAILABLE_RANDOMWRITE</c> を定義することを検証する。</summary>
+    /// <summary>
+    /// Unity 6.6 からは、DX12 で、コンパイラと <c>SHADER_TARGET</c> に関わらず <c>SHADER_AVAILABLE_RANDOMWRITE</c> を定義することを検証する。
+    /// </summary>
     [Theory]
-    [InlineData("6.6", false)]
-    [InlineData("6.5", true)]
-    public void 六点六のDX12はSHADER_AVAILABLEをいつも定義する(string version, bool reported)
+    [InlineData("6.6", "dx12", false, false)]
+    [InlineData("6.6", "dx11", false, true)]
+    [InlineData("6.6", "dx11", true, true)]
+    [InlineData("6.6", "dx12", true, false)]
+    [InlineData("6.5", "dx12", false, true)]
+    public void 六点六のDX12はSHADER_AVAILABLEをいつも定義する(string version, string api, bool dx12Dxc, bool reported)
     {
-        ImmutableArray<Diagnostic> diagnostics = Analyze("dx12", "#pragma target 3.5", "#ifndef SHADER_AVAILABLE_RANDOMWRITE", "return v.w;", version: version);
+        ImmutableArray<Diagnostic> diagnostics = Analyze(api, "#pragma target 3.5", "#ifndef SHADER_AVAILABLE_RANDOMWRITE", "return v.w;", version: version, dx12Dxc: dx12Dxc);
 
         Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
     }
+
+    /// <summary><c>SHADER_TARGET</c> を、<c>#pragma target</c>・<c>require</c>・ステージの指定が要求する機能から決めることを検証する。</summary>
+    [Theory]
+    [InlineData("#pragma target 2.0", 20)]
+    [InlineData("", 25)]
+    [InlineData("#pragma target 4.1", 25)]
+    [InlineData("#pragma target 3.0", 30)]
+    [InlineData("#pragma target 3.5", 35)]
+    [InlineData("#pragma target 4.0", 35)]
+    [InlineData("#pragma target 4.5", 45)]
+    [InlineData("#pragma target 4.6", 45)]
+    [InlineData("#pragma target 5.0", 45)]
+    [InlineData("#pragma target 5.0\n#pragma target 2.0", 45)]
+    [InlineData("#pragma require compute", 45)]
+    [InlineData("#pragma require randomwrite", 25)]
+    [InlineData("#pragma require geometry", 25)]
+    [InlineData("#pragma require sparsetex", 50)]
+    [InlineData("#pragma geometry geom", 40)]
+    [InlineData("#pragma hull hull\n#pragma domain dom", 46)]
+    [InlineData("#pragma target 5.0\n#pragma hull hull\n#pragma domain dom", 50)]
+    public void SHADER_TARGETは要求する機能で決まる(string pragmas, int expected)
+    {
+        Assert.True(Reports($"#if SHADER_TARGET == {expected}"));
+        Assert.False(Reports($"#if SHADER_TARGET != {expected}"));
+
+        bool Reports(string condition) => Analyze("dx12", pragmas, condition, "return v.w;").Any(d => d.Id == "CF0312");
+    }
+
+    /// <summary>要求している機能と、API が対応する機能のマクロを定義することを検証する。</summary>
+    [Theory]
+    [InlineData("dx12", "#pragma target 3.5", "#if defined(SHADER_REQUIRE_MRT4) && !defined(SHADER_REQUIRE_GEOMETRY)")]
+    [InlineData("dx12", "#pragma target 3.5", "#if defined(SHADER_AVAILABLE_GEOMETRY) && SHADER_TARGET_AVAILABLE == 40")]
+    [InlineData("vulkan", "#pragma target 3.5", "#if !defined(SHADER_AVAILABLE_GEOMETRY) && SHADER_TARGET_AVAILABLE == 45")]
+    [InlineData("glcore", "#pragma target 5.0", "#if defined(SHADER_AVAILABLE_COMPUTE) && SHADER_TARGET_AVAILABLE == 45")]
+    [InlineData("glcore", "#pragma require INTEGERS", "#ifdef SHADER_REQUIRE_INTERPOLATORS15")]
+    [InlineData("glcore", "#pragma multi_compile _ _A\n#pragma require wavebasic : _A", "#if defined(_A) && defined(SHADER_REQUIRE_WAVEBASIC) && defined(SHADER_AVAILABLE_WAVEBASIC)")]
+    public void 機能のマクロを定義する(string api, string pragmas, string condition)
+        => Assert.Contains(Analyze(api, pragmas, condition, "return v.w;"), d => d.Id == "CF0312");
+
+    /// <summary>キーワードの条件で要求する機能のマクロは、そのキーワードが無効な構成で定義しないことを検証する。</summary>
+    [Fact]
+    public void 条件付きの機能はキーワードが無効な構成で定義しない()
+        => Assert.DoesNotContain(
+            Analyze("glcore", "#pragma multi_compile _ _A\n#pragma require wavebasic : _A", "#if !defined(_A) && defined(SHADER_REQUIRE_WAVEBASIC)", "return v.w;"),
+            d => d.Id == "CF0312");
+
+    /// <summary><c>#pragma once</c> のファイルを 2 度取り込んで関数が再定義になる場合だけ、エラーにすることを検証する。</summary>
+    [Theory]
+    [InlineData("#include \"Once.hlsl\"", DiagnosticSeverity.Warning)]
+    [InlineData("#include \"Once.hlsl\"\n#include \"Once.hlsl\"", DiagnosticSeverity.Error)]
+    [InlineData("#include \"Macro.hlsl\"\n#include \"Macro.hlsl\"", DiagnosticSeverity.Warning)]
+    public void PragmaOnceのファイルを2度取り込むとエラーにする(string include, DiagnosticSeverity severity)
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            "dx12", include, "#ifdef SHADER_API_VULKAN", "return v.x;",
+            new Dictionary<string, string> { ["Once.hlsl"] = "#pragma once\nfloat Helper() { return 1; }\n", ["Macro.hlsl"] = "#pragma once\n#define HELPER 1\n" });
+
+        Assert.Equal(severity, Assert.Single(diagnostics, d => d.Id == "UN0101").Severity);
+    }
+
+    /// <summary>ラスタライズのパスでは、<c>shader_feature_raytracing</c> のキーワードが定義されないことを検証する。</summary>
+    [Theory]
+    [InlineData("#pragma shader_feature_raytracing _RT", false)]
+    [InlineData("#pragma shader_feature_fragment _RT", true)]
+    [InlineData("#pragma shader_feature _RT", true)]
+    [InlineData("#pragma shader_feature_fragment _RT\n#pragma shader_feature_raytracing _RT", true)]
+    [InlineData("#pragma shader_feature_vertex _RT\n#pragma shader_feature_fragment _RT", true)]
+    [InlineData("#pragma shader_feature_raytracing _RT\n#pragma shader_feature _RT", true)]
+    public void 対象のステージが存在しないキーワードは定義されない(string pragma, bool reported)
+        => Assert.Equal(reported, Analyze("dx11", pragma, "#ifdef _RT", "return v.w;").Any(d => d.Id == "CF0312"));
+
+    /// <summary>レイトレーシングのパスは DX12 でだけコンパイルされるので、ほかの API の構成を検査しないことを検証する。</summary>
+    [Theory]
+    [InlineData("#ifdef SHADER_API_D3D11", true)]
+    [InlineData("#ifndef SHADER_API_D3D11", false)]
+    public void レイトレーシングのパスはDX12の構成だけを検査する(string condition, bool reported)
+        => Assert.Equal(reported, Analyze("dx11,dx12,vulkan", "#pragma raytracing test", condition, "return v.w;").Any(d => d.Id == "CF0312"));
+
+    /// <summary>Unity に付属する DXC が対応していない長いベクトルを報告することを検証する。</summary>
+    [Fact]
+    public void Unityでは要素が5つ以上のベクトルをDXCでも報告する()
+        => Assert.Contains(Analyze("dx12", "#pragma use_dxc", "#if 1", "vector<float, 8> w; return v.x;"), d => d.Id == "HL0404");
+
+    /// <summary>6.6 の DX11 の構成で <c>SHADER_API_DX11</c> を定義することを検証する。</summary>
+    [Theory]
+    [InlineData("6.6", "dx11", true)]
+    [InlineData("6.6", "dx12", false)]
+    [InlineData("6.3", "dx11", false)]
+    public void SHADER_API_DX11は66のDX11で定義する(string version, string api, bool reported)
+        => Assert.Equal(reported, Analyze(api, string.Empty, "#ifdef SHADER_API_DX11", "return v.w;", version: version).Any(d => d.Id == "CF0312"));
 
     /// <summary>API ごとのコンパイラで、その API の構成のコードを検査することを検証する。</summary>
     /// <remarks>6.3 の <c>use_dxc vulkan</c> は Vulkan だけを DXC にする。DX12 は FXC のままなので、<c>enum</c> を使用できない。</remarks>
@@ -118,7 +213,7 @@ public sealed class UnityGraphicsApiAxisTests
     }
 
     /// <summary>
-    /// <c>SHADER_AVAILABLE_RANDOMWRITE</c> は、<c>SHADER_TARGET</c> が 4.5 以上か、Vulkan・Metal で定義することを検証する。
+    /// <c>SHADER_AVAILABLE_RANDOMWRITE</c> は、<c>#pragma target</c> が 4.5 以上か、Vulkan・Metal で定義することを検証する。
     /// </summary>
     [Theory]
     [InlineData("glcore", "3.5", true)]
@@ -160,7 +255,8 @@ public sealed class UnityGraphicsApiAxisTests
         string condition,
         string statement,
         Dictionary<string, string>? includes = null,
-        string version = "6.3")
+        string version = "6.3",
+        bool dx12Dxc = false)
     {
         string source = $$"""
             Shader "Test"
@@ -192,11 +288,12 @@ public sealed class UnityGraphicsApiAxisTests
         UnityOptions options = new()
         {
             EditorVersion = version,
+            DxcBackendApis = dx12Dxc ? [UnityGraphicsApi.Direct3D12] : [],
             GraphicsApis = [.. apis.Split(',').Select(name => UnityGraphicsApis.TryParse(name, out UnityGraphicsApi api) ? api : throw new ArgumentException(name))],
         };
 
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
-        SemanticsOptions semantics = includes is null ? new SemanticsOptions() : new SemanticsOptions { IncludeResolver = new Shaderlyn.CFamily.Preprocessing.InMemoryIncludeResolver(includes) };
+        SemanticsOptions semantics = includes is null ? new SemanticsOptions() : new SemanticsOptions { IncludeResolver = new Shaderlyn.CFamily.Preprocessing.InMemoryIncludeResolver(includes), IsUserInclude = _ => true };
         ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), semantics, options);
 
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
@@ -205,7 +302,7 @@ public sealed class UnityGraphicsApiAxisTests
     private static EnvironmentAxes Axes(string apis)
     {
         UnityOptions options = new() { EditorVersion = "6.3", GraphicsApis = [.. apis.Split(',').Select(name => UnityGraphicsApis.TryParse(name, out UnityGraphicsApi api) ? api : throw new ArgumentException(name))] };
-        return UnitEnvironment.Create(options, options.Targets, axes: true, [], ImmutableDictionary<string, string>.Empty).Axes;
+        return UnitEnvironment.Create(options, options.Targets, axes: true, [], ImmutableDictionary<string, string>.Empty, []).Axes;
     }
 
     private static ImmutableArray<ShaderSyntaxToken> Lex(string code)

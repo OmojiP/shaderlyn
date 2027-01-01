@@ -60,9 +60,10 @@ public sealed class HlslExpressionTypeTests
     // int と uint は、互いの型を浮動小数点数より優先する。
     [InlineData("uint float", "F(i, 1)", "uint")]
     [InlineData("half float", "F(i, u)", "float")]
-    // どちらのコンパイラも「曖昧」とするもの、引数の間で優劣が分かれるもの。
+    // 引数の間で優劣が分かれる場合は、変換の種類ごとの個数で決まる。
+    [InlineData("half float", "F(h, i)", "float")]
+    // どちらのコンパイラも「曖昧」とするもの。
     [InlineData("min16float float", "F(i, i)", null)]
-    [InlineData("half float", "F(h, i)", null)]
     public void 変換の優先順位から多重定義を選ぶ(string types, string expression, string? expected)
         => Assert.Equal(expected, TypeOf(Overloads(types), expression));
 }

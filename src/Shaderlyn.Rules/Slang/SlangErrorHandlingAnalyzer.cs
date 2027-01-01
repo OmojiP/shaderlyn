@@ -96,6 +96,7 @@ internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
     {
         Stack<Scope> scopes = new();
         bool deferStatement = false;
+        bool usesDefer = tokens.Skip(open).Take(end - open).Any(t => t.Text == "defer");
 
         void Report(ShaderSyntaxToken at, string message)
         {
@@ -137,6 +138,12 @@ internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
             if (token.Text == "defer" && i + 1 < end && tokens[i + 1].Kind != ShaderSyntaxKind.OpenBraceToken)
             {
                 deferStatement = true;
+                continue;
+            }
+
+            if (usesDefer && token.Text is "return" or "break" or "continue" && LeavesDefer(tokens, open, i, token.Text == "return"))
+            {
+                Report(token, $"defer の中に、defer の外へ移動する {token.Text} は書けません。");
                 continue;
             }
 
@@ -184,6 +191,48 @@ internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
                     break;
             }
         }
+    }
+
+    /// <summary>位置を囲む最も内側の <c>defer</c> の外へ移動するか。ループの外の <c>break</c> と <c>continue</c> は HL0610 が報告する。</summary>
+    private static bool LeavesDefer(ImmutableArray<ShaderSyntaxToken> tokens, int open, int index, bool isReturn)
+    {
+        int depth = 0;
+        bool crossedStatement = false;
+        int defer = -1;
+
+        for (int i = index - 1; i > open; i--)
+        {
+            ShaderSyntaxToken token = tokens[i];
+
+            if (token.Kind == ShaderSyntaxKind.CloseBraceToken)
+            {
+                depth++;
+                crossedStatement = true;
+            }
+            else if (token.Kind == ShaderSyntaxKind.OpenBraceToken)
+            {
+                if (depth > 0)
+                {
+                    depth--;
+                    continue;
+                }
+
+                crossedStatement = false;
+            }
+            else if (depth == 0 && token.Kind == ShaderSyntaxKind.SemicolonToken)
+            {
+                crossedStatement = true;
+            }
+            else if (depth == 0 && !crossedStatement && token.Text == "defer")
+            {
+                defer = i;
+                break;
+            }
+        }
+
+        return defer >= 0 && (isReturn || (!HasLoop(defer, index) && HasLoop(open, defer)));
+
+        bool HasLoop(int from, int to) => tokens.Skip(from).Take(to - from).Any(t => t.Text is "for" or "while" or "do" or "switch" or "foreach" or "__target_switch" or "__stage_switch");
     }
 
     /// <summary>index の <c>{</c> に対応する <c>}</c> の後ろが <c>catch</c> か。</summary>

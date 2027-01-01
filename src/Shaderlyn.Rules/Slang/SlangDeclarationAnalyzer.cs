@@ -90,6 +90,14 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
             bool host = compilation.Environment is Semantics.Environments.SlangEnvironment { AllowsResourcesInBuffers: true };
             HashSet<string> userFunctions = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Select(f => f.Name)];
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            HashSet<string> usedNames = [.. root.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Select(i => i.Name)];
+            usedNames.UnionWith(compilation.UnanalyzedIdentifiers);
+
+            // slangc は、使用しない変数の StructuredBuffer を、生成するコードから取り除いてから検査する。ParameterBlock だけは、宣言の時点で検査する (E30031)。
+            bool IsUnusedBuffer(TypeSyntax type, string element)
+                => !ContainsResource(structs, element, 0, name => name == "ParameterBlock")
+                   && type is { NameToken.Text: not "Optional", Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax } declaration }
+                   && !declaration.Variables.Any(v => usedNames.Contains(v.Name));
 
             foreach (ShaderSyntaxNode node in root.DescendantNodesAndSelf())
             {
@@ -101,9 +109,34 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
                                                    or "ConsumeStructuredBuffer" or "RasterizerOrderedStructuredBuffer"))
                                               && type.TemplateArguments.FirstOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken) is { } element
                                               && !IsHandle(type.TemplateArguments)
-                                              && ContainsResource(structs, element.Text, 0):
+                                              && ContainsResource(structs, element.Text, 0)
+                                              && !IsUnusedBuffer(type, element.Text):
+                        // 戻り値の型の Optional は、none を返す場合だけ誤りになる。
+                        if (type is { NameToken.Text: "Optional", ArrayRanks.IsEmpty: true, Parent: FunctionDeclarationSyntax returning } && returning.ReturnType == type)
+                        {
+                            foreach (ReturnStatementSyntax none in returning.Body?.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Where(r => r.Expression is IdentifierExpressionSyntax { Name: "none" }) ?? [])
+                            {
+                                Report(SlangRuleDescriptors.ResourceInContainer, none.Expression!.FirstToken!, $"資源の型 ({element.Text}) を包む Optional に、none は使用できません。");
+                            }
+
+                            break;
+                        }
+
                         Report(SlangRuleDescriptors.ResourceInContainer, type.NameToken,
                             $"{type.NameToken.Text} に資源の型 ({element.Text}{(IsResource(element.Text) ? "" : " が資源を含む")}) は包めません。");
+                        break;
+
+                    // void f<T>(Optional<T> v) を f<Texture2D>(none) と呼び出す場合。none でない値を渡す呼び出しは、slangc が受け付ける。
+                    case InvocationExpressionSyntax generic
+                        when (generic.Target is GenericNameExpressionSyntax applied ? applied.TypeArguments : generic.TypeArgumentTokens) is { IsDefaultOrEmpty: false } written
+                             && ((generic.Target as GenericNameExpressionSyntax)?.Name ?? generic.TargetName) is { } name
+                             && written.Where((_, i) => i % 2 == 1).All(t => t.Kind == ShaderSyntaxKind.CommaToken)
+                             && root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Name == name).ToArray() is [{ GenericParameterTokens: [_, .. var names, _] } called]
+                             && written.Where((t, i) => i % 2 == 0 && i < names.Length && ContainsResource(structs, t.Text, 0)
+                                 && names.Where((_, n) => n % 2 == 1).All(n => n.Kind == ShaderSyntaxKind.CommaToken)
+                                 && called.ParameterList.Zip(generic.ArgumentExpressions).Any(p => p.Second is IdentifierExpressionSyntax { Name: "none" }
+                                     && p.First.Type is { NameToken.Text: "Optional", TemplateArguments: [var wrapped] } && wrapped.Text == names[i].Text)).FirstOrDefault() is { } resource:
+                        Report(SlangRuleDescriptors.ResourceInContainer, generic.FirstToken, $"Optional に資源の型 ({resource.Text}{(IsResource(resource.Text) ? "" : " が資源を含む")}) は包めません。");
                         break;
 
                     // Texture2D<float4x4>・RWBuffer<Sampler1D>・Texture2D<S> (E38029)。テクスチャと型付きバッファーの要素は ITexelElement (bool でないスカラーとベクトル) に限る。
@@ -225,7 +258,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
             ReportAmbiguousModuleGlobals(context, compilation, program, conditions);
 
             // 同じ形の関数の本体の 2 つ目 (E30201「function already has a body」)。ジェネリック・where・コンパイル先の指定のある関数は、制約と先で別のものになりうるので見ない。
-            ReportRedefinitions(context, compilation, root, conditions);
+            ReportRedefinitions(context, compilation, program, conditions);
             ReportTargetIntrinsicRedefinitions(context, compilation, root, conditions);
 
             foreach (VariableDeclarationSyntax declaration in root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>())
@@ -391,8 +424,10 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>同じ入れ物 (ファイル・名前空間・構造体) の、名前と仮引数の型が同じ関数の 2 つ目の本体を報告する。</summary>
-    private static void ReportRedefinitions(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, CompilationUnitSyntax root, Semantics.Conditional.ConditionMap conditions)
+    private static void ReportRedefinitions(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program, Semantics.Conditional.ConditionMap conditions)
     {
+        CompilationUnitSyntax root = program.Tree.Root;
+        HlslConstantEvaluator constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
         Dictionary<(object Container, string Key), FunctionDeclarationSyntax> first = [];
 
         foreach (FunctionDeclarationSyntax function in root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>())
@@ -413,17 +448,46 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
             string key = (function.ModifierTokens.Any(t => t.Text == "__postfix") ? "postfix " : "") + function.Name + "(" + string.Join(",", function.ParameterList.Select(p =>
                 string.Join(" ", p.ModifierTokens.Select(t => t.Text).Where(t => t is "in" or "out" or "inout" or "ref" or "constref")).Replace("in out", "inout", StringComparison.Ordinal)
                 + " " + p.Type.Name + string.Concat(p.Type.TemplateArguments.Select(t => t.Text)) + string.Concat(p.Type.NestedTypeTokens.Select(t => t.Text))
-                + new string('[', p.ArrayDimensions))) + ")";
+                + Dimensions(p, constants))) + ")";
 
-            if (!first.TryAdd((function.Parent, key), function)
+            // 同じ名前の名前空間は、分けて書いても 1 つの範囲になる。
+            object container = function.Parent is NamespaceDeclarationSyntax
+                ? string.Concat(function.Ancestors().OfType<NamespaceDeclarationSyntax>().Reverse().Select(n => SlangNamespaceScopes.PathOf(n, program.Tree.PreprocessResult.Tokens)))
+                : function.Parent;
+
+            if (!first.TryAdd((container, key), function)
                 && compilation.IsReportable(function.NameToken)
                 && function.NameToken.GetLocation() is { } location
-                && first[(function.Parent, key)].NameToken.GetLocation() is { } earlier)
+                && first[(container, key)].NameToken.GetLocation() is { } earlier)
             {
                 context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.Redeclaration, location, function.Name,
                     (earlier.LineSpan.Start.Line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
         }
+    }
+
+    /// <summary>配列の次元ごとの長さ。長さの異なる配列を受け取る関数は、別の多重定義になる。</summary>
+    private static string Dimensions(ParameterSyntax parameter, HlslConstantEvaluator constants)
+    {
+        System.Text.StringBuilder result = new();
+        List<ShaderSyntaxToken> length = [];
+
+        foreach (ShaderSyntaxToken token in parameter.AllArrayRanks)
+        {
+            if (token.Kind == ShaderSyntaxKind.CloseBracketToken)
+            {
+                result.Append('[').Append(HlslTokenExpression.Create([.. length], parameter, _ => false) is { } size && constants.Evaluate(size) is { } value
+                    ? value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : string.Concat(length.Select(t => t.Text))).Append(']');
+                length.Clear();
+            }
+            else if (token.Kind != ShaderSyntaxKind.OpenBracketToken)
+            {
+                length.Add(token);
+            }
+        }
+
+        return result.ToString();
     }
 
     /// <summary>レイトレーシングのエントリポイントの仮引数の向きを検査する (slangc 2026.19 で確かめた)。</summary>
@@ -436,7 +500,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     /// </remarks>
     private static void CheckRayTracingParameters(FunctionDeclarationSyntax function, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
-        if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is not { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] })
+        if (function.Attributes.FirstOrDefault(a => a.Is("shader")) is not { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] })
         {
             return;
         }
@@ -570,12 +634,12 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
            || name is "ParameterBlock" or "ConstantBuffer" or "TextureBuffer" || name.StartsWith("Sampler", StringComparison.Ordinal) && name.Length > 7 && char.IsDigit(name[7]);
 
     /// <summary>資源の型か、資源をメンバーに持つ構造体か。</summary>
-    private static bool ContainsResource(Dictionary<string, StructDeclarationSyntax> structs, string name, int depth)
-        => IsResource(name)
+    private static bool ContainsResource(Dictionary<string, StructDeclarationSyntax> structs, string name, int depth, Func<string, bool>? isResource = null)
+        => (isResource ?? IsResource)(name)
            || (depth < 16 && structs.TryGetValue(name, out StructDeclarationSyntax? structure)
                && structure.Members.OfType<VariableDeclarationSyntax>()
                    .Where(m => !m.ModifierTokens.Any(t => t.Text == "static"))
-                   .Any(m => m.Type.NestedTypeTokens.IsDefaultOrEmpty && ContainsResource(structs, m.Type.NameToken.Text, depth + 1)));
+                   .Any(m => m.Type.NestedTypeTokens.IsDefaultOrEmpty && ContainsResource(structs, m.Type.NameToken.Text, depth + 1, isResource)));
 
     /// <summary>資源への参照 (Texture2D.Handle・DescriptorHandle&lt;T&gt;) か。資源そのものではないので包める。</summary>
     private static bool IsHandle(ImmutableArray<ShaderSyntaxToken> arguments)
@@ -766,7 +830,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>宣言の前に、特殊化定数の属性 (vk::constant_id・vk::specialization_constant・SpecializationConstant) があるか。</summary>
-    private static bool IsSpecializationConstant(ImmutableArray<ShaderSyntaxToken> tokens, VariableDeclarationSyntax declaration)
+    internal static bool IsSpecializationConstant(ImmutableArray<ShaderSyntaxToken> tokens, VariableDeclarationSyntax declaration)
     {
         // layout(constant_id = 0) const int N = 1; の layout は宣言の修飾子に入る。
         if (declaration.ModifierTokens.Any(t => t.Text is "constant_id" or "specialization_constant"))

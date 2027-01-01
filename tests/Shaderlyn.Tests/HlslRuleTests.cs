@@ -113,7 +113,7 @@ public sealed class HlslRuleTests
             "Varyings vert(float4 p : POSITION) { Varyings o = (Varyings)0; o.positionCS = p; return o; }",
             "half4 frag(Varyings i) : SV_Target { Helper h = (Helper)0; return half4(i.inner.uv, h.a); }"));
 
-        Assert.Equal(DiagnosticSeverity.Error, Assert.Single(diagnostics, d => d.Id == "HL0210" && d.GetMessage().Contains("Inner", StringComparison.Ordinal)).Severity);
+        Assert.Equal(DiagnosticSeverity.Error, Assert.Single(diagnostics, d => d.Id == "HL0210" && d.GetMessage().Contains("'vert' の出力", StringComparison.Ordinal)).Severity);
 
         // 入出力に使わない構造体は、DXC も何も言わない。
         Assert.Equal(DiagnosticSeverity.Warning, Assert.Single(diagnostics, d => d.Id == "HL0210" && d.GetMessage().Contains("Helper", StringComparison.Ordinal)).Severity);
@@ -412,6 +412,21 @@ public sealed class HlslRuleTests
 
         Diagnostic diagnostic = Assert.Single(diagnostics.Where(d => d.Id == "CF0203"));
         Assert.Contains("_A == 2", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>共通コード片の条件は、どのパスでも成り立たない場合だけ報告することを検証する。</summary>
+    [Theory]
+    [InlineData("#pragma multi_compile _ _X _Y", true)]
+    [InlineData("#pragma multi_compile _ _X\n#pragma multi_compile _ _Y", false)]
+    public void 共通コード片の条件はどのパスでも成り立たない場合だけ報告する(string second, bool expected)
+    {
+        string Pass(string pragmas) => $"Pass {{ HLSLPROGRAM\n{pragmas}\n{string.Join("\n", ValidProgram)}\nENDHLSL }}\n";
+
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            "Shader \"T\" { SubShader {\nHLSLINCLUDE\n#if defined(_X) && defined(_Y)\nfloat _Never;\n#endif\nENDHLSL\n"
+            + Pass("#pragma multi_compile _ _X _Y") + Pass(second) + "} }\n");
+
+        Assert.True(expected == diagnostics.Any(d => d.Id == "CF0203"), Describe(diagnostics));
     }
 
     [Fact]
@@ -940,6 +955,22 @@ public sealed class HlslRuleTests
         Assert.Contains("sampleTexture", diagnostic.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("!SHADER_DEBUG", diagnostic.GetMessage(), StringComparison.Ordinal);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    /// <summary>組み込み関数と同じ名前の関数は、定義が存在しない構成では組み込み関数を呼び出すので報告しないことを検証する。</summary>
+    /// <remarks>6.6 の URP の Common.hlsl は、DXC の構成でだけ tex2D を定義する。</remarks>
+    [Fact]
+    public void 組み込み関数と同じ名前の定義が一部の構成にだけある場合は報告しない()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _EMULATE",
+            "sampler2D _Tex;",
+            "#ifdef _EMULATE",
+            "half4 tex2D(sampler2D s, float2 uv, int lod) { return 1; }",
+            "#endif",
+            "half4 frag() : SV_Target { return tex2D(_Tex, float2(0, 0)); }"));
+
+        Assert.False(Has(diagnostics, "CF0311"), Describe(diagnostics));
     }
 
     [Fact]
@@ -2732,13 +2763,8 @@ public sealed class HlslRuleTests
     [InlineData("float3 f(float x) { switch ((int)x) { default: return 1; } }")]
     [InlineData("void f() { }")]                        // 値を返さない関数
 
-    // ループの中だけで返す形。コンパイラは境界が定数のループを展開するため、
-    // これを誤りとしない。展開できるかをここで判定することはできないので報告しない。
+    // 必ず 1 回は実行されるループ。FXC は境界が定数のループを展開する。
     [InlineData("float3 f() { for (int i = 0; i < 4; i++) { return 1; } }")]
-    [InlineData("float3 f(float x) { while (x > 0) { return 1; } }")]
-
-    // 抜けないループ。コンパイラはこれを誤りとするが、
-    // 上の形と区別が付かないので見落とす側に倒している。
     [InlineData("float3 f() { while (true) { } }")]
     public void 必ず返る関数は報告しない(string declaration)
     {
@@ -3256,6 +3282,7 @@ public sealed class HlslRuleTests
     {
         // DXR 1.1 の CandidateType() と CommittedStatus() の値 (Unreal Engine の TraceRayInline.ush)。DXC 1.8 で確かめた。
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma use_dxc",
             "RaytracingAccelerationStructure Scene;",
             "uint Trace(RayDesc ray)",
             "{",
@@ -3526,7 +3553,7 @@ public sealed class HlslRuleTests
             "{",
             body,
             "}",
-            "half4 frag() : SV_Target { return F(1); }"));
+            "half4 frag(float4 p : SV_POSITION) : SV_Target { return F(p.x); }"));
 
         Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0501");
         Assert.Contains("!_B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
@@ -3580,6 +3607,31 @@ public sealed class HlslRuleTests
         Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0412");
         Assert.Contains("14 個書いていますが、13 個必要です", diagnostic.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("(構成：_A のとき)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>ヘッダを条件付きで 2 回取り込み、構造体の写しがフィールドを条件ごとに分けて持つ場合に、存在しないメンバーを数えないことを検証する。</summary>
+    [Theory]
+    [InlineData("1, 2", 0)]
+    [InlineData("1, 2, 3", 1)]
+    public void 構造体の写しが複数ある関数の外の初期化子を検査する(string elements, int count)
+    {
+        string header = "#ifndef C_INCLUDED\n#define C_INCLUDED\nreal f(real c)\n{\n    return c;\n}\nstruct P\n{\n    real a;\n    real b;\n};\nstatic const P p = { " + elements + " };\n#endif\n";
+        const string Include = "#include \"P.hlsl\"\n";
+        SourceText text = SourceText.From(
+            "Shader \"T/A\" { SubShader { Pass {\nHLSLPROGRAM\n#pragma vertex vert\n#pragma fragment frag\n#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n"
+            + "#ifdef _B\n#define real min16float\n#else\n#define real float\n#endif\n"
+            + "#ifdef _A\n" + Include + "#endif\n" + Include
+            + "float4 vert(float4 v : POSITION) : SV_POSITION { return v; }\nfloat4 frag() : SV_Target { return p.a; }\nENDHLSL\n} } }\n",
+            Path.Combine("Assets", "Test.shader"));
+        SemanticsOptions options = new()
+        {
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal) { ["P.hlsl"] = header }),
+            IsUserInclude = _ => true,
+        };
+        ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All)
+            .Analyze(UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options).CreateAnalysisTarget());
+
+        Assert.Equal(count, diagnostics.Count(d => d.Id == "CF0412"));
     }
 
     /// <summary>型が構成で変わる名前が多い式でも、型が合わない構成を報告することを検証する。</summary>
@@ -3696,6 +3748,8 @@ public sealed class HlslRuleTests
     [InlineData("float3 a = float3(1, 2);", "float3")]
     [InlineData("float2 a = float2(1, 2, 3);", "float2")]
     [InlineData("float3 a = float3(uv);", "float3")]      // uv は float2
+    [InlineData("float3 a = float3(1);", "float3")]
+    [InlineData("float2 a = float2(float4(1,2,3,4));", "float2")]
     public void コンストラクタの引数の個数が合わないとき報告する(string body, string expected)
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
@@ -3710,8 +3764,8 @@ public sealed class HlslRuleTests
     [Theory]
     [InlineData("float3 a = float3(1, 2, 3);")]
     [InlineData("float3 a = float3(uv, 0);")]             // 平らにして 3 個
-    [InlineData("float3 a = float3(1);")]                 // スカラーは複製される
-    [InlineData("float2 a = float2(float4(1,2,3,4));")]   // 1 つだけなら切り捨てが許される
+    [InlineData("float3 a = (float3)1;")]                 // 型変換なら複製される
+    [InlineData("float2 a = float2(float2x1(1, 2));")]
     public void 成り立つコンストラクタは報告しない(string body)
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(

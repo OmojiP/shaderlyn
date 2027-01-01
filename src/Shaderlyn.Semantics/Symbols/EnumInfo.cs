@@ -16,4 +16,7 @@ internal sealed record EnumInfo(string Name, bool IsScoped, FrozenSet<string> Me
 {
     /// <summary>列挙子に型の名前の修飾が要るか (<c>enum class</c> のほか、Slang の [UnscopedEnum] の無い enum)。名前の見え方だけに使う。</summary>
     public bool MembersNeedQualification { get; init; } = IsScoped;
+
+    /// <summary>列挙型を中で宣言した構造体の名前。構造体の外で宣言した場合は <see langword="null"/>。</summary>
+    public string? Owner { get; init; }
 }

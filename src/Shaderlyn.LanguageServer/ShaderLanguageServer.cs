@@ -47,7 +47,7 @@ public sealed partial class ShaderLanguageServer
     /// <summary><c>window/showMessage</c> の <c>type</c> で、警告を表す値 (LSP の <c>MessageType.Warning</c>)。</summary>
     private const int MessageTypeWarning = 2;
 
-    /// <summary>古くなっていないかを確かめた、Unreal の生成物のフォルダー (<see cref="CheckUnrealGeneration"/>)。</summary>
+    /// <summary>古くなっていないかを確認した、生成物のフォルダーと、比較した設定の組。</summary>
     private readonly HashSet<string> _checkedGeneratedDirectories = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>コードアクションは、再解析で得た診断ではなく、エディタに表示中の診断に対応させる。</summary>
@@ -656,12 +656,12 @@ public sealed partial class ShaderLanguageServer
     /// <summary>Unreal の生成物を作った後に ini や C++ が変わっていたら、通知で伝える。</summary>
     /// <param name="session">解析に使う単位。</param>
     /// <remarks>
-    /// 生成物のフォルダーごとに、サーバーが動いている間に 1 度だけ確かめる。
+    /// 生成物のフォルダーとシェーダープラットフォームの組ごとに、サーバーが動いている間に 1 度だけ確かめる。
     /// C++ の一覧と更新日時を読むので約 2 秒かかる (<see cref="Unreal.UnrealGenerationStamp"/>)。解析を待たせないよう、裏で行う。
     /// </remarks>
     private void CheckUnrealGeneration(AnalysisSession session)
     {
-        if (session.UnrealGeneratedDirectory is not { } directory || !_checkedGeneratedDirectories.Add(Path.GetFullPath(directory)))
+        if (session.UnrealGeneratedDirectory is not { } directory || !_checkedGeneratedDirectories.Add($"{Path.GetFullPath(directory)}|{session.UnrealShaderPlatform}"))
         {
             return;
         }
@@ -670,7 +670,7 @@ public sealed partial class ShaderLanguageServer
         {
             try
             {
-                if (Unreal.UnrealGenerationStamp.Check(directory)?.Describe() is { } message)
+                if (session.DescribeUnrealGeneration() is { } message)
                 {
                     await ShowWarningAsync(message).ConfigureAwait(false);
                 }
@@ -706,6 +706,31 @@ public sealed partial class ShaderLanguageServer
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 await LogFailureAsync("--unity-generate で書き出したファイルの確認", exception).ConfigureAwait(false);
+            }
+        });
+    }
+
+    /// <summary><c>--dxc-generate</c> で取り出したヘッダが、現在の DXC と一致しない場合に、通知で伝える。</summary>
+    /// <param name="session">解析に使う単位。</param>
+    private void CheckDxcHeaders(AnalysisSession session)
+    {
+        if (session.DxcGeneratedDirectory is not { } directory || !_checkedGeneratedDirectories.Add($"{Path.GetFullPath(directory)}|{session.DxcPath}"))
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (DxcHeaderGenerator.DescribeMismatch(directory, session.DxcPath) is { } message)
+                {
+                    await ShowWarningAsync(message).ConfigureAwait(false);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                await LogFailureAsync("--dxc-generate で取り出したヘッダの確認", exception).ConfigureAwait(false);
             }
         });
     }
@@ -1346,8 +1371,14 @@ public sealed partial class ShaderLanguageServer
         bool selectedConfiguration = _selectedConfigurationDisplays.Contains(document.Uri);
         bool inactiveRegionsRequested = _inactiveRegionsRequested;
         AnalysisSession session = SessionFor(document.Uri);
-        CheckUnrealGeneration(session);
+
+        foreach (AnalysisSession platform in session.ShaderPlatforms)
+        {
+            CheckUnrealGeneration(platform);
+        }
+
         CheckUnityGeneration(session);
+        CheckDxcHeaders(session);
 
         // 意味解析を伴う段は、ホバーなどと同じモデルを使う。モデルの用意は受信のループで行う (_models は受信のループだけが触る)。
         DocumentModel? model = stage == AnalysisDepth.Full ? ModelFor(document.Uri, document) : null;

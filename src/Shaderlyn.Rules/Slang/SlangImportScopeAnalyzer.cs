@@ -395,43 +395,6 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
 
         string? FileOf(ShaderSyntaxNode node) => node.FirstToken?.Source.FilePath is { } p ? Path.GetFullPath(p) : null;
 
-        // 名前空間ごとの、中の宣言の名前 (同じ名前の名前空間をまとめる)。名前空間の中の読み飛ばした宣言があれば、その名前空間は決めない。
-        Dictionary<string, HashSet<string>> namespaceMembers = new(StringComparer.Ordinal);
-        HashSet<string> undecided = new(StringComparer.Ordinal);
-
-        foreach (NamespaceDeclarationSyntax space in unit.DescendantNodesAndSelf().OfType<NamespaceDeclarationSyntax>())
-        {
-            if (!namespaceMembers.TryGetValue(space.Name, out HashSet<string>? names))
-            {
-                namespaceMembers[space.Name] = names = new HashSet<string>(StringComparer.Ordinal);
-            }
-
-            foreach (DeclarationSyntax member in space.Members)
-            {
-                switch (member)
-                {
-                    case FunctionDeclarationSyntax function: names.Add(function.Name); break;
-                    case VariableDeclarationSyntax variable: names.UnionWith(variable.Variables.Select(v => v.Name)); break;
-                    case StructDeclarationSyntax { NameToken: { } n }: names.Add(n.Text); break;
-                    case EnumDeclarationSyntax { NameToken: { } n }: names.Add(n.Text); break;
-                    case NamespaceDeclarationSyntax inner: names.Add(inner.Name); break;
-                    default: undecided.Add(space.Name); break;
-                }
-            }
-        }
-
-        foreach (string name in undecided)
-        {
-            namespaceMembers.Remove(name);
-        }
-
-        HashSet<string> typeNames = [.. unit.DescendantNodesAndSelf().Select(n => n switch
-        {
-            StructDeclarationSyntax { NameToken: { } s } => s.Text,
-            EnumDeclarationSyntax { NameToken: { } e } => e.Text,
-            _ => null,
-        }).OfType<string>(), .. unit.TypeAliases.Keys];
-
         // ns.f_a (名前空間で修飾した、見えないモジュールの宣言)。
         foreach (MemberAccessExpressionSyntax access in unit.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
         {
@@ -442,15 +405,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
             }
 
             List<ShaderSyntaxNode> members = [.. (functions.GetValueOrDefault(access.Name) ?? [])
-                .Where(f => f.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault()?.Name == space.Name)];
-
-            // ns.f_a の f_a が、どの namespace ns にも無い (E30027)。ns が型の名前でもあれば見ない。
-            if (members.Count == 0 && namespaceMembers.TryGetValue(space.Name, out HashSet<string>? declared) && !typeNames.Contains(space.Name)
-                && !declared.Contains(access.Name))
-            {
-                Diagnose(context, compilation, access.NameToken, access.Name, $"名前空間 {space.Name} の中に");
-                continue;
-            }
+                .Where(f => f.FirstAncestorOrDefault<NamespaceDeclarationSyntax>()?.Name == space.Name)];
 
             if (members.Count > 0 && members.All(m => FileOf(m) is { } file && files.ContainsKey(file) && !visible.Contains(file)))
             {
@@ -492,7 +447,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
             }
 
             // 名前空間の中の宣言 (どの宣言も、using していない名前空間の中にある)。
-            if (candidates.All(c => c.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault() is { NameToken: { } space } && !used.Contains(space.Text)))
+            if (candidates.All(c => c.FirstAncestorOrDefault<NamespaceDeclarationSyntax>() is { NameToken: { } space } && !used.Contains(space.Text)))
             {
                 string space = candidates[0].Ancestors().OfType<NamespaceDeclarationSyntax>().First().Name;
                 Diagnose(context, compilation, at, identifier.Name, $"名前空間 {space} の中にしか");

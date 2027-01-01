@@ -997,12 +997,14 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
     /// <list type="bullet">
     ///   <item><description><c>SL1001</c> / <c>SL1004</c>: プロパティがどれかの Pass で宣言・使用されているか</description></item>
     ///   <item><description><c>CF0201</c> / <c>CF0202</c>: キーワードがどれかの Pass で宣言・使用されているか</description></item>
+    ///   <item><description><c>CF0203</c>: 共通コード片の条件が、どの Pass でも成り立たないか</description></item>
     ///   <item><description><c>CF0101</c> / <c>CF0102</c>: ファイルとして何を調べなかったか</description></item>
     ///   <item><description><c>SL1041</c>: 同じ SubShader の Pass 名の重複。Pass が 2 つ以上なければ起きない</description></item>
+    ///   <item><description><c>SL0001</c>: ファイル全体の構文。Pass を塗りつぶすと、Pass のない SubShader になる</description></item>
     /// </list>
     /// </remarks>
     private static readonly ImmutableHashSet<string> ShaderWideRules =
-        ["SL1001", "SL1004", "CF0201", "CF0202", "CF0101", "CF0102", "SL1041"];
+        ["SL1001", "SL1004", "CF0201", "CF0202", "CF0203", "CF0101", "CF0102", "SL1041", "SL0001"];
 
     /// <summary>Pass やカーネルを 1 つずつに分けて解析しても、Pass ごとに判定するルールの指摘が変わらないことを確かめる。</summary>
     /// <remarks>

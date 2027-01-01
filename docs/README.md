@@ -20,7 +20,7 @@ shaderlyn のドキュメントを、読む人ごとにまとめたページで�
 ### 必要に応じて読む
 
 - [CI に組み込む](guide/ci-setup.md) — GitHub Actions のセルフホストランナーで PR ごとに動かす
-- [条件付きコンパイルの扱い](guide/conditional-compilation.md) — `#ifdef` の分岐をどう解析しているか。`CF0102` / `CF0103` が出たとき。付録に実装の細部
+- [条件付きコンパイルの扱い](guide/conditional-compilation.md) — `#ifdef` の分岐をどう解析しているか。`CF0102` / `CF0103` が出たとき
 - [VS Code 拡張](../editors/vscode/README.ja.md) — 導入、機能、設定
 - [Visual Studio 拡張](../editors/visualstudio/README.ja.md) — Visual Studio 2022 (17.14 以降) と 2026。導入、機能、HLSL Tools との併用、設定
 - [Rider プラグイン](../editors/rider/README.ja.md) — Rider 2026.3 以降。指摘とクイックフィックス、導入、設定
@@ -41,7 +41,8 @@ shaderlyn 自体のコードを変更する人向けです。
 
 1. [貢献の手引き](../CONTRIBUTING.md) — ビルド、テスト、ルールを追加するときに揃えるもの
 2. [解析の流れ](internals/architecture.md) — CLI と言語サーバーが診断を返すまでの処理
-3. [設計判断](internals/design-decisions.md) — なぜそう作ったか、採らなかった案
+3. [条件付きコンパイルの実装](internals/conditional-compilation.md) — `#ifdef` の分岐を解析する処理と、対応するコード
+4. [設計判断](internals/design-decisions.md) — なぜそう作ったか、採らなかった案
 
 ## ドキュメントの置き場所
 
@@ -51,4 +52,5 @@ shaderlyn 自体のコードを変更する人向けです。
 | `docs/custom-rules/` | 自作ルールを書く人向け |
 | `docs/rules/` | ルールごとの説明。診断のヘルプリンクがここを指すので、ファイル名はルール ID のまま動かさない |
 | `docs/internals/` | 開発に参加する人向け |
+| `docs/changelog/` | [CHANGELOG](../CHANGELOG.md) から分けた、0.4.0 の変更の詳細と、0.2.1 以前の変更履歴 |
 | `docs/images/` | ドキュメントで使用する画像 |

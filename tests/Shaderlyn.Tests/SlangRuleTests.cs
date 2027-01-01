@@ -138,10 +138,12 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0101", "interface IFoo\n{\n    enum E { A, B }\n}\n")]
     [InlineData("SG0101", "float4 main() : SV_Target\n{\n    float helper(int x) { return x; }\n    return 0;\n}\n")]
     // インターフェイスの適合の循環
-    [InlineData("SG0342", "interface IValue { float get(); }\nstruct BadImpl : IValue\n{\n    IValue child;\n    float get() { return 0; }\n}\n")]
-    [InlineData("SG0342", "interface IFoo { float a(); }\ninterface IBar { float b(); }\nstruct BarImpl : IBar { IFoo foo; float b() { return 0; } }\nstruct FooImpl : IFoo { IBar bar; float a() { return 0; } }\n")]
+    [InlineData("SG0342", "interface IValue { float get(); }\nstruct BadImpl : IValue\n{\n    IValue child;\n    float get() { return 0; }\n}\nIValue make() { BadImpl b; return b; }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { o[0] = make().get(); }\n")]
+    [InlineData("SG0342", "interface IFoo { float a(); }\ninterface IBar { float b(); }\nstruct BarImpl : IBar { IFoo foo; float b() { return 0; } }\nstruct FooImpl : IFoo { IBar bar; float a() { return 0; } }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { IFoo f = FooImpl(); IBar b = BarImpl(); o[0] = f.a() + b.b(); }\n")]
+    // ジェネリックの型の仮引数へ渡すと、動的なディスパッチの値に入る
+    [InlineData("SG0342", "interface IT { float t(float x); }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nfloat g<T : IT>(T v) { return v.t(1); }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { C c; o[0] = g(c); }\n")]
     // 資源を包めない型、属性と可視性の繰り返し
-    [InlineData("SG0404", "StructuredBuffer<Texture2D> textures;\n")]
+    [InlineData("SG0404", "StructuredBuffer<Texture2D> textures;\nRWStructuredBuffer<float4> o;\n[shader(\"compute\")] [numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) { o[0] = textures[0].Load(int3(0)); }\n")]
     [InlineData("SG0404", "float f(Optional<SamplerState> s) { return 0; }\n")]
     [InlineData("SG0102", "[numthreads(1, 1, 1)]\n[numthreads(2, 1, 1)]\nvoid main() { }\n")]
     [InlineData("SG0102", "public internal int v() { return 0; }\n")]
@@ -157,7 +159,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0403", "struct WithUnbounded { int data[]; }\nWithUnbounded many[3];\n")]
     // 取り除かれた宣言
     [InlineData("SG0341", "[RemovedSince(-1, \"This struct is removed\")]\nstruct RemovedStruct { int x; }\nvoid f()\n{\n    RemovedStruct s;\n}\n")]
-    [InlineData("SG0341", "[RemovedSince(2025, \"gone\")]\nint old() { return 1; }\nint f() { return old(); }\n")]
+    [InlineData("SG0341", "[RemovedSince(2018, \"gone\")]\nint old() { return 1; }\nint f() { return old(); }\n")]
     // [NoDiscard] の戻り値を捨てる
     [InlineData("SG0338", "struct T\n{\n    [NoDiscard]\n    float load() { return 1.0; }\n}\nvoid f(T t)\n{\n    t.load();\n}\n")]
     [InlineData("SG0338", "[NoDiscard]\nint g() { return 1; }\nvoid f(bool c)\n{\n    c && g() > 0;\n    for (int i = 0; i < 1; g()) { }\n}\n")]
@@ -231,7 +233,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0301", "int foo()\n{\n    int x;\n    return x[0];\n}\n")]
     [InlineData("SG0301", "int func()\n{\n    return sizeof(func);\n}\n")]
     // 負の数の添字
-    [InlineData("CF0510", "int f()\n{\n    int a[3];\n    return a[-1];\n}\n")]
+    [InlineData("CF0510", "export int f()\n{\n    int a[3];\n    return a[-1];\n}\n")]
     // ファイルの直下の __init と、extension の中の仮引数の無い __init
     [InlineData("SG0101", "__init() {}\n")]
     [InlineData("SG0101", "struct S { int x; }\nextension S\n{\n    __init() { x = 0; }\n}\n")]
@@ -296,7 +298,7 @@ public sealed class SlangRuleTests : IDisposable
     // テクスチャの offset の実引数 (定数バッファーのメンバー、代入し直す変数、ループの変数)
     [InlineData("SG0352", "Texture2D t;\nSamplerState s;\ncbuffer U\n{\n    float2 uv;\n    int2 offset;\n};\nfloat4 f()\n{\n    return t.Sample(s, uv, offset);\n}\n")]
     [InlineData("SG0352", "Texture2D t;\nSamplerState s;\nfloat4 f(float2 uv)\n{\n    int ii = 0;\n    if (uv.x > 0.0f) { ii = 1; }\n    return t.Sample(s, uv, int2(ii, ii));\n}\n")]
-    [InlineData("SG0352", "Texture2D t;\nSamplerState s;\nfloat4 f(float2 uv)\n{\n    float4 r = 0;\n    for (int j = 0; j < 4; j++) { r += t.Sample(s, uv, int2(j, 0)); }\n    return r;\n}\n")]
+    [InlineData("SG0352", "Texture2D t;\nSamplerState s;\nfloat4 f(float2 uv)\n{\n    float4 r = 0;\n    for (int j = 0; j < uv.x; j++) { r += t.Sample(s, uv, int2(j, 0)); }\n    return r;\n}\n")]
     // 関わりの無い具体的な型どうしの is / as
     [InlineData("SG0301", "struct Dog { int bark; }\nstruct Cat { float meow; }\nvoid f()\n{\n    Dog d;\n    bool b = d is Cat;\n}\n")]
     // __floatAsInt の実引数 (浮動小数でない値と、定数でない値)
@@ -428,7 +430,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0407", "struct Outer\n{\n    Outer next;\n    int y;\n}\n")]
     [InlineData("SG0301", "T add<T>(T a, T b) { return a + b; }\n")]
     [InlineData("SG0309", "struct MyType\n{\n    property float3 prop { get { return float3(1, 2, 3); } }\n}\nvoid test()\n{\n    MyType t;\n    t.prop.x += 1.0;\n}\n")]
-    // ByteAddressBuffer の揃えと Load の offset の、エントリポイントの仮引数から作った値
+    // ByteAddressBuffer のアラインメントと Load の offset の、エントリポイントの仮引数から作った値
     [InlineData("SG0352", "RWByteAddressBuffer buf;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid computeMain(uint3 tid: SV_DispatchThreadID)\n{\n    uint a = tid.x;\n    float v = buf.LoadAligned<float>(0, a);\n}\n")]
     [InlineData("SG0352", "Texture2D<float4> t;\nRWStructuredBuffer<float4> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid computeMain(uint3 tid: SV_DispatchThreadID)\n{\n    o[0] = t.Load(int3(0, 0, 0), int2(tid.xy));\n}\n")]
     // register の書き方、sizeof の並べ方の型、bit_cast の大きさ、スレッドの番号の型、ステージの名前、エントリポイントの throws
@@ -486,7 +488,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0358", "int plain() { return 1; }\nstruct G {}\nint m() { return plain<G>(); }\n")]
     [InlineData("SG0358", "interface IM {}\nstruct Bad<each T> where expand each __trimFirst(T) : IM {}\n")]
     [InlineData("SG0358", "struct Two<let each A : int, let each B : int> {}\nTwo<1, 2, 3> bad;\n")]
-    [InlineData("SG0358", "struct Foo<T, let N : int = T.missing> { T value; }\nvoid m() { Foo<int> b; }\n")]
+    [InlineData("CF0312", "struct Foo<T, let N : int = T.missing> { T value; }\nvoid m() { Foo<int> b; }\n")]
     [InlineData("SG0317", "struct Loop<let x : int>\n{\n    static const int value = Loop<x + 1>::value;\n}\nint use = Loop<0>::value;\n")]
     [InlineData("CF0401", "interface IThing { void g(); }\nstruct T1 : IThing { void g() {} }\nvoid f(inout IThing x) { x.g(); }\nvoid m() { T1 c; f(c); }\n")]
     [InlineData("CF0401", "interface IScalar {}\ninterface IShaped {}\nstruct Shape<T> { T value; }\nextension<T : IScalar> Shape<T> : IShaped {}\nT choose<T : IShaped>(T l, T r) { return l; }\nint choose(int l, int r) { return l; }\nShape<T> g<T>(Shape<T> l, Shape<T> r) { return choose(l, r); }\n")]
@@ -572,6 +574,12 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("struct C { int v; [mutating] void set(int x) { v = x; } }\n[__NonCopyableType]\nstruct N { int v; [mutating] void set(int x) { v = x; } }\nint f(C c, inout N n) { c.set(1); n.set(2); return c.v + n.v; }\n")]
     // 循環しない適合: ポインターのフィールド、ほかのインターフェイスだけを持つ構造体
     [InlineData("interface INode { float get(); }\ninterface ILeaf { float v(); }\nstruct Node : INode { INode* next; ILeaf leaf; float get() { return 0; } }\nstruct Leaf : ILeaf { float x; float v() { return x; } }\n")]
+    // 循環する適合を使用しないもの (slangc は、エントリポイントから届くコードで使用する適合だけで値の大きさを決める):
+    // インターフェイスの値にしない、具体的な型のまま使用する、エントリポイントから届かない関数の中だけで使用する、エントリポイントが存在しない
+    [InlineData("interface IT { float t(float x); }\nstruct A : IT { float c; float t(float x) { return x + c; } }\nstruct C : IT { IT f0; IT f1; float t(float x) { return f0.t(f1.t(x)); } }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { IT a = A(); o[0] = a.t(1); }\n")]
+    [InlineData("interface IT { float t(float x); }\nstruct A : IT { float t(float x) { return x; } }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nIT make() { A a; return a; }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { C c; c.f0 = make(); o[0] = c.t(1); }\n")]
+    [InlineData("interface IT { float t(float x); }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nIT unused() { C c; return c; }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { o[0] = 1; }\n")]
+    [InlineData("interface IT { float t(float x); }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nIT make() { C c; return c; }\n")]
     // 形のそろった演算子: スカラーと 1 成分の値はどの形とも組める、import glsl の行列とベクトルの積
     [InlineData("float3 f(float3 a, float4 b, float1 one, float2x2 m)\n{\n    float3 c = a + b.xyz + one + 2.0;\n    c *= 0.5;\n    float2x2 n = m * m + 1.0;\n    return c + n[0].x;\n}\n")]
     [InlineData("import glsl;\nfloat2 f(float2 v, float2x2 m)\n{\n    return m * v;\n}\n")]
@@ -691,7 +699,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("[Differentiable]\nfloat square(float x) { return x * x; }\nfloat h(float v)\n{\n    var x = diffPair(v, 1.0);\n    bwd_diff(square)(x, 1.0);\n    return x.d;\n}\n[Differentiable]\nfloat g(float x, __constref no_diff float y) { return x + y; }\n")]
     // ポインターで自分を指す構造体、制約のあるジェネリックの型の演算子、set のある property への書き込み
     [InlineData("struct Node { Node* next; int y; }\nT add<T : IArithmetic>(T a, T b) { return a + b; }\nstruct MyType\n{\n    float3 v;\n    property float3 prop { get { return v; } set { v = newValue; } }\n}\nvoid test()\n{\n    MyType t;\n    t.prop = float3(1, 2, 3);\n}\n")]
-    // 定数の揃え、extension で足した多重定義のメソッドの呼び出し
+    // 定数のアラインメント、extension で足した多重定義のメソッドの呼び出し
     [InlineData("RWByteAddressBuffer buf;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid computeMain(uint3 tid: SV_DispatchThreadID)\n{\n    float v = buf.LoadAligned<float>(0, 16);\n    buf.Store<float>(16, v, 16);\n}\nstruct Test { void m<int u>(float2 x) {} }\nextension Test { void m<int u>() {} }\nvoid f() { Test t; t.m<3>(); }\n")]
     // 正しい register と space、並べ方の型の sizeof、大きさの同じ bit_cast、uint2 のスレッドの番号、能力の名前のステージ
     [InlineData("Texture2D t : register(t0, space1);\nSamplerState s : register(s0);\nint f() { return sizeof(float3, DefaultDataLayout); }\nfloat g(uint x) { return bit_cast<float, uint>(x); }\n[shader(\"compute\")]\n[numthreads(4, 1, 1)]\nvoid computeMain(uint2 tid : SV_DispatchThreadID, uint gi : SV_GroupID) { }\n")]
@@ -770,6 +778,8 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("struct S { nointerpolation float a; float4 b; }\n[shader(\"fragment\")]\nfloat4 fsmain(S s, pervertex float c : C, float4 d : D) : SV_Target\n{\n    return GetAttributeAtVertex(s.a, 0) + GetAttributeAtVertex(s.b, 1) + GetAttributeAtVertex(c, 2) + GetAttributeAtVertex(d, 0);\n}\n")]
     // フラグメントシェーダーの discard・微分、どのステージでも通る Sample、レイトレーシングの微分
     [InlineData("Texture2D t;\nSamplerState s;\nfloat4 h(float4 v) { if (v.x < 0) discard; return ddx(v); }\n[shader(\"fragment\")]\nfloat4 ps(float4 v : P) : SV_Target { clip(v.y); return h(v); }\n[shader(\"vertex\")]\nfloat4 vs(float4 v : P) : SV_Position { return t.Sample(s, v.xy); }\nstruct Payload { float4 v; };\n[shader(\"closesthit\")]\nvoid ch(inout Payload p, BuiltInTriangleIntersectionAttributes a) { p.v = ddx(p.v); }\n")]
+    // 2026 の言語の、括弧で作るタプルの要素
+    [InlineData("#language 2026\nint f()\n{\n    let m = (1, 2, 3);\n    return m._0 + m._2;\n}\n")]
     public async Task slangcが通す書き方に誤りを出さない(string code)
         => Assert.Contains("1 ファイルを解析: エラー 0 件, 警告 0 件, 情報 0 件", await AnalyzeAsync(code), StringComparison.Ordinal);
 
@@ -956,7 +966,7 @@ public sealed class SlangRuleTests : IDisposable
     public async Task 資源を含む構造体のStructuredBufferはMetalとCPUで通る(string target, bool reported)
     {
         File.WriteAllText(Path.Combine(_workDirectory, ".shaderlyn.yaml"), $"slang:\n  target: {target}\n");
-        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct M { Texture2D t; float v; }\nStructuredBuffer<M> b;\n");
+        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct M { Texture2D t; float v; }\nStructuredBuffer<M> b;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) { o[0] = b[0].v; }\n");
         StringWriter output = new();
         await Program.RunAsync([Path.Combine(_workDirectory, "a.slang")], BuiltInAnalyzers.All, output, new StringWriter());
 
@@ -1114,7 +1124,7 @@ public sealed class SlangRuleTests : IDisposable
             File.WriteAllText(Path.Combine(_workDirectory, ".shaderlyn.yaml"), $"slang:\n  target: {target}\n");
         }
 
-        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct WithTexture { Texture2D t; }\nStructuredBuffer<WithTexture> items;\n");
+        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct WithTexture { Texture2D t; }\nStructuredBuffer<WithTexture> items;\nRWStructuredBuffer<float4> o;\n[shader(\"compute\")] [numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) { o[0] = items[0].t.Load(int3(0)); }\n");
         StringWriter output = new();
         StringWriter error = new();
 

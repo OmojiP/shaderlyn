@@ -10,11 +10,11 @@ namespace Shaderlyn.Rules.Slang;
 
 /// <summary>Slang の、コンパイル時の定数でなければならない実引数を検査する (SG0352)。テクスチャの <c>Sample</c> などの offset (E40012)。</summary>
 /// <remarks>
-/// 実行時の値と判定できる変数やエントリポイントの引数を報告する。
-/// 通常の関数の仮引数は、展開後に定数になりうるため除く。
+/// 実行時の値と判定できる変数と、<c>constexpr</c> でない仮引数を報告する。slangc は関数ごとに検査するため、定数だけを渡す関数の仮引数も誤りにする。
+/// 回数が定数で決まるループの変数は、slangc がループを展開するため報告しない。
 /// テクスチャのオフセットと同様に <c>ByteAddressBuffer</c> のアラインメントも扱う。
 /// </remarks>
-internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
 {
     /// <summary>メソッドの名前と、実引数の数ごとの offset の位置 (0 から)。</summary>
     private static readonly Dictionary<string, Dictionary<int, int>> Offsets = new(StringComparer.Ordinal)
@@ -28,7 +28,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         ["Load"] = new() { [2] = 1 },
     };
 
-    /// <summary>ByteAddressBuffer のメソッドの名前と、実引数の数ごとの、揃え (alignment) の位置 (0 から)。</summary>
+    /// <summary>ByteAddressBuffer のメソッドの名前と、実引数の数ごとの、アラインメントの位置 (0 から)。</summary>
     private static readonly Dictionary<string, Dictionary<int, int>> Alignments = new(StringComparer.Ordinal)
     {
         ["LoadAligned"] = new() { [2] = 1 },
@@ -53,8 +53,16 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         foreach (AnalyzedProgram program in compilation.Programs)
         {
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            CheckSwizzleIndices(context, compilation, program, binder);
+            CheckGenericArguments(context, compilation, program);
+            CheckStringHashes(context, compilation, program, binder);
 
             foreach (ForStatementSyntax loop in program.Tree.Root.DescendantNodesAndSelf().OfType<ForStatementSyntax>())
+            {
+                CheckForceUnroll(context, compilation, binder, loop);
+            }
+
+            foreach (WhileStatementSyntax loop in program.Tree.Root.DescendantNodesAndSelf().OfType<WhileStatementSyntax>())
             {
                 CheckForceUnroll(context, compilation, binder, loop);
             }
@@ -110,13 +118,15 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
                     not null when receiver.StartsWith("Texture", StringComparison.Ordinal) && !receiver.Contains("MS", StringComparison.Ordinal)
                                   && Offsets.TryGetValue(access.Name, out Dictionary<int, int>? offsets) && offsets.TryGetValue(arguments.Length, out int o) => (o, "offset"),
                     not null when receiver.EndsWith("ByteAddressBuffer", StringComparison.Ordinal)
-                                  && Alignments.TryGetValue(access.Name, out Dictionary<int, int>? alignments) && alignments.TryGetValue(arguments.Length, out int a) => (a, "揃え (alignment)"),
+                                  && Alignments.TryGetValue(access.Name, out Dictionary<int, int>? alignments) && alignments.TryGetValue(arguments.Length, out int a) => (a, "アラインメント"),
                     _ => null,
                 };
 
                 if (slot is not { } found
-                    || call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function
-                    || FindNonConstant(binder, function, arguments[found.Position], 0) is not { } nonConstant
+                    || call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function
+                    || IsNeverExecuted(call)
+                    || (FindNonConstant(binder, function, arguments[found.Position], 0, LoopVariables.Counted)
+                        ?? (access.Name is "Store" or "StoreAligned" ? null : NonConstexprParameter(binder, function, arguments[found.Position]))) is not { } nonConstant
                     || !compilation.IsReportable(nonConstant.At)
                     || nonConstant.At.GetLocation() is not { } location)
                 {
@@ -155,7 +165,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         HashSet<string> variables = [.. loop.Initializer?.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Select(v => v.Name) ?? []];
 
         if (loop.Condition is not BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.GreaterThanEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken } comparison
-            || loop.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function)
+            || loop.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function)
         {
             return;
         }
@@ -176,13 +186,44 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
             $"[ForceUnroll] のループの回数が決まらないので、展開できません (条件で比較する値に{nonConstant.What}を使用しています)。回数が決まらない場合は [ForceUnroll] を外してください。"));
     }
 
+    /// <summary>while のループが、[ForceUnroll] の回数で終わるかを検査する。</summary>
+    private static void CheckForceUnroll(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, ExpressionTypeBinder binder, WhileStatementSyntax loop)
+    {
+        if (loop.Attributes.IsDefaultOrEmpty
+            || loop.Attributes.FirstOrDefault(a => a.Name == "ForceUnroll") is not { } attribute
+            || loop.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function
+            || !compilation.IsReportable(loop.WhileKeyword)
+            || loop.WhileKeyword.GetLocation() is not { } location)
+        {
+            return;
+        }
+
+        int? iterations = null;
+
+        if (!attribute.ArgumentTokens.IsDefaultOrEmpty)
+        {
+            if (attribute.ArgumentTokens is not [{ Kind: ShaderSyntaxKind.NumericLiteralToken } count] || !int.TryParse(count.Text, out int given) || given > 4096)
+            {
+                return;
+            }
+
+            iterations = given;
+        }
+
+        if (SlangUnrolledLoop.Exceeds(loop, iterations, function, name => FindNonConstant(binder, function, name, 0) is not null))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.LoopNeedsIterationCount, location,
+                $"[ForceUnroll] のループが{(iterations is { } times ? $" {times} 回の繰り返しで終わらない" : "終わる回数が決まらない")}ので、展開できません。回数が決まらない場合は [ForceUnroll] を外してください。"));
+        }
+    }
+
     /// <summary>constexpr の仮引数への実引数を検査する。</summary>
     private static void CheckConstexprArguments(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, ExpressionTypeBinder binder, InvocationExpressionSyntax call, FunctionDeclarationSyntax callee)
     {
         ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
         ParameterSyntax[] parameters = [.. callee.ParameterList];
 
-        if (call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } caller)
+        if (call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } caller)
         {
             return;
         }
@@ -194,7 +235,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            (string What, ShaderSyntaxNode At)? nonConstant = FindNonConstant(binder, caller, arguments[i], 0, loops: false)
+            (string What, ShaderSyntaxNode At)? nonConstant = FindNonConstant(binder, caller, arguments[i], 0, LoopVariables.Constant)
                 ?? NonConstexprParameter(binder, caller, arguments[i]);
 
             if (nonConstant is not { } found || !compilation.IsReportable(found.At) || found.At.GetLocation() is not { } location)
@@ -219,10 +260,17 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            // 定数を代入した仮引数は、slangc が定数として扱う場合がある。
             if (candidate.Declarator is ParameterSyntax parameter && function.ParameterList.Contains(parameter)
-                && !parameter.ModifierTokens.Any(t => t.Text == "constexpr"))
+                && !parameter.ModifierTokens.Any(t => t.Text == "constexpr") && !IsReassigned(function, parameter.Name))
             {
                 return ($"constexpr でない仮引数 '{parameter.Name}' ", expression);
+            }
+
+            if (candidate.Declarator is VariableDeclaratorSyntax { Initializer: { } initializer, Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax } } local
+                && !IsReassigned(function, local.Name) && NonConstexprParameter(binder, function, initializer) is { } inner)
+            {
+                return inner;
             }
         }
 
@@ -233,7 +281,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
     /// 式の中の、定数でないと言える名前の説明と、報告する位置。無ければ <see langword="null"/>。
     /// 局所変数の初期値が定数でなければ、その初期値の位置で伝える (slangc と同じ)。
     /// </summary>
-    private static (string What, ShaderSyntaxNode At)? FindNonConstant(ExpressionTypeBinder binder, FunctionDeclarationSyntax function, ExpressionSyntax expression, int depth, bool loops = true)
+    private static (string What, ShaderSyntaxNode At)? FindNonConstant(ExpressionTypeBinder binder, FunctionDeclarationSyntax function, ExpressionSyntax expression, int depth, LoopVariables loops = LoopVariables.Runtime)
     {
         if (depth > 8)
         {
@@ -244,6 +292,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         {
             if (identifier.Parent is MemberAccessExpressionSyntax access && !ReferenceEquals(access.Target, identifier)
                 || identifier.Parent is InvocationExpressionSyntax call && ReferenceEquals(call.Target, identifier)
+                || IsMultipliedByZero(identifier)
                 || binder.ResolveName(identifier).Candidates is not [var candidate])
             {
                 continue;
@@ -251,7 +300,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
 
             // エントリポイントの仮引数 (SV_DispatchThreadID など)。ほかの関数の仮引数は、展開すれば定数になりうるので見ない。
             if (candidate.Declarator is ParameterSyntax parameter && function.ParameterList.Contains(parameter)
-                && function.Attributes.Any(a => a.Name is "shader" or "numthreads"))
+                && function.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))
             {
                 return ($"エントリポイントの仮引数 '{parameter.Name}' ", expression);
             }
@@ -271,10 +320,15 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
                 case CompilationUnitSyntax or NamespaceDeclarationSyntax when !(isConst && declaration.ModifierTokens.Any(t => t.Text == "static")):
                     return ($"uniform の '{variable.Name}' ", expression);
 
-                case ForStatementSyntax loop when loops && (loop.Attributes.IsDefaultOrEmpty || !loop.Attributes.Any(a => a.Name is "unroll" or "ForceUnroll")):
+                case ForStatementSyntax loop when loops != LoopVariables.Constant && (loop.Attributes.IsDefaultOrEmpty || !loop.Attributes.Any(a => a.Name is "unroll" or "ForceUnroll"))
+                                                  && !(loops == LoopVariables.Counted && IsCounted(binder, function, loop, depth)):
                     return ($"ループの変数 '{variable.Name}' ", expression);
 
-                case LocalDeclarationStatementSyntax when !isConst && IsReassigned(function, variable):
+                // while のループの変数。回数が定数で決まる場合がある。
+                case LocalDeclarationStatementSyntax when loops == LoopVariables.Counted && expression.Ancestors().Any(a => a is WhileStatementSyntax or DoWhileStatementSyntax):
+                    continue;
+
+                case LocalDeclarationStatementSyntax when !isConst && IsReassigned(function, variable.Name):
                     return ($"代入し直す変数 '{variable.Name}' ", expression);
 
                 // uint a = tid.x; (定数でない初期値の局所変数)。初期値の位置で伝える。
@@ -287,13 +341,49 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>局所変数を、宣言の後に代入し直すか (+= と ++ を含む)。</summary>
-    private static bool IsReassigned(FunctionDeclarationSyntax function, VariableDeclaratorSyntax variable)
+    /// <summary>ループの変数の扱い。</summary>
+    private enum LoopVariables
+    {
+        /// <summary>定数として扱う。</summary>
+        Constant,
+
+        /// <summary>回数が定数で決まるループの変数だけを、定数として扱う。</summary>
+        Counted,
+
+        /// <summary>展開を指定したループの変数だけを、定数として扱う。</summary>
+        Runtime,
+    }
+
+    /// <summary>ループの回数が、定数で決まるか。</summary>
+    private static bool IsCounted(ExpressionTypeBinder binder, FunctionDeclarationSyntax function, ForStatementSyntax loop, int depth)
+    {
+        HashSet<string> variables = [.. loop.Initializer?.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Select(v => v.Name) ?? []];
+
+        return IsConstant(loop.Condition)
+            && loop.Body.DescendantNodesAndSelf().Where(n => n is ReturnStatementSyntax or JumpStatementSyntax { Keyword.Text: "break" })
+                .All(exit => exit.Ancestors().TakeWhile(a => a != loop).OfType<IfStatementSyntax>().All(b => IsConstant(b.Condition)));
+
+        bool IsConstant(ExpressionSyntax? condition)
+            => condition is null
+               || condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().All(i => variables.Contains(i.Name) || (FindNonConstant(binder, function, i, depth + 1) ?? NonConstexprParameter(binder, function, i)) is null);
+    }
+
+    /// <summary><c>if (false)</c> の中の、slangc が取り除く場所か。</summary>
+    private static bool IsNeverExecuted(ShaderSyntaxNode node)
+        => node.Ancestors().OfType<IfStatementSyntax>().Any(b => b.Condition is LiteralExpressionSyntax { Token.Text: "0" or "false" } or IdentifierExpressionSyntax { Name: "false" } && node.Ancestors().Contains(b.ThenStatement));
+
+    /// <summary>0 との積に含まれ、値が 0 に決まるか。</summary>
+    private static bool IsMultipliedByZero(IdentifierExpressionSyntax identifier)
+        => identifier.Parent is BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AsteriskToken } product
+           && (product.Left == identifier ? product.Right : product.Left) is LiteralExpressionSyntax { Token.Text: "0" };
+
+    /// <summary>変数を、宣言の後に再び代入するか (+= と ++ を含む)。</summary>
+    private static bool IsReassigned(FunctionDeclarationSyntax function, string variable)
         => function.Body is { } body && body.DescendantNodesAndSelf().Any(n => n switch
         {
-            AssignmentExpressionSyntax { Left: IdentifierExpressionSyntax target } => target.Name == variable.Name,
-            PostfixUnaryExpressionSyntax { Operand: IdentifierExpressionSyntax target, OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } => target.Name == variable.Name,
-            PrefixUnaryExpressionSyntax { Operand: IdentifierExpressionSyntax target, OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } => target.Name == variable.Name,
+            AssignmentExpressionSyntax { Left: IdentifierExpressionSyntax target } => target.Name == variable,
+            PostfixUnaryExpressionSyntax { Operand: IdentifierExpressionSyntax target, OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } => target.Name == variable,
+            PrefixUnaryExpressionSyntax { Operand: IdentifierExpressionSyntax target, OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } => target.Name == variable,
             _ => false,
         });
 }

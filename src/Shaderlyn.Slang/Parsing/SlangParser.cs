@@ -31,6 +31,12 @@ internal sealed class SlangParser : ShaderParser
     }
 
     /// <inheritdoc/>
+    protected override bool AcceptsMultipleBaseTypes => true;
+
+    /// <inheritdoc/>
+    protected override bool InheritsFromFirstStruct => false;
+
+    /// <inheritdoc/>
     protected override string UnavailableSubject => "Slang";
 
     /// <inheritdoc/>
@@ -75,6 +81,9 @@ internal sealed class SlangParser : ShaderParser
     protected override bool RequiresTypedefName => true;
 
     /// <inheritdoc/>
+    protected override bool AcceptsTypedefDeclarators => true;
+
+    /// <inheritdoc/>
     /// <remarks>Slang の列挙子は、[UnscopedEnum] を付けなければ型の名前で修飾して書く (enum Fruit { Apple } の Apple は Fruit.Apple)。</remarks>
     protected override bool EnumMembersNeedQualificationByDefault => !UnscopedEnums;
 
@@ -113,7 +122,11 @@ internal sealed class SlangParser : ShaderParser
     /// <c>vector&lt;int, 4&gt;</c> を <c>int4</c>、<c>matrix&lt;float, 2, 3&gt;</c> を <c>float2x3</c> にする (HLSL と同じ)。
     /// 大きさを数で書いたものだけ。型引数を書かない <c>vector</c> は Slang には無いので、そろえない。
     /// </remarks>
-    protected override string? GetCanonicalTypeName(ShaderSyntaxToken name, ShaderSyntaxToken? openAngle, ImmutableArray<ShaderSyntaxToken> templateArguments)
+    protected override string? GetCanonicalTypeName(
+        ImmutableArray<ShaderSyntaxToken> modifiers,
+        ShaderSyntaxToken name,
+        ShaderSyntaxToken? openAngle,
+        ImmutableArray<ShaderSyntaxToken> templateArguments)
     {
         bool isVector = name.Text == "vector";
 
@@ -267,16 +280,27 @@ internal sealed class SlangParser : ShaderParser
     }
 
     /// <inheritdoc/>
-    protected override DeclarationSyntax? TryParseLanguageDeclaration(ImmutableArray<AttributeSyntax> attributes)
+    protected override DeclarationSyntax? TryParseLanguageDeclaration(ref ImmutableArray<AttributeSyntax> attributes)
     {
+        // __generic<T> extension M<T> { } の仮引数を、次の宣言に付けない。
+        _ = TakeGenericParameters();
+
         int start = Position;
+
+        if (Current.Kind == ShaderSyntaxKind.OpenBraceToken && EndsFunctionPrototype(start - 1))
+        {
+            Position = start - 1;
+            ReportError("関数の宣言の ';' の後ろに本体があります。';' を削除してください。");
+            Position = start;
+            return new IncompleteDeclarationSyntax([.. SkipBalanced(ShaderSyntaxKind.OpenBraceToken, ShaderSyntaxKind.CloseBraceToken)]);
+        }
 
         // __generic<let N : int> の仮引数の並びは、続く宣言の前に読み飛ばす。
         if (CurrentTextIs("__generic") && Peek(1).Kind == ShaderSyntaxKind.LessThanToken)
         {
             Advance();
             _ = TryParseGenericParameters();
-            _ = ParseAttributes();
+            attributes = [.. attributes, .. ParseAttributes()];
             start = Position;
         }
 
@@ -285,7 +309,7 @@ internal sealed class SlangParser : ShaderParser
         // 修飾子の後ろの属性 (__target_intrinsic(cpp, "…") [__readNone] int f();)。属性を読んだら、そこから先を宣言として読む (前の修飾子は残らない)。
         while (Current.Kind == ShaderSyntaxKind.OpenBracketToken && Peek(1).Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.OpenBracketToken && !modifiers.IsEmpty)
         {
-            _ = ParseAttributes();
+            attributes = [.. attributes, .. ParseAttributes()];
             modifiers = [.. modifiers, .. ParseModifiers()];
             start = Position;
         }
@@ -368,6 +392,10 @@ internal sealed class SlangParser : ShaderParser
                 return ParseInitializerFunction(attributes, modifiers);
 
             // type_param T : IBase; と __generic_value_param N : int; (古い書き方の、ファイル全体のジェネリックの仮引数)
+            case "typealias" when IsUniqueFileAlias():
+                RecordUsingAlias();
+                return SkipToSemicolon(markNames: true);
+
             case "typealias" or "associatedtype" or "__constraint" or "precision" or "type_param" or "__generic_value_param":
                 return SkipToSemicolon(markNames: true);
 
@@ -379,7 +407,7 @@ internal sealed class SlangParser : ShaderParser
                 return SkipTypeLikeDeclaration(readBody: true);
 
             case "property" or "__subscript":
-                return SkipPropertyOrSubscript();
+                return SkipPropertyOrSubscript(modifiers);
         }
 
         Position = start;
@@ -931,6 +959,30 @@ internal sealed class SlangParser : ShaderParser
         return FinishFunction(attributes, [.. modifiers, keyword], returnType, name, openParen, parameters, closeParen);
     }
 
+    /// <summary>位置のトークンが、本体のない関数の宣言 (<c>float f(float a);</c>) の <c>;</c> か。</summary>
+    private bool EndsFunctionPrototype(int position)
+    {
+        int start = Position;
+        bool isFunction = false;
+
+        for (int i = position; i >= 0; i--)
+        {
+            Position = i;
+
+            if (Current.Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.EqualsToken || (Current.Kind == ShaderSyntaxKind.SemicolonToken) != (i == position))
+            {
+                // 仮引数の既定値の = は、括弧の中にある。
+                isFunction &= Current.Kind != ShaderSyntaxKind.EqualsToken;
+                break;
+            }
+
+            isFunction |= Current.Kind == ShaderSyntaxKind.OpenParenToken && i > 0;
+        }
+
+        Position = start;
+        return isFunction;
+    }
+
     /// <summary><c>__init(…) { … }</c> (構造体の作り方) を読む。</summary>
     private DeclarationSyntax ParseInitializerFunction(ImmutableArray<AttributeSyntax> attributes, ImmutableArray<ShaderSyntaxToken> modifiers)
     {
@@ -1111,6 +1163,12 @@ internal sealed class SlangParser : ShaderParser
                 break;
             }
 
+            // slangc は、コンマを構文の誤り (E20001) にする。
+            if (declarators.Count == 1)
+            {
+                ReportError($"{keyword.Text} では、1 つの宣言で 1 つの変数だけを宣言できます。変数ごとに宣言を分けてください。");
+            }
+
             declarators.Add(ShaderNodeOrTokenEntry.FromToken(Advance()));
         }
 
@@ -1190,10 +1248,13 @@ internal sealed class SlangParser : ShaderParser
             List<ShaderSyntaxToken> body = SkipBalanced(ShaderSyntaxKind.OpenBraceToken, ShaderSyntaxKind.CloseBraceToken);
             skipped.AddRange(body);
 
-            // { と } の間を、構造体の本体と同じく読む。誤りは捨てる (本体は読み飛ばしたものとして扱い、報告は本体を見る検査に任せる)。
+            // { と } の間を、構造体の本体と同じく解析する。
             if (readBody && body.Count > 2 && body[0].Kind == ShaderSyntaxKind.OpenBraceToken && body[^1].Kind == ShaderSyntaxKind.CloseBraceToken)
             {
-                members = new SlangParser([.. body.Skip(1).Take(body.Count - 2)]).ParseMemberDeclarations();
+                int end = Position;
+                Position = end - body.Count + 1;
+                members = ParseMemberDeclarations();
+                Position = end;
             }
         }
 
@@ -1202,12 +1263,102 @@ internal sealed class SlangParser : ShaderParser
             skipped.Add(Advance());
         }
 
-        MarkUnanalyzed(skipped);
-        return new IncompleteDeclarationSyntax([.. skipped]) { BodyMembers = members };
+        IncompleteDeclarationSyntax declaration = new([.. skipped]) { BodyMembers = members };
+
+        // 拡張する構造体に追加した関数の中の名前は解析済みになるため、AddExtensionMembers で記録する。
+        if (members.IsEmpty)
+        {
+            MarkUnanalyzed(skipped);
+        }
+        else
+        {
+            _extensions.Add(declaration);
+        }
+
+        return declaration;
+    }
+
+    private readonly List<IncompleteDeclarationSyntax> _extensions = [];
+
+    /// <summary>構造体のメンバーに追加していない <c>extension</c> のメンバーの親を、その <c>extension</c> にする。</summary>
+    /// <remarks>子のノードには含まれないため、構文木の親の設定では設定されない。</remarks>
+    public void WireExtensionMembers()
+    {
+        foreach (IncompleteDeclarationSyntax extension in _extensions)
+        {
+            foreach (DeclarationSyntax member in extension.BodyMembers.Where(m => m.Parent is null))
+            {
+                member.SetParent(extension);
+                Core.Syntax.SyntaxNode.WireParents(member);
+            }
+        }
+    }
+
+    /// <summary><c>extension S { … }</c> の関数を、同じファイルで 1 度だけ宣言した構造体 S のメンバーに追加する。</summary>
+    /// <param name="root">構文木の根。</param>
+    /// <remarks>
+    /// 名前の解決と型の検査を、構造体のメソッドと同じように行うため。ジェネリックの型と、S か別の extension に同じ名前のメンバーがある関数は追加しない。
+    /// 追加しない部分に現れた名前は、解析を省略した名前として記録する。
+    /// </remarks>
+    public CompilationUnitSyntax AddExtensionMembers(CompilationUnitSyntax root)
+    {
+        if (_extensions.Count == 0)
+        {
+            return root;
+        }
+
+        HashSet<ShaderSyntaxToken> analyzed = [];
+        Dictionary<StructDeclarationSyntax, List<DeclarationSyntax>> added = [];
+
+        foreach (IncompleteDeclarationSyntax extension in _extensions)
+        {
+            if (extension.Tokens is not [_, { Kind: ShaderSyntaxKind.IdentifierToken } target, { Kind: ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken }, ..]
+                || !root.Declarations.Contains(extension)
+                || root.Declarations.OfType<StructDeclarationSyntax>().Where(s => s.Name == target.Text).ToArray() is not [{ Keyword.Text: "struct" or "class", GenericParameterTokens.IsEmpty: true } structure])
+            {
+                continue;
+            }
+
+            foreach (FunctionDeclarationSyntax function in extension.BodyMembers.OfType<FunctionDeclarationSyntax>().Where(f => f.Body is not null))
+            {
+                bool duplicate = structure.Members.Any(m => m.DescendantTokens().Any(t => t.Text == function.NameToken.Text && IsMemberName(m, t)))
+                    || _extensions.Any(e => e != extension && e.Tokens is [_, { } other, ..] && other.Text == target.Text && e.BodyMembers.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == function.Name));
+
+                if (!duplicate)
+                {
+                    if (!added.TryGetValue(structure, out List<DeclarationSyntax>? members))
+                    {
+                        added[structure] = members = [];
+                    }
+
+                    members.Add(function);
+                    analyzed.UnionWith(function.DescendantTokens());
+                }
+            }
+        }
+
+        foreach (IncompleteDeclarationSyntax extension in _extensions)
+        {
+            MarkUnanalyzed(extension.Tokens.Where(t => !analyzed.Contains(t)));
+        }
+
+        return added.Count == 0
+            ? root
+            : new CompilationUnitSyntax(
+                [.. root.Declarations.Select(d => d is StructDeclarationSyntax s && added.TryGetValue(s, out List<DeclarationSyntax>? members) ? s.WithMembers([.. s.Members, .. members]) : d)],
+                root.EndOfFileToken) { TypeAliases = root.TypeAliases };
+
+        static bool IsMemberName(DeclarationSyntax member, ShaderSyntaxToken token) => member switch
+        {
+            FunctionDeclarationSyntax f => ReferenceEquals(f.NameToken, token),
+            VariableDeclarationSyntax v => v.ChildNodes().OfType<VariableDeclaratorSyntax>().Any(d => ReferenceEquals(d.NameToken, token)),
+            _ => true,
+        };
     }
 
     /// <summary><c>property x : T { get { … } set { … } }</c> と <c>__subscript(…) -&gt; T { … }</c> を読み飛ばす。</summary>
-    private IncompleteDeclarationSyntax SkipPropertyOrSubscript()
+    /// <param name="modifiers">宣言の前の修飾子。</param>
+    private IncompleteDeclarationSyntax SkipPropertyOrSubscript(ImmutableArray<ShaderSyntaxToken> modifiers)
     {
         List<ShaderSyntaxToken> skipped = [];
         bool property = Current.Text == "property";
@@ -1238,26 +1389,152 @@ internal sealed class SlangParser : ShaderParser
             Position = end;
         }
 
+        ImmutableArray<ShaderSyntaxToken> head = [.. skipped];
+        List<Accessor> accessors = [];
+
         if (Current.Kind == ShaderSyntaxKind.OpenBraceToken)
         {
-            ReadAccessors(skipped);
+            bool own = IsFromOwnSource(Current);
+            ReadAccessors(skipped, accessors);
+
+            if (!own)
+            {
+                accessors.Clear();
+            }
         }
         else if (Current.Kind == ShaderSyntaxKind.SemicolonToken)
         {
             skipped.Add(Advance());
         }
 
-        MarkUnanalyzed(skipped);
-        return new IncompleteDeclarationSyntax([.. skipped]);
+        List<FunctionDeclarationSyntax> functions = [];
+        HashSet<ShaderSyntaxToken> analyzed = [];
+
+        foreach (Accessor accessor in accessors)
+        {
+            if (MakeAccessorFunction(head, modifiers, accessor) is { } function)
+            {
+                functions.Add(function);
+                analyzed.UnionWith(accessor.Body.DescendantTokens());
+            }
+        }
+
+        MarkUnanalyzed(skipped.Where(t => !analyzed.Contains(t)));
+        return new IncompleteDeclarationSyntax([.. skipped]) { AccessorFunctions = [.. functions] };
     }
+
+    /// <summary>本体のある accessor。</summary>
+    /// <param name="Keyword"><c>get</c> か <c>set</c>。</param>
+    /// <param name="Prefix">前に書いた属性と修飾子のトークン。</param>
+    /// <param name="Parameters"><c>set(…)</c> の括弧の中のトークン。</param>
+    /// <param name="Body">本体。</param>
+    private sealed record Accessor(ShaderSyntaxToken Keyword, ImmutableArray<ShaderSyntaxToken> Prefix, ImmutableArray<ShaderSyntaxToken> Parameters, BlockStatementSyntax Body);
+
+    /// <summary>accessor を、<c>property</c> の型か <c>__subscript</c> の仮引数と型を使用する関数にする。</summary>
+    /// <param name="head"><c>property</c> か <c>__subscript</c> から、本体の <c>{</c> の前まで。</param>
+    /// <param name="modifiers">宣言の前の修飾子。</param>
+    /// <param name="accessor">accessor。</param>
+    /// <returns>関数。型か仮引数を解析できない場合は <see langword="null"/>。名前は利用者のコードから参照できない形 (<c>area.get</c>) にする。</returns>
+    private static FunctionDeclarationSyntax? MakeAccessorFunction(ImmutableArray<ShaderSyntaxToken> head, ImmutableArray<ShaderSyntaxToken> modifiers, Accessor accessor)
+    {
+        ShaderSyntaxToken[] type;
+        ShaderSyntaxToken[] parameters = [];
+        ShaderSyntaxToken name;
+
+        if (head[0].Text == "property")
+        {
+            if (head is [_, { Kind: ShaderSyntaxKind.IdentifierToken } before, { Kind: ShaderSyntaxKind.ColonToken }, _, ..])
+            {
+                (name, type) = (before, [.. head.Skip(3)]);
+            }
+            else if (head is [_, _, .., { Kind: ShaderSyntaxKind.IdentifierToken } after])
+            {
+                (name, type) = (after, [.. head.Skip(1).Take(head.Length - 2)]);
+            }
+            else
+            {
+                return null;
+            }
+        }
+        else
+        {
+            int close = -1;
+            int depth = 0;
+
+            for (int i = 1; i < head.Length && close < 0; i++)
+            {
+                depth += head[i].Kind switch { ShaderSyntaxKind.OpenParenToken => 1, ShaderSyntaxKind.CloseParenToken => -1, _ => 0 };
+                close = depth == 0 ? i : -1;
+            }
+
+            // __subscript<T>(…) と、where のある宣言は扱わない。
+            if (head.Length < 2 || head[1].Kind != ShaderSyntaxKind.OpenParenToken || close < 0 || close + 3 >= head.Length
+                || head[close + 1].Kind != ShaderSyntaxKind.MinusToken || head[close + 2].Kind != ShaderSyntaxKind.GreaterThanToken)
+            {
+                return null;
+            }
+
+            (name, parameters, type) = (head[0], [.. head.Skip(2).Take(close - 2)], [.. head.Skip(close + 3)]);
+        }
+
+        if (type.Any(t => t.Text == "where"))
+        {
+            return null;
+        }
+
+        ShaderSyntaxToken at = accessor.Keyword;
+        bool setter = at.Text == "set";
+
+        if (setter)
+        {
+            // set(v)・set(T v)・set(v : T)。書かなければ newValue。
+            ShaderSyntaxToken? value = accessor.Parameters switch
+            {
+                [] => Synthesize(at, ShaderSyntaxKind.IdentifierToken, "newValue"),
+                [{ Kind: ShaderSyntaxKind.IdentifierToken } only] => only,
+                [{ Kind: ShaderSyntaxKind.IdentifierToken } first, { Kind: ShaderSyntaxKind.ColonToken }, ..] => first,
+                [.., { Kind: ShaderSyntaxKind.IdentifierToken } last] => last,
+                _ => null,
+            };
+
+            if (value is null)
+            {
+                return null;
+            }
+
+            parameters = [.. parameters, .. parameters.Length > 0 ? [Synthesize(at, ShaderSyntaxKind.CommaToken, ",")] : Array.Empty<ShaderSyntaxToken>(), .. type, value];
+            type = [SynthesizeVoid(at)];
+        }
+
+        SlangParser parser = new(
+        [
+            .. type, Synthesize(at, ShaderSyntaxKind.IdentifierToken, $"{name.Text}.{at.Text}"),
+            Synthesize(at, ShaderSyntaxKind.OpenParenToken, "("), .. parameters, Synthesize(at, ShaderSyntaxKind.CloseParenToken, ")"), Synthesize(at, ShaderSyntaxKind.SemicolonToken, ";"),
+        ]);
+
+        if (parser.ParseMemberDeclarations() is not [FunctionDeclarationSyntax signature])
+        {
+            return null;
+        }
+
+        // set は、[nonmutating] を付けなければ this を変更できる。
+        bool mutating = accessor.Prefix.Any(t => t.Text == "mutating") || (setter && !accessor.Prefix.Any(t => t.Text == "nonmutating"));
+        ImmutableArray<ShaderSyntaxToken> functionModifiers = mutating ? [.. modifiers, Synthesize(at, ShaderSyntaxKind.IdentifierToken, "mutating")] : modifiers;
+        return new FunctionDeclarationSyntax([], functionModifiers, signature.ReturnType, signature.NameToken, signature.OpenParen, signature.Parameters, signature.CloseParen, [], accessor.Body, null);
+    }
+
+    private static ShaderSyntaxToken Synthesize(ShaderSyntaxToken at, ShaderSyntaxKind kind, string text) => new(kind, at.Source, at.Span, text);
 
     /// <summary>
     /// property と __subscript の <c>{ get { … } set; }</c> を読む。accessor の本体は文として読み (構文の誤りを報告する)、木には残さない。
     /// </summary>
     /// <remarks>accessor の前には、属性 (<c>[mutating]</c>) と修飾子 (<c>constexpr</c>) を書ける。</remarks>
-    private void ReadAccessors(List<ShaderSyntaxToken> skipped)
+    /// <param name="skipped">解析したトークンを追加する並び。</param>
+    /// <param name="accessors">本体のある <c>get</c> と <c>set</c> を追加する並び。</param>
+    private void ReadAccessors(List<ShaderSyntaxToken> skipped, List<Accessor> accessors)
     {
         skipped.Add(Advance());
+        int prefix = skipped.Count;
 
         while (!AtEnd && Current.Kind != ShaderSyntaxKind.CloseBraceToken)
         {
@@ -1269,22 +1546,33 @@ internal sealed class SlangParser : ShaderParser
 
             if (Current.Kind == ShaderSyntaxKind.IdentifierToken && Current.Text is "get" or "set" or "ref" or "modify")
             {
-                skipped.Add(Advance());
+                ShaderSyntaxToken keyword = Advance();
+                ImmutableArray<ShaderSyntaxToken> prefixTokens = [.. skipped.Skip(prefix)];
+                List<ShaderSyntaxToken> parameters = [];
+                skipped.Add(keyword);
 
                 if (Current.Kind == ShaderSyntaxKind.OpenParenToken)
                 {
-                    skipped.AddRange(SkipBalanced(ShaderSyntaxKind.OpenParenToken, ShaderSyntaxKind.CloseParenToken));
+                    parameters = SkipBalanced(ShaderSyntaxKind.OpenParenToken, ShaderSyntaxKind.CloseParenToken);
+                    skipped.AddRange(parameters);
                 }
 
                 if (Current.Kind == ShaderSyntaxKind.OpenBraceToken)
                 {
-                    skipped.AddRange(ParseBlock().DescendantTokens());
+                    BlockStatementSyntax body = ParseBlock();
+                    skipped.AddRange(body.DescendantTokens());
+
+                    if (keyword.Text is "get" or "set")
+                    {
+                        accessors.Add(new(keyword, prefixTokens, [.. parameters.Skip(1).Take(parameters.Count - 2)], body));
+                    }
                 }
                 else
                 {
                     skipped.Add(Expect(ShaderSyntaxKind.SemicolonToken, "';'"));
                 }
 
+                prefix = skipped.Count;
                 continue;
             }
 
@@ -1315,6 +1603,36 @@ internal sealed class SlangParser : ShaderParser
         }
 
         skipped.Add(Expect(ShaderSyntaxKind.CloseBraceToken, "'}'"));
+    }
+
+    /// <summary>ファイルの直下の <c>typealias</c> で、同じ名前の型とジェネリックの仮引数が、ほかに存在しないか。</summary>
+    private bool IsUniqueFileAlias()
+    {
+        string name = Peek(1).Text;
+        int depth = 0;
+
+        for (int i = 0; i < Position; i++)
+        {
+            depth += TokenAt(i).Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+        }
+
+        if (depth != 0)
+        {
+            return false;
+        }
+
+        for (int i = 1; i < TokenCount; i++)
+        {
+            if (i != Position + 1 && TokenAt(i).Text == name
+                && (TokenAt(i - 1).Text is "typealias" or "associatedtype" or "typename" or "struct" or "class" or "interface" or "enum" or "let" or "extension" or "each" or "<"
+                    || (i + 1 < TokenCount && TokenAt(i - 1).Kind == ShaderSyntaxKind.CommaToken && TokenAt(i + 1).Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.ColonToken)
+                    || (i + 1 < TokenCount && TokenAt(i + 1).Kind == ShaderSyntaxKind.SemicolonToken && TokenAt(i - 1).Kind == ShaderSyntaxKind.IdentifierToken)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary><c>;</c> まで読み飛ばす。</summary>
@@ -1448,7 +1766,8 @@ internal sealed class SlangParser : ShaderParser
                 case ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.CommaToken
                     or ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.AsteriskToken
                     or ShaderSyntaxKind.OpenBracketToken or ShaderSyntaxKind.CloseBracketToken or ShaderSyntaxKind.MinusToken
-                    or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.PlusToken:
+                    or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.PlusToken
+                    or ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken:
                     break;
 
                 default:

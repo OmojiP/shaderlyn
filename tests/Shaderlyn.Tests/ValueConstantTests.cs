@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
@@ -56,8 +57,23 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             Prefix + "[numthreads(1, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    uint samples[3];\n    samples[N] = id.x;\n}\n");
 
-        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
         Assert.NotEmpty(oneTree);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>配列と構造体の変換の誤りを、値の構成ごとに報告することを検証する。</summary>
+    [Theory]
+    [InlineData("HL0507", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint b[2]; b = a; }")]
+    [InlineData("HL0507", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint2 b[2]; b = a; }")]
+    [InlineData("HL0507", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { S s; uint b[2]; b = s.v; }")]
+    [InlineData("HL0503", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { uint2 v = 0; S s = (S)v; }")]
+    public void 変換の誤りを値の構成で報告する(string rule, string source)
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(Prefix + source + "\n");
+
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
+        Assert.Contains(oneTree, d => d.Contains(rule, StringComparison.Ordinal));
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -159,7 +175,7 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             MacroPrefix + "float G(float x)\n{\n    float w[4];\n    w[S] = x;\n    return w[0];\n}\n" + UnhoistableLoop);
 
-        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
         Assert.NotEmpty(oneTree);
         Assert.Empty(compilation.SymbolVariants);
     }
@@ -205,7 +221,8 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             MacroPrefix + "float G()\n{\n    vector<float, S> v = 0;\n    return v.x;\n}\n" + UnhoistableLoop);
 
-        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
+        Assert.Contains(oneTree, d => d.StartsWith("HL0405", StringComparison.Ordinal) && d.Contains("構成：N == 4 のとき", StringComparison.Ordinal));
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -245,7 +262,7 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
     /// 報告の有無と位置と個数は同じであることを比較する。
     /// </remarks>
     private static string StripCondition(string diagnostic)
-        => diagnostic.Contains(" (構成：", StringComparison.Ordinal) ? diagnostic[..diagnostic.IndexOf(" (構成：", StringComparison.Ordinal)] : diagnostic;
+        => Regex.Replace(diagnostic, " \\(構成：.*$|(?<=: )構成：.*? のとき、", string.Empty, RegexOptions.Singleline);
 
     /// <summary>値ごとの木と 1 本の木の両方で解析する。</summary>
     /// <param name="code">コード。</param>

@@ -371,8 +371,22 @@ internal static partial class EnvironmentReport
             Line(builder, $"  {(exists ? string.Empty : Warning)}{virtualPath} → {directory}{(exists ? string.Empty : " (ありません)")}");
         }
 
+        foreach (EffectiveSettings platform in settings.ByUnrealShaderPlatform)
+        {
+            WriteUnrealShaderPlatform(builder, platform);
+        }
+    }
+
+    /// <summary>シェーダープラットフォームと、それによって決まる設定を書き出す。</summary>
+    /// <param name="builder">書き出し先。</param>
+    /// <param name="settings">1 つのシェーダープラットフォームの設定。</param>
+    private static void WriteUnrealShaderPlatform(StringBuilder builder, EffectiveSettings settings)
+    {
+        Unreal.UnrealOptions unreal = SemanticsSetup.CreateUnreal(settings);
+
+        Line(builder, $"  シェーダープラットフォーム: {unreal.ShaderPlatform}{(settings.Configuration.UnrealShaderPlatform is null ? " (既定。unreal: の shader-platform で変更できます)" : string.Empty)}");
         Line(builder, $"  生成される取り込み (解決せず、CF0021 にしない): {string.Join(", ", Unreal.UnrealOptions.GeneratedIncludePrefixes)}");
-        Line(builder, $"  定義するマクロ: {string.Join(", ", Unreal.UnrealOptions.DefaultPredefinedMacros.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}"
+        Line(builder, $"  定義するマクロ: {string.Join(", ", unreal.PredefinedMacros.Remove("COMPILER_SUPPORTS_HLSL2021").OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}"
                       + " (HLSL 2021 で解析するシェーダーには COMPILER_SUPPORTS_HLSL2021=1 も)");
 
         if (unreal.FollowEngineLanguageVersion && unreal.Compiler == Hlsl.Parsing.HlslCompiler.Dxc)
@@ -404,8 +418,10 @@ internal static partial class EnvironmentReport
             ? "  言語のバージョン: (FXC には無い)"
             : versionFromEngine
                 ? "  言語のバージョン: Unreal Engine の設定に従う (下記)"
-                : $"  言語のバージョン: {configuration.HlslVersion ?? defaultVersion}{(configuration.HlslVersion is null ? " (既定)" : string.Empty)}");
+                : $"  言語のバージョン: {(configuration.HlslVersion == 2029 ? "202x" : (configuration.HlslVersion ?? defaultVersion).ToString(System.Globalization.CultureInfo.InvariantCulture))}{(configuration.HlslVersion is null ? " (既定)" : string.Empty)}");
         Line(builder, $"  16 ビットの型 (enable-16bit-types): {(configuration.HlslEnable16BitTypes == true ? "使う (__HLSL_ENABLE_16_BIT=1)" : "使わない")}");
+        Line(builder, $"  互換モード (backwards-compatibility): {(configuration.HlslBackwardsCompatibility == true ? "使用する" : "使用しない")}");
+        Line(builder, $"  ライブラリの既定のリンケージ (default-linkage): {(configuration.HlslExternalLinkage == true ? "external" : "internal")}");
         WriteSymbols(builder, configuration);
 
         if (configuration.Units.IsEmpty)

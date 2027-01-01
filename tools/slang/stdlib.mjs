@@ -8,6 +8,8 @@
 //   F  関数 (メソッドを含む。メソッドの名前も関数として見せる)
 //   V  値 (関数の外の static const・let・変数、enum の値)
 //   M  標準のモジュールの名前 (import slang.neural; の slang/neural)。slangc に入っているので、ファイルを探さない
+//   R  GLSL のモジュールの関数と、使用できるコンパイル先 (_ で区切る)。多重定義のどれかで使用できるコンパイル先をすべて書く
+//   N  internal の関数。標準ライブラリの外から呼び出すと誤りになる
 //   P  名前の前半。C++ のコードで名前を組み立てる関数 (WaveMulti$(opName) の WaveMulti)。この前半で始まる名前を関数として見せる
 // 標準のモジュールにだけある名前は、3 つ目の列にそのモジュール (slang/neural など。, で区切る) を書く。import したときだけ見える。
 //
@@ -76,11 +78,16 @@ const add = (set, name) => {
   }
 };
 
-/** 標準のモジュールのファイルの、モジュールの名前 (slang/neural、experimental/x)。 */
+/** 標準のモジュールのファイルの、モジュールの名前 (slang/neural、experimental/x)。フォルダーの中の別のモジュール (differentiable) の名前は、slang/numerics/differentiable とする。 */
 const moduleOf = path => {
   const parts = relative(modulesRoot, path).split(sep);
-  return parts[0] === "experimental" ? `experimental/${parts.at(-1).replace(/\.slang$/, "")}` : `slang/${parts[0]}`;
+  if (parts[0] === "experimental") return `experimental/${parts.at(-1).replace(/\.slang$/, "")}`;
+  const own = readFileSync(path, "utf8").match(/^(?:module|implementing)\s+([a-z]\w*)\s*;/m)?.[1];
+  return own && own !== parts[0] && modules.has(`slang/${parts[0]}/${own}`) ? `slang/${parts[0]}/${own}` : `slang/${parts[0]}`;
 };
+
+const internals = new Map();
+const glslTargets = new Map();
 
 for (const file of files) {
   let text = readFileSync(file, "utf8");
@@ -138,11 +145,27 @@ for (const file of files) {
     }
   }
 
+  // GLSL の関数の [require(glsl_spirv, …)]。指定のない多重定義がある関数は、すべてのコンパイル先で使用できる。
+  if (/glsl\.meta\.slang$/.test(file)) {
+    for (const m of full.matchAll(/^((?:\[[^\n]*\]\s*\n|__\w+[^\n]*\n)*)public [\w<>,[\] ]+? (\w+)\s*(?:<[^\n(]*>)?\(/gm)) {
+      const targets = [...m[1].matchAll(/\[require\((\w+)/g)].flatMap(r => r[1].split("_"));
+      glslTargets.set(m[2], targets.length && glslTargets.get(m[2]) !== null ? new Set([...(glslTargets.get(m[2]) ?? []), ...targets]) : null);
+    }
+  }
+
+  // internal の関数は、標準ライブラリの外から使用できない (E30600)。
+  for (const m of full.matchAll(/^[ \t]*internal\s+(?:static\s+)?(?:__generic<[^>]*>\s*)?(?:__intrinsic_op\([^\n]*\)?\s*)?[^;{}()=]*?\b(__\w+)\s*(?:<[^()]*?>)?\s*\(/gm)) {
+    if (!internals.has(m[1])) internals.set(m[1], new Set());
+    internals.get(m[1]).add(/glsl\.meta\.slang$/.test(file) ? "glsl" : origin);
+  }
+
   // 関数の外の値: static const T NAME = / let NAME = / T NAME; (行頭の宣言)
   for (const m of text.matchAll(/^\s*(?:(?:public|static|const|let|var|__glsl_extension\([^)]*\)|layout\([^)]*\)|in|out|uniform)\s+)+(?:[A-Za-z_][\w<>,\s]*?\s+)?([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:=|;|:)/gm)) {
     add(values, m[1]);
   }
 }
+
+for (const name of internals.keys()) functions.delete(name);
 
 // C++ のコードで名前を組み立てる型 (hlsl.meta.slang と glsl.meta.slang の繰り返し)。組み合わせを多めに作る
 // (作らない組み合わせ、たとえば RWTextureCube を足しても、宣言されていない型を見落とすだけで、誤報告にはならない)。
@@ -205,6 +228,9 @@ function withOrigin(line) {
   return !from || from.has("core") ? line : `${line}\t${[...from].sort().join(",")}`;
 }
 
+// HLSL の組み込み関数と同じ名前の関数 (min・clamp) は、多重定義のどれを呼び出すか特定できないため、コンパイル先を書かない。
+const hlslFunctions = new Set(files.filter(n => /(?:core|hlsl|diff)\.meta\.slang$/.test(n)).flatMap(n => [...readFileSync(n, "utf8").matchAll(/\b([A-Za-z_]\w*)\s*(?:<[^()\n]*>)?\s*\(/g)].map(m => m[1])));
+
 const lines = [
   "# 元のデータ: slang 2026.19 の source/slang/*.meta.slang と source/standard-modules (https://github.com/shader-slang/slang)。ライセンスは THIRD-PARTY-NOTICES.txt にある。",
   "# tools/slang/stdlib.mjs が作る。手で書き換えない。",
@@ -212,6 +238,8 @@ const lines = [
   ...[...functions].sort().map(n => withOrigin(`F\t${n}`)),
   ...[...values].sort().map(n => withOrigin(`V\t${n}`)),
   ...[...modules].sort().map(n => `M\t${n}`),
+  ...[...glslTargets].filter(([n, t]) => t && !hlslFunctions.has(n)).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([n, t]) => `R\t${n}\t${[...t].filter(x => x !== "llvm").sort().join("_")}`),
+  ...[...internals].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([n, from]) => (from.has("core") ? `N\t${n}` : `N\t${n}\t${[...from].sort().join(",")}`)),
   ...[...prefixes].sort().map(n => `P	${n}`),
 ];
 const out = join("src", "Shaderlyn.Semantics", "Symbols", "SlangStdlib.g.txt");
