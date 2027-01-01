@@ -371,8 +371,9 @@ internal static partial class EnvironmentReport
             Line(builder, $"  {(exists ? string.Empty : Warning)}{virtualPath} → {directory}{(exists ? string.Empty : " (ありません)")}");
         }
 
+        Line(builder, $"  シェーダープラットフォーム: {unreal.ShaderPlatform}{(settings.Configuration.UnrealShaderPlatform is null ? " (既定。unreal: の shader-platform で変更できます)" : string.Empty)}");
         Line(builder, $"  生成される取り込み (解決せず、CF0021 にしない): {string.Join(", ", Unreal.UnrealOptions.GeneratedIncludePrefixes)}");
-        Line(builder, $"  定義するマクロ: {string.Join(", ", Unreal.UnrealOptions.DefaultPredefinedMacros.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}"
+        Line(builder, $"  定義するマクロ: {string.Join(", ", unreal.PredefinedMacros.Remove("COMPILER_SUPPORTS_HLSL2021").OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}"
                       + " (HLSL 2021 で解析するシェーダーには COMPILER_SUPPORTS_HLSL2021=1 も)");
 
         if (unreal.FollowEngineLanguageVersion && unreal.Compiler == Hlsl.Parsing.HlslCompiler.Dxc)

@@ -111,7 +111,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                     .Concat(program.Structs.SelectMany(s => s.Fields).SelectMany(f => f.Variables).SelectMany(v => v.Semantics)))
                 {
                     // エントリポイントの出力は、番号の範囲を配列の要素まで含めて検査する。
-                    if (semantic.Name.StartsWith("SV_Target", StringComparison.OrdinalIgnoreCase) && int.TryParse(semantic.Name.AsSpan("SV_Target".Length), out int index) && index > 7
+                    if (semantic.Name.StartsWith("SV_Target", StringComparison.OrdinalIgnoreCase) && int.TryParse(semantic.Name.AsSpan("SV_Target".Length), out int index) && index > 7 && !compilation.EmitsSpirv()
                         && !pixelOutputs.Contains(semantic.NameToken))
                     {
                         ReportDxc(compilation, program, semantic, semantic.NameToken, $"SV_Target の番号は 0 から 7 までです ('{semantic.Name}' を指定しています)。", reported);
@@ -153,7 +153,8 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         HlslCompilerSet compilers,
         ReportedLocations reported)
     {
-        if (function.ReturnType is { Name: "void" }
+        if (!compilation.EmitsSpirv()
+            && function.ReturnType is { Name: "void" }
             && function.Semantics.FirstOrDefault() is { } semantic
             && (rejecting & compilers) != HlslCompilerSet.None
             && compilation.IsReportable(function.NameToken)
@@ -453,6 +454,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         ReportedLocations reported)
     {
         private readonly ConditionMap _conditions = compilation.GetConditionMap();
+        private readonly bool _emitsSpirv = compilation.EmitsSpirv();
         private readonly SymbolCondition _compiled = program.GetStageCondition(stage);
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
 
@@ -558,6 +560,11 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         /// <summary><c>SV_Coverage</c> と <c>SV_InnerCoverage</c> の両方の入力を報告する。</summary>
         private void CheckCoverage(FunctionDeclarationSyntax function)
         {
+            if (_emitsSpirv)
+            {
+                return;
+            }
+
             EntryElement[] inputs = [.. new EntrySemantics(compilation, program).SignaturesOf(function, stage).Where(s => !s.IsOutput).SelectMany(s => s.Elements)];
 
             if (inputs.FirstOrDefault(e => e.Name == "SV_COVERAGE") is { } coverage
@@ -764,9 +771,11 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
-            foreach ((SymbolCondition when, long[] sizes) in Values(function, arguments).Where(v => v.Values.Any(s => s is 0 or > 1024) || v.Values[0] * v.Values[1] * v.Values[2] > 1024 || v.Values[2] > 64))
+            int depth = _emitsSpirv ? 1024 : 64;
+
+            foreach ((SymbolCondition when, long[] sizes) in Values(function, arguments).Where(v => v.Values.Any(s => s is 0 or > 1024) || v.Values[0] * v.Values[1] * v.Values[2] > 1024 || v.Values[2] > depth))
             {
-                ReportSignature(function, when, attribute.NameToken, $"[numthreads({string.Join(", ", sizes)})] は指定できません。どの値も 1 以上、z は 64 以下、3 つの積は 1024 以下にしてください。");
+                ReportSignature(function, when, attribute.NameToken, $"[numthreads({string.Join(", ", sizes)})] は指定できません。どの値も 1 以上{(_emitsSpirv ? string.Empty : "、z は 64 以下")}、3 つの積は 1024 以下にしてください。");
             }
         }
 
@@ -793,7 +802,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             {
                 ReportSignature(function, function.NameToken, $"ジオメトリシェーダー '{function.Name}' に [maxvertexcount(n)] の属性がありません。");
             }
-            else if (count.ArgumentTokens is [{ } number])
+            else if (count.ArgumentTokens is [{ } number] && !_emitsSpirv)
             {
                 int? components = OutputComponents(function);
 
@@ -871,6 +880,11 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 }
 
                 declaredPrimitive ??= primitive.Primitive;
+
+                if (_emitsSpirv)
+                {
+                    continue;
+                }
 
                 if (!parameter.IsArray)
                 {

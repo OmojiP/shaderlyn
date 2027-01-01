@@ -113,9 +113,15 @@ function parse(output) {
 
     if (located) {
       (located[2] === "error" ? errors : warnings).push({ line: Number(located[1]), message: located[3] });
-    } else if (/^(?:.*: )?(?:fatal )?error: |^TIMEOUT|Fatal error/.test(line)) {
+    } else if (/^(?:.*: |Internal Compiler )?(?:fatal )?error: |^TIMEOUT|Fatal error/.test(line)) {
       errors.push({ line: 0, message: line });
     }
+  }
+
+  // コンパイラやエンジンが誤りを出力せずに終了した場合は、エンジンの確認の失敗か、scw.ps1 が加えた異常終了の行だけが残る。
+  const abort = /Ensure condition failed: bSuccess|Assertion failed: [^\[\n]*|^CRASH: \w+/m.exec(output);
+  if (errors.length === 0 && abort) {
+    errors.push({ line: 0, message: abort[0].trim() });
   }
 
   return { errors, warnings };

@@ -48,7 +48,7 @@ internal sealed class TemplateInstanceAnalyzer : SemanticRuleAnalyzer
 
             foreach (HlslTemplates.Finding finding in templates.Findings)
             {
-                if (!compilation.IsReportable(finding.Node) || finding.At.GetLocation() is not { } location)
+                if (finding.Kind is HlslTemplates.FindingKind.MatrixOperand or HlslTemplates.FindingKind.Heap || !compilation.IsReportable(finding.Node) || finding.At.GetLocation() is not { } location)
                 {
                     continue;
                 }

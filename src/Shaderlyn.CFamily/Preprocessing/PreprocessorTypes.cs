@@ -258,6 +258,9 @@ public sealed record PreprocessorOptions
     public ImmutableHashSet<string> UnsupportedDirectives { get; init; } =
         ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
+    /// <summary>環境の前処理が、行頭で <c>#define</c> に置き換えるマクロの名前。存在しない場合は <see langword="null"/>。</summary>
+    internal string? DefineAlias { get; init; }
+
     /// <summary>取り込みキャッシュで展開設定を識別するハッシュ。</summary>
     /// <remarks>
     /// 既定のマクロと <see cref="Prelude"/> はマクロ表のハッシュで識別する。
@@ -338,6 +341,7 @@ public sealed record PreprocessorOptions
             }
 
             hash.Add(UnityRules);
+            hash.Add(DefineAlias, StringComparer.Ordinal);
 
             // 取り込みとして扱う指令と、報告する指令が違えば、ヘッダの展開結果と診断が変わる。
             foreach (ImmutableHashSet<string> directives in (ImmutableHashSet<string>[])[AdditionalIncludeDirectives, UnsupportedDirectives])

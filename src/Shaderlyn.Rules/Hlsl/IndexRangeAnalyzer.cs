@@ -126,7 +126,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
             return [];
         }
 
-        if (types.TypeOf(access.Target) is not { } target || LengthOf(types, target) is not { } length)
+        if (types.TypeOf(access.Target) is not { } target || (LengthOf(types, target) ?? (target.IsArray ? types.LengthOfInitializer(access.Target, target) : null)) is not { } length)
         {
             return [];
         }
@@ -164,8 +164,22 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
             rejecting |= HlslCompilerSet.Dxc;
         }
 
+        // DXIL を出力する DXC は、変数の値も調べる。
+        bool checksValues = compilers.HasFlag(HlslCompilerSet.Dxc) && !scope.Compilation.EmitsSpirv();
+
+        // 関数の中で宣言した配列のリソースは、最適化の後で、外のリソースに置き換えられる。
+        if (checksValues
+            && IsOwnResourceArray(outputs.BinderOf(program), access.Target)
+            && !IsDead(access, constants, HlslConstantForm.Propagated)
+            && fxc.IsCompiled(program, access)
+            && HlslConstantEvaluator.FunctionOf(access)?.Body is { } body
+            && IsKept(access, body, new HlslUnusedValue(constants, program)))
+        {
+            rejecting |= HlslCompilerSet.Dxc;
+        }
+
         // DXC は、定数バッファから読み取る命令を作るときに、変数の値も調べる。
-        if (compilers.HasFlag(HlslCompilerSet.Dxc)
+        if (checksValues
             && constant.Value.Form == HlslConstantForm.Propagated
             && IsConstantBufferValue(outputs.BinderOf(program), access.Target)
             && (target.IsArray ? target.Dimensions.Length == 1 && index > 0 && IsLastInBuffer(outputs.BinderOf(program), program, (IdentifierExpressionSyntax)access.Target) : types.Describe(target) is { Kind: ShaderNumericKind.Vector })
@@ -176,7 +190,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
         }
 
         // 範囲外の要素の値は不定になる。DXC は、不定の値を使用する演算を誤りにする。
-        if (compilers.HasFlag(HlslCompilerSet.Dxc)
+        if (checksValues
             && rejecting == HlslCompilerSet.None
             && constant.Value.IsInteger
             && !(HlslWrite.RootOf(access.Target) is { } root && IsConstantBufferValue(outputs.BinderOf(program), root))
@@ -208,6 +222,18 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
         => target is IdentifierExpressionSyntax identifier
            && binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ } candidate] }
            && ResourceElementTypeAnalyzer.IsResource(candidate.Type.TypeName);
+
+    /// <summary>リソースに書き込むか、リソースから読み取った値を使用しているか。</summary>
+    private static bool IsKept(ElementAccessExpressionSyntax access, BlockStatementSyntax body, HlslUnusedValue unused)
+        => access.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } method
+            ? call.Parent is ExpressionStatementSyntax ? method.Name is not ("Load" or "Sample" or "SampleLevel" or "SampleGrad" or "SampleBias" or "Gather") : !unused.IsUnused(call, body)
+            : !unused.IsUnused(access, body);
+
+    /// <summary>リソースの、局所変数か仮引数か、関数の外の <c>static</c> の配列か。</summary>
+    private static bool IsOwnResourceArray(ExpressionTypeBinder binder, ExpressionSyntax target)
+        => IsLocalResourceArray(binder, target)
+           || (target is IdentifierExpressionSyntax identifier && binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator.Parent: VariableDeclarationSyntax shared } candidate] }
+               && shared.HasModifier("static") && ResourceElementTypeAnalyzer.IsResource(candidate.Type.TypeName));
 
     /// <summary>DXC が展開するループで、リソースの配列の範囲を超える添字の値。</summary>
     /// <remarks>
@@ -284,7 +310,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>1 つの添字で選択できる要素の数。</summary>
-    private static int? LengthOf(HlslAggregateTypes types, HlslValueType type)
+    internal static int? LengthOf(HlslAggregateTypes types, HlslValueType type)
         => type.IsArray
             ? type.Dimensions[0]
             : types.Describe(type) switch

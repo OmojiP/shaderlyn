@@ -3,6 +3,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Rules;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Unreal.Rules;
 
@@ -34,7 +35,8 @@ internal sealed class GeneratedIncludeAnalyzer : SemanticRuleAnalyzer
             && compilation.Environment.Name == UnrealOptions.EnvironmentName
             && compilation.NotCompiledUnits.FirstOrDefault()?.NotCompiledReason is { } reason)
         {
-            context.ReportDiagnostic(UnrealRuleDescriptors.NotCompiledOnPlatform, new Core.Text.TextSpan(0, 0), reason);
+            context.ReportDiagnostic(UnrealRuleDescriptors.NotCompiledOnPlatform, new Core.Text.TextSpan(0, 0), reason,
+                compilation.Environment is HlslEnvironment { Options.EmitsSpirv: true } ? "Vulkan (SM6)" : "Direct3D 12 (SM6)");
             return;
         }
 

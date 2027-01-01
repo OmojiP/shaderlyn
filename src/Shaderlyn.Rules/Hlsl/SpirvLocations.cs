@@ -13,7 +13,7 @@ namespace Shaderlyn.Rules;
 /// <summary>DXC が SPIR-V を出力する場合に、エントリポイントの入出力の location が重複する、構造体の配列を探す。</summary>
 /// <remarks>
 /// 1.8 以降の DXC は、構造体の配列をほかの変数の数に関係なく location 0 に割り当てる。
-/// 1.7 以前は宣言した順に割り当て、構造体の配列が使用する location を 1 つとして数えるため、後ろに変数がある場合だけ重複する。
+/// Unreal Engine 5.5 の DXC も同じである。1.7 以前は宣言した順に割り当て、構造体の配列が使用する location を 1 つとして数えるため、後ろに変数がある場合だけ重複する。
 /// システム値は、頂点シェーダーの入力を除き、location を使用しない。
 /// パーサーは <c>[[vk::location]]</c> を構文木に残さないため、コードブロックのどこかで使用している場合は検査しない。
 /// </remarks>
@@ -73,7 +73,7 @@ internal sealed class SpirvLocations(ShaderCompilation compilation, AnalyzedProg
 
             if (slots.Count > 1 && slots.FirstOrDefault(s => s.IsStructureArray) is { Semantic: not null } overlapping)
             {
-                yield return (overlapping.Semantic, overlapping.Variable, slots.IndexOf(overlapping) < slots.Count - 1 ? SpirvVersions.All : SpirvVersions.New);
+                yield return (overlapping.Semantic, overlapping.Variable, slots.IndexOf(overlapping) < slots.Count - 1 ? SpirvVersions.All : SpirvVersions.New | SpirvVersions.Unreal);
             }
         }
     }

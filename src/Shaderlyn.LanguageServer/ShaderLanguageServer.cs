@@ -670,7 +670,7 @@ public sealed partial class ShaderLanguageServer
         {
             try
             {
-                if (Unreal.UnrealGenerationStamp.Check(directory)?.Describe() is { } message)
+                if (Unreal.UnrealGenerationStamp.Check(directory, session.UnrealShaderPlatform)?.Describe() is { } message)
                 {
                     await ShowWarningAsync(message).ConfigureAwait(false);
                 }

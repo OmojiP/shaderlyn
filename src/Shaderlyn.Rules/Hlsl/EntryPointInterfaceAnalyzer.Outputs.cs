@@ -45,15 +45,28 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 return;
             }
 
+            EntryElement[] elements = ElementsOf(function, isOutput: true);
+
+            // 値を返さない関数のセマンティクスは無視される。
+            if (_emitsSpirv && function.ReturnType.Name == "void")
+            {
+                elements = [.. elements.Where(e => !ReferenceEquals(e.Origin, function.NameToken))];
+            }
+
             bool isStrict = compilation.Environment is HlslEnvironment { Options.BackwardsCompatibility: false };
             bool isCompatible = compilation.Environment is HlslEnvironment { Options.BackwardsCompatibility: true };
 
-            foreach (EntryElement element in ElementsOf(function, isOutput: true))
+            foreach (EntryElement element in elements)
             {
                 string name = element.Semantic.Name;
 
                 if (element.Name == "SV_TARGET")
                 {
+                    if (_emitsSpirv)
+                    {
+                        continue;
+                    }
+
                     if (element.Index + element.Rows > 8 && element.IsSizeKnown)
                     {
                         ReportElement(function, element, SymbolCondition.Always, HlslCompilerSet.Both, $"SV_Target の番号は 0 から 7 までです ('{name}' を指定しています)。");
@@ -83,6 +96,11 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         /// <remarks>DXC での種類の違う深度の組み合わせは CF0302 が、同じセマンティクスの重複は HL0210 が報告する。</remarks>
         private void CheckDepthOutputs(FunctionDeclarationSyntax function)
         {
+            if (_emitsSpirv)
+            {
+                return;
+            }
+
             EntryElement[] depths = [.. ElementsOf(function, isOutput: true).Where(e => e.Name is "SV_DEPTH" or "SV_DEPTHGREATEREQUAL" or "SV_DEPTHLESSEQUAL")];
 
             for (int i = 1; i < depths.Length; i++)
@@ -104,7 +122,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         /// <remarks>サンプルごとに実行する場合は、どちらのコンパイラも補間を検査しない。FXC は、使用しない入力も検査しない。</remarks>
         private void CheckConservativeDepth(FunctionDeclarationSyntax function)
         {
-            if (function.Body is not { } body || ElementsOf(function, isOutput: true).FirstOrDefault(e => e.Name is "SV_DEPTHGREATEREQUAL" or "SV_DEPTHLESSEQUAL") is not { } depth)
+            if (_emitsSpirv || function.Body is not { } body || ElementsOf(function, isOutput: true).FirstOrDefault(e => e.Name is "SV_DEPTHGREATEREQUAL" or "SV_DEPTHLESSEQUAL") is not { } depth)
             {
                 return;
             }
@@ -148,7 +166,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         /// <summary><c>[clipplanes]</c> に必要な、<c>SV_Position</c> の出力を検査する。</summary>
         private void CheckClipPlanes(FunctionDeclarationSyntax function)
         {
-            if (Find(function, "clipplanes") is { } planes && AreOutputsKnown(function) && ElementsOf(function, isOutput: true).All(e => e.Name != "SV_POSITION"))
+            if (!_emitsSpirv && Find(function, "clipplanes") is { } planes && AreOutputsKnown(function) && ElementsOf(function, isOutput: true).All(e => e.Name != "SV_POSITION"))
             {
                 ReportSignature(function, planes.NameToken, "[clipplanes] を使用する頂点シェーダーには、SV_Position の出力が必要です。");
             }

@@ -42,6 +42,12 @@ internal sealed partial class HlslTemplates
         /// <summary>演算子を使用できない型の値。</summary>
         Operand,
 
+        /// <summary>行と列が 2 つ以上の行列に使用する演算子。SPIR-V を出力する場合だけ、一部の演算子が誤りになる。</summary>
+        MatrixOperand,
+
+        /// <summary>ディスクリプターヒープの使用。SPIR-V を出力する場合だけ誤りになる。</summary>
+        Heap,
+
         /// <summary>構造体に定義していない演算子。</summary>
         StructOperand,
 
@@ -317,6 +323,10 @@ internal sealed partial class HlslTemplates
                     CheckConversion(cast.Operand, b => Resolve(cast.Type, b), instance);
                     break;
 
+                case IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap when inTemplate:
+                    Report(FindingKind.Heap, node, heap.Identifier, heap.Name, instance);
+                    break;
+
                 case BinaryExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.CommaToken } binary when inTemplate:
                     CheckOperand(binary, binary.OperatorToken, instance, binary.Left, binary.Right);
                     break;
@@ -421,6 +431,15 @@ internal sealed partial class HlslTemplates
                     && TypeOf(operand, HlslTemplateBindings.Empty) is not { IsKnown: true })
                 {
                     Report(FindingKind.Operand, node, symbol, $"{type} の値に演算子 '{symbol.Text}' は使用できません", instance);
+                    return;
+                }
+            }
+
+            foreach (ExpressionSyntax operand in operands)
+            {
+                if (TypeOf(operand, instance.Bindings) is { IsArray: false } type && ShapeOf(type) is { Rows: > 1, Columns: > 1 } && TypeOf(operand, HlslTemplateBindings.Empty) is not { IsKnown: true })
+                {
+                    Report(FindingKind.MatrixOperand, node, symbol, $"{type} の値に演算子 '{symbol.Text}' は使用できません", instance);
                     return;
                 }
             }

@@ -135,9 +135,6 @@ public sealed record HlslEnvironmentOptions
     /// <inheritdoc cref="IHlslEnvironment.SupportsStructuresInTypedBuffers"/>
     internal bool SupportsStructuresInTypedBuffers { get; init; }
 
-    /// <inheritdoc cref="IHlslEnvironment.SupportsNonMemberOperators"/>
-    internal bool SupportsNonMemberOperators { get; init; }
-
     /// <inheritdoc cref="IHlslEnvironment.GetDxilCompilerVersion"/>
     internal int? DxilCompilerVersion { get; init; } = 110;
 
@@ -146,6 +143,15 @@ public sealed record HlslEnvironmentOptions
 
     /// <summary>DXC に渡すシェーダーモデル (6.6 → 66)。不明な場合は <see langword="null"/>。</summary>
     internal int? DxcShaderModel { get; init; }
+
+    /// <summary>環境の前処理が、行頭で <c>#define</c> に置き換えるマクロの名前。存在しない場合は <see langword="null"/>。</summary>
+    internal string? DefineAlias { get; init; }
+
+    /// <summary>DXC で、DXIL ではなく SPIR-V を出力するか。</summary>
+    internal bool EmitsSpirv { get; init; }
+
+    /// <summary>SPIR-V に変換できない書き方を、環境の DXC で確認しているか。</summary>
+    internal bool HasMeasuredSpirvLimits { get; init; }
 
     /// <summary>公開されている DXC に存在し、環境の DXC に存在しない関数・定数・名前空間の名前。</summary>
     internal ImmutableHashSet<string> MissingBuiltIns { get; init; } = ImmutableHashSet<string>.Empty;
@@ -196,6 +202,7 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
                 .SetItems(Options.PredefinedMacros)
                 .SetItems(semantics.PredefinedMacros ?? ImmutableDictionary<string, string>.Empty),
             CallSiteMacros = [.. semantics.PredefinedMacros?.Keys ?? []],
+            DefineAlias = Options.DefineAlias,
         };
     }
 
@@ -323,8 +330,6 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
     bool IHlslEnvironment.SupportsStructuresInTypedBuffers => Options.SupportsStructuresInTypedBuffers;
 
     /// <inheritdoc/>
-    bool IHlslEnvironment.SupportsNonMemberOperators => Options.SupportsNonMemberOperators;
-
     /// <inheritdoc/>
     int? IHlslEnvironment.GetDxilCompilerVersion(HlslCompileTarget? target) => Options.DxilCompilerVersion;
 

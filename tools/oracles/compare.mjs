@@ -325,6 +325,7 @@ function unrealConfig(oracle, path) {
     "environment: unreal",
     "unreal:",
     `  engine: "${oracle.engine}"`,
+    ...(oracle.format === "SF_VULKAN_SM6" ? ["  shader-platform: VULKAN_SM6"] : []),
     "hlsl:",
     ...(legacy ? ["  compiler: fxc"] : [`  version: ${version}`]),
     `  enable-16bit-types: ${realTypes === true}`,

@@ -228,7 +228,7 @@ units:
 ## unreal
 
 `environment: unreal` で使用する設定です。コンパイル単位と構成を切り替えるシンボル (パーミュテーション) は、汎用の HLSL と同じく `units:` と `symbols:` に書きます。
-コンパイラと言語のバージョンは `hlsl: compiler` / `hlsl: version` で変えられます (Unreal の既定は DXC の `2018`。Unreal Engine の実際のコンパイラは確認していません)。
+コンパイラと言語のバージョンは `hlsl: compiler` / `hlsl: version` で変えられます (Unreal の既定は DXC で、バージョンはエンジンの設定に従います)。
 
 | キー            | 内容                                                                                   |
 | --------------- | -------------------------------------------------------------------------------------- |
@@ -236,6 +236,7 @@ units:
 | `project`       | プロジェクトのフォルダー。`/Project` を `Shaders` の下に割り当てます。書かなければ、上のフォルダーの `.uproject` から探します |
 | `generated`     | `--unreal-generate` で C++ から作ったフォルダー。`/Engine/Generated` に割り当てます ([環境ごとの使用方法](environments/unreal.md#c-から生成されるファイルを作る)) |
 | `virtual-paths` | そのほかの仮想パスの割り当て (`/Plugin/MyPlugin: Plugins/MyPlugin/Shaders`)            |
+| `shader-platform` | 解析するシェーダープラットフォーム。`PCD3D_SM6` (PC の Direct3D 12。既定) か `VULKAN_SM6` (PC の Vulkan) ([シェーダープラットフォーム](environments/unreal.md#シェーダープラットフォーム)) |
 | `permutations`  | `true` で、`generated` に生成したパーミュテーションの組を、構成を切り替えるシンボルにします (既定は `false`) |
 
 ```yaml
@@ -258,13 +259,15 @@ units:
 - ビルドのときにエンジンが生成するファイル (`/Engine/Generated/…`) は、`generated` が存在しなければ解決できません。その `#include` は誤りとして報告しませんが、
   中身 (uniform buffer などの宣言) が不明なため、宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など) は行いません (UE0001 / UE0002 で伝えます)。
   欠けているのが uniform buffer の宣言だけの場合は、呼び出しの引数の検査 (CF0401 / CF0402) は行います ([Unreal Engine「生成ファイルが存在しない場合」](environments/unreal.md#生成ファイルが存在しない場合))
-- シェーダーコンパイラが定義するマクロは、PC の Direct3D 12 を想定して `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` を定義します。
+- シェーダーコンパイラが定義するマクロは、`shader-platform` に合わせて定義します。Direct3D 12 では `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1`、
+  Vulkan では `COMPILER_VULKAN=1` / `COMPILER_HLSLCC=1` / `VULKAN_PROFILE_SM6=1` などです。
+  `shader-platform` を変更した場合は、`--unreal-generate` で `generated` を再生成してください。
   プロジェクトのプラットフォームと合わないときは `defines` で上書きしてください
 - パーミュテーションは、既定では C++ から読みません。`SHADER_PERMUTATION_BOOL` / `SHADER_PERMUTATION_INT` に合わせて `symbols:` に書いてください
 - `permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを、構成を切り替えるシンボルにします。
   生成のときは、値の組ごとに `ShouldCompilePermutation` / `RemapPermutation` / `ModifyCompilationEnvironment` を解析し、
   コンパイルされない組を除きます。組で値の変わる定義 (`SetDefine`) とフラグ (`CFLAG_AllowRealTypes` など) は、構成を切り替えるシンボルにして、同時には現れない値の組を記録します。
-  プラットフォームを問う関数は PC の Direct3D 12 (SM6) として答えます。解析できなかった式があれば、その組は除きません。
+  プラットフォームを問う関数は `shader-platform` のプラットフォームとして答えます。解析できなかった式があれば、その組は除きません。
   エントリポイントとステージが同じでも、定義するものが違うクラスは別のコンパイル単位にします
 
 ## symbols

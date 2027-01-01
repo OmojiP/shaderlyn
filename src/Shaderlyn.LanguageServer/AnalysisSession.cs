@@ -121,9 +121,14 @@ internal sealed class AnalysisSession
         // rules: に書いた知らない ID も伝える (CLI と同じ)。ルールの一覧は、この言語サーバーで動かすアナライザから決まる。
         ConfigurationDiagnostics = settings.ConfigurationDiagnostics.AddRange(
             settings.FindUnknownRules(new HashSet<string>(RuleCatalog.GetAllRules([.. analyzers]).Select(d => d.Id), StringComparer.OrdinalIgnoreCase)));
-        UnrealGeneratedDirectory = settings.Environment == Unreal.UnrealOptions.EnvironmentName
-            ? SemanticsSetup.CreateUnreal(settings).GeneratedDirectory
-            : null;
+
+        if (settings.Environment == Unreal.UnrealOptions.EnvironmentName)
+        {
+            Unreal.UnrealOptions unreal = SemanticsSetup.CreateUnreal(settings);
+            UnrealGeneratedDirectory = unreal.GeneratedDirectory;
+            UnrealShaderPlatform = unreal.ShaderPlatform;
+        }
+
         UnityProjectPath = options.UnityProjectPath;
         UnityGeneratedDirectory = options.UnityGeneratedDirectory;
         EnvironmentChosen = environmentName is not null || settings.EnvironmentInConfiguration;
@@ -233,6 +238,9 @@ internal sealed class AnalysisSession
 
     /// <summary>Unreal の環境で使う生成物のフォルダー。Unreal の環境でなければ <see langword="null"/>。</summary>
     public string? UnrealGeneratedDirectory { get; }
+
+    /// <summary>Unreal の環境で解析するシェーダープラットフォーム。</summary>
+    internal string UnrealShaderPlatform { get; } = Unreal.UnrealShaderLanguageVersions.DefaultShaderPlatform;
 
     /// <summary><c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>)。Unity の環境で書いていなければ <see langword="null"/>。</summary>
     public string? UnityGeneratedDirectory { get; }

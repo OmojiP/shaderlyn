@@ -42,6 +42,29 @@ internal sealed record EntryElement(
     public bool Overlaps(EntryElement other)
         => Name == other.Name && Index < other.Index + other.Rows && other.Index < Index + Rows;
 
+    /// <summary>SPIR-V に変換する場合に、重複として誤りになる 2 つの要素か。</summary>
+    /// <remarks>
+    /// セマンティクスは、番号を省略したものと 0 を指定したもの、大文字と小文字の違うものを区別する。配列に続く番号は、別の位置に割り当てる。
+    /// <c>SV_Target</c> のほかのシステム値は、重複を受け付ける。
+    /// </remarks>
+    public bool ConflictsInSpirv(EntryElement other)
+    {
+        if (Name.StartsWith("SV_", StringComparison.Ordinal))
+        {
+            return Name == "SV_TARGET" && Overlaps(other);
+        }
+
+        // 構造体のフィールドに順に割り当てる番号は、番号を指定したものとして扱われる。
+        return Index == other.Index && Split(Semantic.Name) is var own && Split(other.Semantic.Name) is var others
+            && own.Name == others.Name && (Index > 0 || own.HasIndex == others.HasIndex);
+
+        static (string Name, bool HasIndex) Split(string semantic)
+        {
+            string name = semantic.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+            return (name, name.Length < semantic.Length);
+        }
+    }
+
     /// <summary>番号の重なる 2 つの要素を、FXC が誤りにするか。型を特定できない場合は <see langword="false"/>。</summary>
     /// <remarks>
     /// 入力は、成分の数と基底の型が同じ場合に重複を受け付ける (X3536)。

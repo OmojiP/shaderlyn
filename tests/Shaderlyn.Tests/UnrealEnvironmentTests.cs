@@ -2928,7 +2928,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
             .Select(d => $"{d.GetProperty("line").GetInt32()}: {d.GetProperty("id").GetString()}")));
     }
 
-    /// <summary>付属する DXC は、構造体の外で定義した演算子と、<c>Buffer</c> の要素の 16 バイト以下の構造体・行列を受け付ける。</summary>
+    /// <summary>付属する DXC は、<c>Buffer</c> の要素の 16 バイト以下の構造体・行列を受け付ける。</summary>
     [Fact]
     public async Task 付属するコンパイラだけが受け付ける書き方を報告しない()
     {
@@ -2944,15 +2944,11 @@ public sealed class UnrealEnvironmentTests : IDisposable
             """);
         Write("Accepted.usf", """
             struct Pair { float a; float b; };
-            Pair operator+(Pair x, Pair y) { x.a += y.a; return x; }
-            float operator-(Pair x) { return x.a; }
-            Pair operator++(Pair x) { return x; }
             Buffer<Pair> Pairs;
             Buffer<float2x2> Matrices;
             float4 MainPS(float2 uv : TEXCOORD0) : SV_Target0 {
                 Pair p = Pairs.Load(0);
-                p++;
-                return -p + (p + p).a + Matrices.Load(0)[0].x;
+                return p.a + Matrices.Load(0)[0].x;
             }
             """);
 

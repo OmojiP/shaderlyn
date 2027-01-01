@@ -19,12 +19,20 @@ internal abstract class HlslNodeAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     public sealed override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Descriptor];
 
+    /// <summary>DXIL の検証でだけ誤りになる検査か。</summary>
+    protected virtual bool IsDxilOnly => false;
+
     /// <summary>ノードを検査する。</summary>
     protected abstract void Check(ShaderSyntaxNode node, Scope scope);
 
     /// <inheritdoc/>
     protected sealed override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
+        if (IsDxilOnly && compilation.EmitsSpirv())
+        {
+            return;
+        }
+
         ReportedLocations reported = new(compilation);
         Dictionary<AnalyzedProgram, Scope> scopes = [];
 

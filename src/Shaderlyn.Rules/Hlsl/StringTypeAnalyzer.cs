@@ -36,7 +36,7 @@ internal sealed class StringTypeAnalyzer : HlslNodeAnalyzer
                 CheckVariables(declaration, scope);
                 break;
 
-            case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax target } call when call.ArgumentExpressions.FirstOrDefault(IsLiteral) is { } text && CallsTemplate(call, target, scope):
+            case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax target } call when call.ArgumentExpressions.FirstOrDefault(IsLiteral) is { } text && !scope.Compilation.EmitsSpirv() && CallsTemplate(call, target, scope):
                 scope.Report(call, text.DescendantTokens().First(), HlslCompilerSet.Dxc, $"関数のテンプレート '{target.Name}' に、文字列は渡せません");
                 break;
 

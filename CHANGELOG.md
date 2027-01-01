@@ -169,6 +169,14 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - UN0304: コンピュートシェーダーと Vulkan も対象にする。`Texture1D`・`tbuffer`・64 ビットの変数・構造体の変数・`ConstantBuffer` の配列などを、Unity のバージョンとコンパイラごとに確認する
 - UN0305: コンピュートシェーダーと Vulkan も対象にする。DXC が SPIR-V に変換できない書き方と、Unity に付属する DXC に存在しない組み込み関数を報告する
 - UE0004: 使用しているテンプレートの関数の中も検査する
+- HL0502: `select`・`and`・`or` に渡した、リソースと構造体の値も報告する
+- Unreal Engine: 前処理が `#define` に置き換える `COMPILER_DEFINE` を認識する
+- Unreal Engine: 構造体の外で定義した演算子を報告する。付属する DXC がコンパイルの途中で異常終了するため
+- HL0211: `cbuffer` と `tbuffer` どうしのレジスタの重複も報告する
+- HL0424: 構造体に変換したリソースの直接の使用、`and`・`or` に渡した浮動小数の値、`S s = { (S)0 };` の形の初期化を報告する
+- CF0510: 大きさを省略した配列 (`float4 v[] = { … };`)、リソースの配列、定数を渡した関数の戻り値の添字も検査する
+- UN0305: DXC が異常終了する書き方 (メンバーの型が異なる構造体への型変換、継承した構造体の `{ }` による初期化など) を追加する
+- HL0407: テンプレートの構造体のコンストラクターと、名前のないビットフィールドを持つ構造体の初期化子の成分の数を検査する
 - GLSL (CF0403・CF0406・CF0501 など): 配列と構造体の値の、代入・初期化・`return`・比較・条件演算子での型の不一致も報告する
 - Slang: 次の検査を追加した
   - 能力とコンパイル先: CUDA の協調行列の大きさと要素の型、NVAPI の `HitObject::Invoke`、`String` を使用できないコンパイル先 (SG0411)
@@ -426,9 +434,13 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - UN0302: 名前から設定を決められないサンプラーを報告する。`sampler` とテクスチャの名前を組み合わせた名前か、フィルターとラップを含む名前 (`sampler_LinearClamp` など) でなければ、Unity はエラーにする
 - UN0303: Unity が認識しない、頂点シェーダーの入力のセマンティクス (`TEXCOORD8`・`COLOR1`・`BINORMAL` など) を報告する
 - UN0304: Unity が値を設定できない、構造体の変数・`Texture1D`・`tbuffer` を報告する。Vulkan では、`double` の変数と 0 以外のレジスタースペースも報告する
+- Unreal Engine: 設定ファイルの `unreal: shader-platform` に `VULKAN_SM6` を指定すると、PC の Vulkan 向けのシェーダーとして解析する。
+  マクロ・エンジンの設定・`--unreal-generate` の結果を Vulkan に合わせ、Direct3D 12 だけの誤りを報告しない ([シェーダープラットフォーム](docs/guide/environments/unreal.md#シェーダープラットフォーム))
+- UE0005: Vulkan 向けにコンパイルできない書き方を報告する。`ResourceDescriptorHeap`・`WaveMatch`、リソースと数値の両方を含む構造体の変数、実行時の値によるリソースの選択など ([UE0005](docs/rules/UE0005.md))
+- UE0006: UE 5.5 の Direct3D 12 向けのコンパイルで、エンジンが異常終了する書き方を報告する。リソースの配列 (`Texture2D Layers[4]`) など ([UE0006](docs/rules/UE0006.md))
 - UN0305: Unity に付属するコンパイラが対応していない機能を報告する。`#pragma require` を書かない `WaveActiveSum`、整数の行列、`GatherCmpGreen` など、Vulkan 向けのコンパイルでエラーになるものが中心
 - UE0004: Unreal Engine に付属する DXC に存在しない名前を報告する。5.5 の `isnormal`・`auto`・`RAYQUERY_FLAG_NONE`・`dx::HitObject` などと、Direct3D 向けのコードの `vk::` ([UE0004](docs/rules/UE0004.md))
-- CF0406・HL0403: Unreal Engine では、付属する DXC が受け付ける、構造体の外の演算子の定義と、`Buffer` の要素の 16 バイト以下の構造体・行列を報告しない
+- CF0406・HL0403: Unreal Engine では、付属する DXC が受け付ける、`Buffer` の要素の 16 バイト以下の構造体・行列を報告しない
 - HL0404: Unreal Engine 5.5 では、要素が 5 つ以上のベクトルをシェーダーモデルに関わらず報告する
 - HL0403: Unity 6.3 以前では、`Buffer` の要素の 16 バイト以下の行列も報告しない
 - HL0410: シェーダーモデル 6.6 以降の DXC での、`ResourceDescriptorHeap`・`SamplerDescriptorHeap` と同じ名前の変数と関数も報告する

@@ -24,12 +24,23 @@ internal sealed class InitializerFormAnalyzer : HlslNodeAnalyzer
                 scope.Report(list, list.OpenBrace, HlslCompilerSet.Both, "{ … } は、変数の初期化子としてだけ使用できます");
                 break;
 
+            // 値が 1 つの場合は、型変換として扱われる。
+            case InvocationExpressionSyntax { HasTypeArguments: true, Target: IdentifierExpressionSyntax generic } call
+                when call.ArgumentExpressions.Count() != 1 && scope.Binder.IsTemplateStruct(generic.Name) && scope.Compilation.GetFunctionDeclarations(generic.Name, scope.Program).IsDefaultOrEmpty:
+                scope.Report(call, generic.DescendantTokens().First(), HlslCompilerSet.Dxc, $"構造体 '{generic.Name}' に、コンストラクターは使用できません。{{ … }} で変数を初期化するか、({string.Concat(generic.DescendantTokens().Select(t => t.Text))})0 と書いてください");
+                break;
+
             case InvocationExpressionSyntax { HasTypeArguments: false, Target: IdentifierExpressionSyntax { Name: { } type } target } call:
                 CheckConstructor(call, target, type, scope);
                 break;
 
             case InvocationExpressionSyntax { Target: ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: { } element } target } } call when scope.IsNumeric(element):
                 scope.Report(call, target.Identifier, HlslCompilerSet.Both, $"'{element}[…](…)' のような、配列のコンストラクターは使用できません。{{ … }} で変数を初期化してください");
+                break;
+
+            case VariableDeclaratorSyntax { IsArray: false, Initializer: InitializerListExpressionSyntax { Elements.IsEmpty: false } list, Parent: VariableDeclarationSyntax { Type: { ArrayRanks.IsEmpty: true, Name: { } grouped } } }
+                when HasUnnamedBitfield(grouped, scope, 0) && scope.Types.CountComponents(new HlslValueType(grouped, [])) is { } expected && CountOf(list, scope) is { } given && given != expected:
+                scope.Report(list, list.OpenBrace, HlslCompilerSet.Dxc, $"初期化子の成分の数 ({given}) が、構造体 '{grouped}' の成分の数 ({expected}) と一致しません。名前のないビットフィールドにも、値が 1 つ必要です");
                 break;
 
             case VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax { Elements.IsEmpty: false } list, Parent: VariableDeclarationSyntax { Type: { ArrayRanks.IsEmpty: true, Name: { } element } } } variable
@@ -57,6 +68,11 @@ internal sealed class InitializerFormAnalyzer : HlslNodeAnalyzer
                 break;
         }
     }
+
+    /// <summary>名前のないビットフィールド (<c>int : 4;</c>) を持つ構造体か。</summary>
+    private static bool HasUnnamedBitfield(string type, Scope scope, int depth)
+        => depth < 8 && scope.Program.Structs.Where(s => s.Name == type).Any(s => s.Members.Any(m => m is IncompleteDeclarationSyntax { Tokens: [.., { Kind: ShaderSyntaxKind.ColonToken }, { Kind: ShaderSyntaxKind.NumericLiteralToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] })
+            || s.Fields.Any(f => HasUnnamedBitfield(f.Type.Name, scope, depth + 1)) || (s.BaseTypeName is { } parent && HasUnnamedBitfield(parent, scope, depth + 1)));
 
     /// <summary>初期化子の成分の数。特定できない場合は <see langword="null"/>。</summary>
     private static int? CountOf(InitializerListExpressionSyntax list, Scope scope)
@@ -90,7 +106,10 @@ internal sealed class InitializerFormAnalyzer : HlslNodeAnalyzer
                  && scope.Compilation.GetFunctionDeclarations(type, scope.Program).IsDefaultOrEmpty
                  && !scope.Binder.CallsNonGlobalFunction(call, type))
         {
-            scope.Report(call, target.Identifier, HlslCompilerSet.Both, $"構造体 '{type}' に、コンストラクターは使用できません。{{ … }} で変数を初期化するか、({type})0 と書いてください");
+            // DXC は、成分の数が一致する値 1 つから作成できる。
+            bool isConversion = call.ArgumentExpressions.ToArray() is [{ } value]
+                && !(scope.Types.CountComponents(new HlslValueType(type, [])) is { } expected && scope.Types.CountComponents(value) is { } actual && expected != actual);
+            scope.Report(call, target.Identifier, isConversion ? HlslCompilerSet.Fxc : HlslCompilerSet.Both, $"構造体 '{type}' に、コンストラクターは使用できません。{{ … }} で変数を初期化するか、({type})0 と書いてください");
         }
     }
 

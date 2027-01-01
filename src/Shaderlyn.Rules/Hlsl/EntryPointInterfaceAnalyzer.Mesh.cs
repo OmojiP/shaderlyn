@@ -53,12 +53,12 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                     else if (kind == "payload")
                     {
                         // 使用しないペイロードは最適化で削除されるため、大きさも検査されない。
-                        if (IsRead(function, parameter))
+                        if (!_emitsSpirv && IsRead(function, parameter))
                         {
                             CheckPayloadSize(function, parameter.NameToken, parameter.Type.Name);
                         }
                     }
-                    else if (parameter.IsArray)
+                    else if (!_emitsSpirv && parameter.IsArray)
                     {
                         foreach ((SymbolCondition when, long[] length) in Values(function, _binder.GetArrayLengths(parameter)).Where(v => v.Values[0] > MaxOutputs))
                         {
@@ -85,6 +85,12 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                     Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, when, primitives.NameToken, HlslCompilerSet.Dxc,
                         $"プリミティブの出力 '{primitives.Name}' の配列の大きさ ({lengths[1]}) を、インデックスの出力 '{indices.Name}' の大きさ ({lengths[0]}) と同じにしてください。");
                 }
+            }
+
+            if (_emitsSpirv)
+            {
+                CheckWholeRead(function, vertices, indices, primitives);
+                return;
             }
 
             if (primitives is not null && program.Structs.Where(s => s.Name == primitives.Type.Name).ToArray() is [{ } primitive])
@@ -117,6 +123,11 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         private void CheckAmplification(FunctionDeclarationSyntax function)
         {
             CheckMeshThreads(function, "増幅シェーダー");
+
+            if (_emitsSpirv)
+            {
+                return;
+            }
 
             if (CheckSingleCall(function, "DispatchMesh", "増幅シェーダー") is { } call
                 && call.ArgumentExpressions.ToArray() is [_, _, _, { } payload]
@@ -319,10 +330,12 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 return;
             }
 
-            foreach ((SymbolCondition when, long[] sizes) in Values(function, arguments).Where(v => v.Values.Any(s => s is 0 or > MaxThreads) || v.Values[0] * v.Values[1] * v.Values[2] > MaxThreads))
+            int limit = _emitsSpirv ? 1024 : MaxThreads;
+
+            foreach ((SymbolCondition when, long[] sizes) in Values(function, arguments).Where(v => v.Values.Any(s => s == 0 || s > limit) || v.Values[0] * v.Values[1] * v.Values[2] > limit))
             {
                 Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, when, attribute.NameToken, HlslCompilerSet.Dxc,
-                    $"[numthreads({string.Join(", ", sizes)})] は指定できません。{shader}では、どの値も 1 以上、3 つの積は {MaxThreads} 以下にしてください。");
+                    $"[numthreads({string.Join(", ", sizes)})] は指定できません。{shader}では、どの値も 1 以上、3 つの積は {limit} 以下にしてください。");
             }
         }
 
@@ -337,7 +350,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 _ => null,
             };
 
-            if (topology == "point" && indices.Type.Name is "uint" or "int" or "float")
+            if (!_emitsSpirv && topology == "point" && indices.Type.Name is "uint" or "int" or "float")
             {
                 ReportMesh(function, indices.NameToken, $"インデックスの出力 '{indices.Name}' の要素の型は、ベクトルにしてください ({indices.Type.Name} を指定しています)。");
             }
@@ -545,6 +558,21 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         private static bool ReturnsBefore(BlockStatementSyntax body, InvocationExpressionSyntax call)
             => body.DescendantNodesAndSelf().TakeWhile(n => !ReferenceEquals(n, call)).OfType<ReturnStatementSyntax>()
                 .Any(r => r.Ancestors().TakeWhile(a => !ReferenceEquals(a, body)).Any(a => a is IfStatementSyntax));
+
+        /// <summary>SPIR-V に変換する場合に誤りになる、出力の配列の要素全体の読み取りを報告する。</summary>
+        private void CheckWholeRead(FunctionDeclarationSyntax function, params ParameterSyntax?[] outputs)
+        {
+            foreach (ElementAccessExpressionSyntax element in function.Body?.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>() ?? [])
+            {
+                if (element.Target is IdentifierExpressionSyntax identifier
+                    && _binder.ResolveName(identifier).Candidates is [{ Declarator: ParameterSyntax output }] && outputs.Contains(output)
+                    && _conditions.GetCondition(element).Equals(_conditions.GetCondition(function))
+                    && element.Parent is VariableDeclaratorSyntax or AssignmentExpressionSyntax && !(element.Parent is AssignmentExpressionSyntax written && ReferenceEquals(written.Left, element)))
+                {
+                    ReportMesh(function, identifier.Identifier, $"メッシュシェーダーの出力 '{output.Name}' から値を読み取れません。局所変数に計算した値を書き込んでください。");
+                }
+            }
+        }
 
         /// <summary>出力の配列からの読み取り、インデックスの成分ごとの書き込み、書き込まれない位置を報告する。</summary>
         private void CheckOutputUse(FunctionDeclarationSyntax function, BlockStatementSyntax body, ParameterSyntax? vertices, ParameterSyntax? indices, ParameterSyntax? primitives, InvocationExpressionSyntax? counts)

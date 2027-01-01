@@ -731,6 +731,12 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
         private void Report(ShaderSyntaxNode node, Feature feature)
         {
+            // SPIR-V に変換する場合は、シェーダーモデルを確認せずに受け付ける。
+            if (compilation.EmitsSpirv() && feature.Name is "printf" or "RWTexture2DMS" or "RWTexture2DMSArray")
+            {
+                return;
+            }
+
             // 環境の DXC に存在しない名前は、環境のルールが報告する。シェーダーモデルを上げても使用できない。
             if (compilation.Environment is IHlslEnvironment environment && environment.LacksBuiltIn(feature.Name.Split("::")[0]))
             {

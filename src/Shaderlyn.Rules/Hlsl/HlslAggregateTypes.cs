@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
@@ -25,6 +26,9 @@ internal readonly record struct HlslValueType(string Name, ImmutableArray<int?> 
 internal sealed class HlslAggregateTypes(ShaderCompilation compilation, AnalyzedProgram program)
 {
     private const int MaxDepth = 8;
+
+    /// <summary>木ごとの、ファイルの有効範囲で宣言した列挙型の名前。</summary>
+    private static readonly ConditionalWeakTable<AnalyzedProgram, HashSet<string>> EnumNames = [];
 
     private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
 
@@ -314,11 +318,22 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
     }
 
     /// <summary>最初の次元の大きさを省略した配列の変数の、初期化子の成分の数から決まる長さ。</summary>
-    private int? LengthOfInitializer(ExpressionSyntax operand, HlslValueType array)
+    internal int? LengthOfInitializer(ExpressionSyntax operand, HlslValueType array)
     {
         if (operand is not IdentifierExpressionSyntax identifier
-            || _binder.ResolveName(identifier) is not { Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax list } }] }
-            || Flatten(array with { Dimensions = array.Dimensions.RemoveAt(0) }) is not { } element
+            || _binder.ResolveName(identifier) is not { Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax list } }] })
+        {
+            return null;
+        }
+
+        if (ResourceElementTypeAnalyzer.IsResource(array.Name))
+        {
+            return array.Dimensions.Length == 1 && list.Elements.All(e => e.Node is null or ExpressionSyntax and not InitializerListExpressionSyntax && (e.Node is not ExpressionSyntax value || TypeOf(value) is { IsArray: false }))
+                ? list.Elements.Count(e => e.Node is not null)
+                : null;
+        }
+
+        if (Flatten(array with { Dimensions = array.Dimensions.RemoveAt(0) }) is not { } element
             || element.Sum(p => p.Count) is not (> 0 and var size)
             || ComponentsOf(list) is not (> 0 and var written))
         {
@@ -384,6 +399,9 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
     private bool IsKnown(string name)
         => compilation.TypeSystem.TryDescribeNumeric(name, out _) || IsPlainStruct(name) || ResourceElementTypeAnalyzer.IsResource(name);
 
+    private static HashSet<string> FindEnumNames(AnalyzedProgram program)
+        => [.. program.Tree.Root.Declarations.OfType<EnumDeclarationSyntax>().Select(e => e.Name).OfType<string>()];
+
     private bool IsPlainStruct(string name) => _binder.IsStructType(name) && !_binder.IsTemplateStruct(name);
 
     /// <summary>型の中身を、スカラーの型の名前と続く数の並びにする。</summary>
@@ -424,6 +442,12 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
                 Add(parts, $"{type.Name}<{argument}>", 1);
             }
 
+            return true;
+        }
+
+        if (type.Name.Length > 0 && EnumNames.GetValue(program, FindEnumNames).Contains(type.Name))
+        {
+            Add(parts, type.Name, repeat);
             return true;
         }
 
@@ -472,9 +496,29 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
             return false;
         }
 
-        return structure.Fields.Where(f => !f.HasModifier("static")).All(field =>
-            AlwaysExists(field, structure)
-            && field.Variables.All(v => Append(Declared(field.Type.Name, v.AllArrayRanks), parts, depth + 1, objects, ArgumentOf(field.Type))));
+        foreach (DeclarationSyntax member in structure.Members)
+        {
+            switch (member)
+            {
+                case VariableDeclarationSyntax field when !field.HasModifier("static"):
+                    if (!AlwaysExists(field, structure) || !field.Variables.All(v => Append(Declared(field.Type.Name, v.AllArrayRanks), parts, depth + 1, objects, ArgumentOf(field.Type))))
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                // 名前のないビットフィールド (int : 4;) にも、初期化子の値が 1 つ必要になる。
+                case IncompleteDeclarationSyntax { Tokens: [.., { Kind: ShaderSyntaxKind.IdentifierToken } type, { Kind: ShaderSyntaxKind.ColonToken }, { Kind: ShaderSyntaxKind.NumericLiteralToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] }:
+                    Add(parts, Normalize(type.Text), 1);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return true;
     }
 
     private static string? ArgumentOf(TypeSyntax type)

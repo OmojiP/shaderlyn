@@ -78,7 +78,7 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
   (`/Engine/Generated/ShaderAutogen/AutogenShaderHeaders.ush`) は、そのフォルダーがあれば読み込み、エンジンと同じく `GBUFFER_REFACTOR=1` を定義します。
   エディタで一度プロジェクトを開くと作られます。存在しない場合は、`GBUFFER_REFACTOR=0` の分岐を解析します
 - マテリアルのシェーダーには、エンジンと同じく `IS_MATERIAL_SHADER=1` を定義します
-- シェーダーコンパイラのマクロは、PC の Direct3D 12 を想定して `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` を定義します。
+- シェーダーコンパイラのマクロは、[シェーダープラットフォーム](#シェーダープラットフォーム)に合わせて定義します。既定の Direct3D 12 では `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` です。
   ほかのプラットフォームに合わせるときは `defines` で上書きしてください
 - **言語のバージョンは、エンジンの設定に合わせてシェーダーごとに決めます。** エンジンはプラットフォームの設定
   (`Engine/Config/<プラットフォーム>/DataDrivenPlatformInfo.ini` の `EnablesHLSL2021ByDefault`) で決めており、
@@ -96,7 +96,7 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
 - `#pragma once` を扱います。エンジンのヘッダは、インクルードガードではなく `#pragma once` で二重の取り込みを防いでいます
 - エンジンは、シェーダーごとにエントリポイントの名前をマクロとして定義します。`#ifdef LightGridInjectionCS` のように
   エントリポイントの名前で分けたコードは、そのエントリポイントの単位で解析します (レイトレーシングのヒットグループを除く)。
-- エンジンの C++ がコンパイルのときに定義するマクロのうち、PC の Direct3D で値の決まる `HAS_INVERTED_Z_BUFFER=1` は既定で定義します。
+- エンジンの C++ がコンパイルのときに定義するマクロのうち、PC で値の決まる `HAS_INVERTED_Z_BUFFER=1` は既定で定義します。
   値を C++ から求められないもの（`UE_LWC_RENDER_TILE_SIZE_*`、作業色空間の行列 `WORKING_COLOR_SPACE_*` など）と、
   パーミュテーションの `DIM_*` は定義しません。使用している場合は `defines` / `symbols:` に書いてください。
   C++ から生成されるファイルがあれば、これらの名前は値を特定できない状態でも「宣言されている」ものとして扱います (CF0310 にしません)
@@ -104,7 +104,7 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
   そのままでは分かりません。マテリアルのシェーダー（`BasePassPixelShader.usf` など）では、これらを使用する行が構文エラー (CF0001) になります。
   C++ から生成されるファイルを作れば、その `Material.ush` が定義します ([下記](#c-から生成されるファイルを作る))
 
-> 既定のマクロは、PC の Direct3D 12 を想定した値です。プロジェクトのプラットフォームやエンジンのバージョンと合わないところがあれば、
+> 既定のマクロは、シェーダープラットフォームごとの、PC を想定した値です。プロジェクトのプラットフォームやエンジンのバージョンと合わないところがあれば、
 > `defines` で上書きしてください。仮想パスは `virtual-paths` で追加できます。`--env` で、適用中の割り当てとマクロを確認できます。
 
 ## C++ から生成されるファイルを作る
@@ -142,7 +142,7 @@ unreal:
   シェーダーのクラスもそれを見てコンパイルするかを決めます (`Substrate::IsSubstrateEnabled()` など)。
   値は C++ に書いた既定値 (`TAutoConsoleVariable` の宣言) を、エンジンとプロジェクトの ini (`DefaultEngine.ini` の `[/Script/Engine.RendererSettings]` など) が上書きします。
   プロジェクトの設定を変更した場合は再生成してください
-- プラットフォームを問う関数 (`IsMobilePlatform`、`FDataDrivenShaderPlatformInfo::GetSupportsPrimitiveShaders` など) には、PC の Direct3D 12 (SM6) として答えます。
+- プラットフォームを問う関数 (`IsMobilePlatform`、`FDataDrivenShaderPlatformInfo::GetSupportsPrimitiveShaders` など) には、設定した[シェーダープラットフォーム](#シェーダープラットフォーム)として答えます。
   どのパーミュテーションでもコンパイルされないクラスだけが登録したファイルは解析せず、UE0003 で伝えます
 - **マテリアルのシェーダーも、宣言を検査します。** エンジンは `Material.ush` を、マテリアルごとに `MaterialTemplate.ush` の穴 (`%{num_material_texcoords}` など) を埋めて作ります。
   Shaderlyn は、どのマテリアルでもない代わりを作ります。数を表す穴は `0`、値を返す関数は `0` を返すもの、
@@ -193,9 +193,37 @@ unreal:
 UE 5.5 のエンジンのシェーダー (`Engine/Shaders` の `.usf` 522 個) では、宣言の検査を行えるものが 8 個から 460 個に増えます。
 522 個の解析にかかる時間は、8 コアの PC で約 4 分です。
 
+## シェーダープラットフォーム
+
+既定では、PC の Direct3D 12 (`PCD3D_SM6`) でコンパイルした場合の誤りを報告します。
+PC の Vulkan 向けのシェーダーは、設定ファイルで `VULKAN_SM6` を指定して解析します。
+
+```yaml
+environment: unreal
+unreal:
+  shader-platform: VULKAN_SM6
+```
+
+指定したシェーダープラットフォームで、次の内容が決まります。
+
+- 定義するマクロ (`COMPILER_VULKAN`・`VULKAN_PROFILE_SM6` など) と、エンジンの `DataDrivenPlatformInfo.ini` から参照する設定
+- `--unreal-generate` で C++ を解析するときの、プラットフォームを問う関数の答え。変更した場合は再生成してください。
+  生成したときと異なる場合は、解析を始めるときに知らせます
+- 報告する誤り
+
+どちらも DXC でコンパイルしますが、Vulkan 向けでは SPIR-V を出力するため、結果が異なる場合があります。
+1,824 個の同じシェーダーを UE 5.5.4 でそれぞれのプラットフォーム向けにコンパイルした結果では、Direct3D 12 だけで失敗したものが 83 個、Vulkan だけで失敗したものが 227 個でした。
+
+- Direct3D 12 だけでエラーになるもの: DXIL の検証の誤り (メッシュシェーダーの出力の大きさ、ルートシグネチャ、レジスタの重複など) と、`vk::` の名前空間、エンジンが異常終了するリソースの配列です。
+  `VULKAN_SM6` では報告しません。異常終了する書き方は、`PCD3D_SM6` の場合に [UE0006](../../rules/UE0006.md) で報告します
+- Vulkan だけでエラーになるもの: `ResourceDescriptorHeap`・`EvaluateAttributeAtSample`・`WaveMatch` など、SPIR-V に変換できない書き方です。
+  `VULKAN_SM6` の場合に [UE0005](../../rules/UE0005.md) で報告します
+
+両方のプラットフォームに向けたシェーダーは、設定ファイルを 2 つ用意し、`--config` で切り替えて解析してください。
+
 ## エンジンのコンパイル結果との比較
 
-UE 5.5.4 の `ShaderCompileWorker` で、PC の Direct3D 12 (`PCD3D_SM6`) と Direct3D 11 (`PCD3D_SM5`) 向けにコンパイルした結果と比較しています。
+UE 5.5.4 の `ShaderCompileWorker` で、PC の Direct3D 12 (`PCD3D_SM6`)・Direct3D 11 (`PCD3D_SM5`)・Vulkan (`VULKAN_SM6`) 向けにコンパイルした結果と比較しています。
 比較の方法と結果は [tools/oracles/README.md](../../../tools/oracles/README.md) にあります。
 
 エンジンに付属する DXC は、公開されている DXC と次の点が違います。Shaderlyn はこの違いに合わせて検査します。
@@ -208,25 +236,6 @@ UE 5.5.4 の `ShaderCompileWorker` で、PC の Direct3D 12 (`PCD3D_SM6`) と Di
 | `Buffer` の要素の、16 バイト以下の構造体と行列 | 使用できます ([HL0403](../../rules/HL0403.md)) |
 
 使用できない書き方は、確認した 5.5 だけで報告します。使用できる書き方は、ほかのバージョンでも報告しません。
-
-### Vulkan (SM6) との違い
-
-Shaderlyn は、PC の Direct3D 12 でコンパイルした場合の誤りを報告します。Vulkan 向けのコンパイルでも同じ DXC を使用しますが、SPIR-V を出力するため、結果が異なる場合があります。
-1,824 個の同じシェーダーを UE 5.5.4 でそれぞれの向けにコンパイルした結果では、Direct3D 12 だけで失敗したものが 73 個、Vulkan だけで失敗したものが 218 個でした。
-
-Direct3D 12 だけでエラーになるもの (Vulkan 向けでは成功しても、Shaderlyn は多くを報告します):
-
-- DXIL の検証の誤り (シェーダーモデル 6.7 以降の `RWTexture2DMS`、メッシュシェーダーの出力の大きさと `SetMeshOutputCounts` の呼び出し方など)
-- 回数の決まらないループの `[unroll]`、レジスタの重複、テクスチャのオフセットの範囲、ジオメトリシェーダーの入力の配列の大きさ
-- `vk::` の名前空間と `printf`
-
-Vulkan だけでエラーになるもの (Shaderlyn は報告しません):
-
-- `ResourceDescriptorHeap`・`SamplerDescriptorHeap`
-- `EvaluateAttributeCentroid`・`EvaluateAttributeAtSample`・`GetRenderTargetSampleCount`・`WaveMatch`・`QuadAny`・`WaveMultiPrefix…`・`dot2add`・`AddUint64` などの組み込み関数
-- 状態を受け取る `Load` (`ByteAddressBuffer`・`StructuredBuffer`) と、`GatherCmpGreen`・`GatherCmpBlue`・`GatherCmpAlpha`・`GatherRaw`・`SampleCmpBias`・`SampleCmpGrad`・`WriteSamplerFeedback`、バッファの 64 ビットと浮動小数のアトミック操作のメソッド
-- `groupshared` の変数そのものではない値 (変数のフィールドなど) を渡した `DispatchMesh`、リソースと値の両方を持つ構造体の、関数の外の変数、`Sample` などに渡した定数でないオフセット
-- SPIR-V の検証の誤り
 
 ### Direct3D 11 (SM5)
 
@@ -243,4 +252,4 @@ SM5 (`hlsl: compiler: fxc`) では、FXC の誤りを報告します。エンジ
 - マテリアルのノードが生成するコードと、有効にしていないパーミュテーションだけで起きる誤り
 - 不透明でないブレンドモードや、既定と違うシェーディングモデル・ドメインのマテリアルだけで起きる誤り。`defines` か `symbols` で切り替えると検査します ([解析時の前提](#解析時の前提))
 - C++ から値を求められないマクロ (構造体の大きさから決まるもの、値が途中で変わる変数から決まるものなど) の値で決まる誤り
-- Vulkan・Metal・コンソール機のコンパイラだけの誤り
+- Metal・コンソール機・モバイルのコンパイラだけの誤り

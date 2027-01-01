@@ -845,6 +845,7 @@ public static class Program
         }
 
         string fullOutput = Path.GetFullPath(outputDirectory);
+        string shaderPlatform = SemanticsSetup.CreateUnreal(settings).ShaderPlatform;
         Unreal.UnrealUniformBufferGeneration generation;
         string? materialTemplate;
 
@@ -853,17 +854,18 @@ public static class Program
             generation = Unreal.UnrealUniformBufferGenerator.Generate(
                 roots,
                 fullOutput,
-                Unreal.UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, Unreal.UnrealShaderLanguageVersions.DefaultShaderPlatform),
+                Unreal.UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, shaderPlatform),
                 Unreal.UnrealConsoleVariables.ReadOverrides(engine, configuration.UnrealProjectDirectory),
 
                 // 解析で解決できない頂点ファクトリ (仮想パスを割り当てていないプラグインのもの) は、構成を切り替えるシンボルに入れない。
-                ShaderFileResolver(settings));
+                ShaderFileResolver(settings),
+                shaderPlatform);
 
             // マテリアルのシェーダーが取り込む Material.ush / VertexFactory.ush の代わり。
             materialTemplate = Unreal.UnrealMaterialGenerator.Write(fullOutput, engine);
 
             // 生成した後に ini や C++ を変えたら、解析を始めるときに伝える (ReportStaleUnrealGenerationAsync)。
-            Unreal.UnrealGenerationStamp.Write(fullOutput, engine, configuration.UnrealProjectDirectory, roots);
+            Unreal.UnrealGenerationStamp.Write(fullOutput, engine, configuration.UnrealProjectDirectory, roots, shaderPlatform);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -1105,16 +1107,16 @@ public static class Program
     /// </remarks>
     private static async Task ReportStaleUnrealGenerationAsync(ImmutableArray<AnalysisSetting> groups, TextWriter errorOutput)
     {
-        IEnumerable<string> directories = groups
+        IEnumerable<(string Directory, string ShaderPlatform)> directories = groups
             .Where(g => !g.Files.IsEmpty && g.Settings.Environment == Unreal.UnrealOptions.EnvironmentName)
-            .Select(g => g.Settings.Configuration.UnrealGeneratedDirectory)
-            .OfType<string>()
-            .Select(Path.GetFullPath)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .Select(g => SemanticsSetup.CreateUnreal(g.Settings))
+            .Where(u => u.GeneratedDirectory is not null)
+            .Select(u => (Path.GetFullPath(u.GeneratedDirectory!), u.ShaderPlatform))
+            .DistinctBy(p => (p.Item1.ToUpperInvariant(), p.ShaderPlatform));
 
-        foreach (string directory in directories)
+        foreach ((string directory, string shaderPlatform) in directories)
         {
-            if (Unreal.UnrealGenerationStamp.Check(directory)?.Describe() is { } message)
+            if (Unreal.UnrealGenerationStamp.Check(directory, shaderPlatform)?.Describe() is { } message)
             {
                 await errorOutput.WriteLineAsync(message).ConfigureAwait(false);
             }

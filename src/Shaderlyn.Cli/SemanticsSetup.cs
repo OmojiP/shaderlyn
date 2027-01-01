@@ -208,7 +208,8 @@ internal static class SemanticsSetup
             ProjectDirectory = configuration.UnrealProjectDirectory,
             GeneratedDirectory = configuration.UnrealGeneratedDirectory,
             VirtualPaths = configuration.UnrealVirtualPaths,
-            Compiler = configuration.HlslCompiler == "fxc" ? HlslCompiler.Fxc : HlslCompiler.Dxc,
+            ShaderPlatform = configuration.UnrealShaderPlatform ?? UnrealShaderLanguageVersions.DefaultShaderPlatform,
+            Compiler = configuration.HlslCompiler == "fxc" && configuration.UnrealShaderPlatform != UnrealShaderLanguageVersions.VulkanShaderPlatform ? HlslCompiler.Fxc : HlslCompiler.Dxc,
             LanguageVersion = (HlslLanguageVersion)(configuration.HlslVersion ?? 2018),
 
             // バージョンを書いていなければ、エンジンの設定に合わせてシェーダーごとに決める (UE 5.5 の PC は、グローバルシェーダーが 2021)。

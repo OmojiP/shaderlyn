@@ -24,7 +24,13 @@ public static class UnrealGenerationStamp
     /// <param name="engineDirectory">エンジンのフォルダー。</param>
     /// <param name="projectDirectory">プロジェクトのフォルダー。無ければ <see langword="null"/>。</param>
     /// <param name="sourceRoots">C++ を探したフォルダー。</param>
-    public static void Write(string outputDirectory, string engineDirectory, string? projectDirectory, IEnumerable<string> sourceRoots)
+    /// <param name="shaderPlatform">C++ を評価したシェーダープラットフォーム。</param>
+    public static void Write(
+        string outputDirectory,
+        string engineDirectory,
+        string? projectDirectory,
+        IEnumerable<string> sourceRoots,
+        string shaderPlatform = UnrealShaderLanguageVersions.DefaultShaderPlatform)
     {
         ArgumentNullException.ThrowIfNull(outputDirectory);
         ArgumentNullException.ThrowIfNull(engineDirectory);
@@ -33,6 +39,7 @@ public static class UnrealGenerationStamp
         StringBuilder builder = new();
         builder.AppendLine("# Shaderlyn が --unreal-generate のときに読み込んだ ini と C++ の記録。解析を始めるときに、生成した後に変わったかを確認する。");
         builder.Append("version\t").AppendLine(FormatVersion);
+        builder.Append("platform\t").AppendLine(shaderPlatform);
 
         foreach (string ini in IniFiles(engineDirectory, projectDirectory))
         {
@@ -54,10 +61,39 @@ public static class UnrealGenerationStamp
         File.WriteAllText(Path.Combine(outputDirectory, FileName), builder.ToString());
     }
 
+    /// <summary>C++ を評価したシェーダープラットフォームを読む。</summary>
+    /// <param name="generatedDirectory">生成物のフォルダー。</param>
+    /// <returns>シェーダープラットフォーム。記録が無ければ <c>PCD3D_SM6</c>。</returns>
+    public static string ReadShaderPlatform(string generatedDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(generatedDirectory);
+
+        try
+        {
+            string path = Path.Combine(generatedDirectory, FileName);
+
+            // platform は ini より前に書く。C++ の一覧は数万行あるので読まない。
+            foreach (string line in File.Exists(path) ? File.ReadLines(path).Take(4) : [])
+            {
+                if (line.Split('\t') is ["platform", var platform])
+                {
+                    return platform;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // 読めない記録は、記録が無いものとして扱う。
+        }
+
+        return UnrealShaderLanguageVersions.DefaultShaderPlatform;
+    }
+
     /// <summary>生成した後に ini と C++ が変わったかを確認する。</summary>
     /// <param name="generatedDirectory">生成物のフォルダー (設定の <c>unreal: generated</c>)。</param>
+    /// <param name="shaderPlatform">解析するシェーダープラットフォーム。生成したときと違えば、生成し直すように伝える。</param>
     /// <returns>確かめた結果。生成物のフォルダーが無ければ <see langword="null"/>。</returns>
-    public static UnrealGenerationStaleness? Check(string generatedDirectory)
+    public static UnrealGenerationStaleness? Check(string generatedDirectory, string shaderPlatform = UnrealShaderLanguageVersions.DefaultShaderPlatform)
     {
         ArgumentNullException.ThrowIfNull(generatedDirectory);
 
@@ -82,6 +118,8 @@ public static class UnrealGenerationStamp
         {
             return new UnrealGenerationStaleness { HasRecord = false };
         }
+
+        string generatedPlatform = ReadShaderPlatform(generatedDirectory);
 
         List<string> changedIni = [];
         List<string> roots = [];
@@ -138,6 +176,7 @@ public static class UnrealGenerationStamp
         return new UnrealGenerationStaleness
         {
             HasRecord = true,
+            OtherShaderPlatform = generatedPlatform == shaderPlatform ? null : (generatedPlatform, shaderPlatform),
             ChangedIniFiles = [.. changedIni],
             ChangedSourceFiles = changed,
             AddedSourceFiles = added,
@@ -204,6 +243,9 @@ public sealed class UnrealGenerationStaleness
     /// <summary>記録があったか。この版より前の Shaderlyn で生成したものには無い。</summary>
     public required bool HasRecord { get; init; }
 
+    /// <summary>生成したときと解析するときのシェーダープラットフォーム。同じなら <see langword="null"/>。</summary>
+    public (string Generated, string Analyzed)? OtherShaderPlatform { get; init; }
+
     /// <summary>中身が変わった ini (消えたものと、新しくできたものも含む)。</summary>
     public ImmutableArray<string> ChangedIniFiles { get; init; } = [];
 
@@ -217,7 +259,7 @@ public sealed class UnrealGenerationStaleness
     public int RemovedSourceFiles { get; init; }
 
     /// <summary>生成し直したほうがよいか。記録が無いときも <see langword="true"/>。</summary>
-    public bool IsStale => !HasRecord || !ChangedIniFiles.IsEmpty || ChangedSourceFiles + AddedSourceFiles + RemovedSourceFiles > 0;
+    public bool IsStale => !HasRecord || OtherShaderPlatform is not null || !ChangedIniFiles.IsEmpty || ChangedSourceFiles + AddedSourceFiles + RemovedSourceFiles > 0;
 
     /// <summary>利用者に伝える文。生成し直さなくてよければ <see langword="null"/>。</summary>
     /// <returns>文。</returns>
@@ -237,6 +279,11 @@ public sealed class UnrealGenerationStaleness
         }
 
         List<string> reasons = [];
+
+        if (OtherShaderPlatform is { } platforms)
+        {
+            reasons.Add($"シェーダープラットフォームが変更されました ({platforms.Generated} → {platforms.Analyzed})");
+        }
 
         if (!ChangedIniFiles.IsEmpty)
         {

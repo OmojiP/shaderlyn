@@ -68,7 +68,16 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         {
             string type = shape.BaseName + (shape.Columns > 1 ? shape.Columns.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
             bool isDouble = shape.BaseName is "double" or "float64_t";
-            ValueRule? dxc = isPatchConstant && isOutput ? null : RuleOf(element.Name, isOutput, HlslCompilerSet.Dxc);
+            ValueRule? dxc = isPatchConstant && isOutput ? null : _emitsSpirv ? SpirvRuleOf(element.Name, isOutput, shape) : RuleOf(element.Name, isOutput, HlslCompilerSet.Dxc);
+
+            if (_emitsSpirv && (isDouble || shape.BaseName is "int64_t" or "uint64_t"))
+            {
+                return dxc is { } allowedType
+                    ? allowedType.IsCheckedWhenUsed && !IsRead(function, element) ? null : Mismatch(allowedType, HlslCompilerSet.Dxc)
+                    : isDouble && stage == HlslShaderStage.Pixel && !isOutput && !element.Interpolation.Any(t => t.Text == "nointerpolation") && IsRead(function, element)
+                        ? (HlslRuleDescriptors.InvalidEntryPointSignature, HlslCompilerSet.Dxc, $"ピクセルシェーダーの {type} の入力 '{element.Variable.Text}' には nointerpolation を付けてください。")
+                        : null;
+            }
 
             if (isDouble || shape.BaseName is "int64_t" or "uint64_t")
             {
@@ -95,7 +104,10 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             // 使用するコンパイラがどちらも受け付ける型を勧める。
             return rejecting == HlslCompilerSet.None || (dxc ?? fxc) is not { } expected
                 ? null
-                : (HlslRuleDescriptors.SystemValueSemanticNotAllowed, rejecting, $"'{element.Semantic.Name}' は {type} の値に付けられません。{NameOf(element.Name, expected)} の値に付けてください");
+                : Mismatch(expected, rejecting);
+
+            (DiagnosticDescriptor, HlslCompilerSet, string) Mismatch(ValueRule expected, HlslCompilerSet by)
+                => (HlslRuleDescriptors.SystemValueSemanticNotAllowed, by, $"'{element.Semantic.Name}' は {type} の値に付けられません。{NameOf(element.Name, expected)} の値に付けてください");
 
             bool Rejects(ValueRule? rule)
                 => rule is { } allowed
@@ -113,6 +125,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             return semantic switch
             {
                 "SV_ISFRONTFACE" => "bool",
+                "SV_BARYCENTRICS" => "float3",
                 "SV_DISPATCHTHREADID" or "SV_GROUPID" or "SV_GROUPTHREADID" => "uint3",
                 _ when rule.Minimum == rule.Maximum => rule.Minimum == 1 ? name : name + rule.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 _ => $"{name}・{name}2〜{name}{rule.Maximum}",
@@ -176,6 +189,65 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 "SV_CULLPRIMITIVE" when stage == HlslShaderStage.Mesh && isOutput && isDxc => new(ValueBase.Bool, 1, 1),
                 _ => null,
             };
+        }
+
+        /// <summary>SPIR-V に変換する場合に、システム値に受け付ける型。型を検査しない場合は <see langword="null"/>。</summary>
+        /// <remarks>規則は、Unreal Engine 5.5 の Vulkan (SM6) で、システム値・ステージ・型の組をコンパイルした結果に基づく。使用しない入力は検査されない。</remarks>
+        private ValueRule? SpirvRuleOf(string name, bool isOutput, ShaderNumericShape shape)
+        {
+            bool isInput = !isOutput;
+            bool isPixel = stage == HlslShaderStage.Pixel;
+            bool isThreaded = stage is HlslShaderStage.Compute or HlslShaderStage.Mesh or HlslShaderStage.Amplification;
+            const ValueBase index = ValueBase.Integer | ValueBase.Bool | ValueBase.Minimum;
+            const ValueBase anyFloat = ValueBase.Float | ValueBase.Minimum;
+
+            switch (name)
+            {
+                case "SV_VERTEXID" or "SV_INSTANCEID" when stage == HlslShaderStage.Vertex && isInput:
+                case "SV_VIEWID" when isInput && !isThreaded:
+                case "SV_SAMPLEINDEX" or "SV_RENDERTARGETARRAYINDEX" or "SV_VIEWPORTARRAYINDEX" or "SV_SHADINGRATE" when isPixel && isInput:
+                case "SV_PRIMITIVEID" when isInput && stage is HlslShaderStage.Pixel or HlslShaderStage.Geometry:
+                case "SV_GSINSTANCEID" when isInput && stage == HlslShaderStage.Geometry:
+                    return new(index, 1, 1, true);
+
+                case "SV_PRIMITIVEID" or "SV_RENDERTARGETARRAYINDEX" or "SV_VIEWPORTARRAYINDEX" when isOutput && stage == HlslShaderStage.Geometry:
+                    return new(index, 1, 1);
+
+                case "SV_RENDERTARGETARRAYINDEX" or "SV_VIEWPORTARRAYINDEX" or "SV_SHADINGRATE" when isOutput && stage == HlslShaderStage.Vertex:
+                case "SV_STENCILREF" when isPixel && isOutput:
+                    return new(ValueBase.Integer | ValueBase.Minimum, 1, 1);
+
+                case "SV_DISPATCHTHREADID" or "SV_GROUPID" or "SV_GROUPTHREADID" when isInput && isThreaded:
+                    return new(shape.Columns == 1 ? index : ValueBase.Integer | ValueBase.Minimum, 1, 4, true);
+
+                // スカラーの入力は、x 成分として受け付ける。
+                case "SV_POSITION" when isPixel && isInput:
+                    return new(anyFloat, shape.Columns == 1 ? 1 : 4, 4, true);
+
+                case "SV_POSITION" when isOutput && !isPixel:
+                    return new(ValueBase.Float, 4, 4);
+
+                case "SV_CLIPDISTANCE" or "SV_CULLDISTANCE" when !(isPixel && isOutput) && !(stage == HlslShaderStage.Vertex && isInput):
+                    return new(ValueBase.Float, 1, 4);
+
+                case "SV_DEPTH" or "SV_DEPTHGREATEREQUAL" or "SV_DEPTHLESSEQUAL" when isPixel && isOutput:
+                    return new(anyFloat, 1, 1);
+
+                case "SV_COVERAGE" when isPixel:
+                    return isOutput ? new(ValueBase.UInt | ValueBase.Minimum, 1, 1) : new(ValueBase.UInt | ValueBase.Bool | ValueBase.Minimum, 1, 1, true);
+
+                case "SV_INNERCOVERAGE" when isPixel && isInput:
+                    return new(ValueBase.UInt, 1, 1, true);
+
+                case "SV_ISFRONTFACE" when isPixel && isInput:
+                    return new(ValueBase.Bool, 1, 1, true);
+
+                case "SV_BARYCENTRICS" when isPixel && isInput && shape is not { BaseName: "bool", Columns: 1 }:
+                    return new(anyFloat, 2, 4, true);
+
+                default:
+                    return null;
+            }
         }
 
         private static ValueBase? BaseOf(string name) => name switch

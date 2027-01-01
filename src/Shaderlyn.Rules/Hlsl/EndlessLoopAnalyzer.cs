@@ -16,6 +16,9 @@ internal sealed class EndlessLoopAnalyzer : HlslNodeAnalyzer
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.EndlessLoop;
 
     /// <inheritdoc/>
+    protected override bool IsDxilOnly => true;
+
+    /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         if (HlslLoop.Create(node) is not { } loop

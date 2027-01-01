@@ -238,7 +238,7 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
                 break;
 
             case ParameterSyntax parameter when parameter.ModifierTokens.Any(m => m.Text is "point" or "line" or "triangle" or "lineadj" or "triangleadj"):
-                scope.Report(declaration, at, HlslCompilerSet.Both, "ジオメトリシェーダーの入力の配列の大きさは省略できません");
+                scope.Report(declaration, at, scope.Compilation.EmitsSpirv() ? HlslCompilerSet.None : HlslCompilerSet.Both, "ジオメトリシェーダーの入力の配列の大きさは省略できません");
                 break;
 
             case ParameterSyntax { Type.Name: { } type } parameter

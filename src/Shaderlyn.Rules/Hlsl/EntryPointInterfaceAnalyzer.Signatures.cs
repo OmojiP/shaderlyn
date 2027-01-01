@@ -44,10 +44,15 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                     {
                         ReportElement(function, element, SymbolCondition.Always, HlslCompilerSet.Both, $"'{name}' というシステム値は存在しません。");
                     }
-                    else if (element.Index > 0 && SingleSystemValues.Contains(element.Name))
+                    else if (!_emitsSpirv && element.Index > 0 && SingleSystemValues.Contains(element.Name))
                     {
                         ReportElement(function, element, SymbolCondition.Always, HlslCompilerSet.Both, $"このシステム値の番号は 0 だけです ('{name}' を指定しています)。");
                     }
+                }
+
+                if (_emitsSpirv)
+                {
+                    continue;
                 }
 
                 string direction = isOutput ? "出力" : "入力";

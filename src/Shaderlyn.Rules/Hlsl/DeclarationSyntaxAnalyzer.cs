@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
@@ -105,6 +106,19 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
                         compilation,
                         program,
                         declaration,
+                        [.. declaration.Variables.Select(v => (v.Name, v.Semantics, (IReadOnlyCollection<string>)[v.Name]))],
+                        GetOrAdd(registers, program.BlockKey, static () => new(StringComparer.OrdinalIgnoreCase)),
+                        () => GetOrAdd(used, program.BlockKey, () => CollectUsedNames(compilation, program)),
+                        reported);
+                    break;
+
+                case ConstantBufferDeclarationSyntax buffer when !compilation.IsSlang:
+                    AnalyzeRegisters(
+                        context,
+                        compilation,
+                        program,
+                        buffer,
+                        [(buffer.Name, buffer.Semantics, [.. buffer.Fields.SelectMany(f => f.Variables).Select(v => v.Name)])],
                         GetOrAdd(registers, program.BlockKey, static () => new(StringComparer.OrdinalIgnoreCase)),
                         () => GetOrAdd(used, program.BlockKey, () => CollectUsedNames(compilation, program)),
                         reported);
@@ -496,19 +510,24 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
         AnalyzedProgram program,
-        VariableDeclarationSyntax declaration,
+        DeclarationSyntax declaration,
+        ImmutableArray<(string Name, ImmutableArray<SemanticSyntax> Semantics, IReadOnlyCollection<string> Members)> resources,
         Dictionary<string, List<RegisterOwner>> registers,
         Func<ImmutableArray<HashSet<string>>> usedNames,
         ReportedLocations reported)
     {
         SymbolCondition? present = null;
 
-        foreach (VariableDeclaratorSyntax variable in declaration.Variables)
+        // DXC は、関数の外の数値の変数に指定したレジスタの重なりを受け付ける。
+        bool ignoresConstants = program.Tree.Language is HlslLanguageOptions && !compilation.IsSlang && HlslCompilerSets.Of(program.Tree.Hlsl()) == HlslCompilerSet.Dxc;
+
+        foreach ((string resource, ImmutableArray<SemanticSyntax> semantics, IReadOnlyCollection<string> members) in resources)
         {
-            foreach (SemanticSyntax annotation in variable.Semantics)
+            foreach (SemanticSyntax annotation in semantics)
             {
                 if (!string.Equals(annotation.Name, RegisterAnnotation, StringComparison.OrdinalIgnoreCase)
-                    || DescribeRegister(annotation) is not { } register)
+                    || DescribeRegister(annotation) is not { } register
+                    || (ignoresConstants && register[0] is 'c' or 'C'))
                 {
                     continue;
                 }
@@ -526,16 +545,16 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
                 // 同時に存在しうる、別の名前の宣言だけを衝突とみなす。
                 SymbolCondition here = present.Value;
                 int conflictIndex = owners.FindIndex(owner =>
-                    !string.Equals(owner.Name, variable.Name, StringComparison.Ordinal)
+                    !string.Equals(owner.Name, resource, StringComparison.Ordinal)
                     && !owner.Condition.IsUnknown
                     && !here.IsUnknown
                     && compilation.GetConditionMap().IsPossible(owner.Condition.And(here))
-                    && usedNames().Any(names => names.Contains(owner.Name) && names.Contains(variable.Name)));
+                    && usedNames().Any(names => owner.Members.Any(names.Contains) && members.Any(names.Contains)));
                 RegisterOwner? conflict = conflictIndex >= 0 ? owners[conflictIndex] : null;
 
-                owners.Add(new RegisterOwner(variable.Name, here));
+                owners.Add(new RegisterOwner(resource, here, members));
 
-                if (conflict is not { } found
+                if (conflict is not { } found || compilation.EmitsSpirv()
                     || annotation.GetLocation() is not { } location
                     || !reported.Add(location))
                 {
@@ -549,9 +568,10 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>レジスタを使っている宣言 1 つ。</summary>
-    /// <param name="Name">変数の名前。</param>
+    /// <param name="Name">変数か定数バッファーの名前。</param>
     /// <param name="Condition">宣言が存在する構成。</param>
-    private readonly record struct RegisterOwner(string Name, SymbolCondition Condition);
+    /// <param name="Members">どれかを参照すると、宣言を使用する名前。</param>
+    private readonly record struct RegisterOwner(string Name, SymbolCondition Condition, IReadOnlyCollection<string> Members);
 
     /// <summary>コードブロックのコードが参照する名前を、エントリポイントごとに集める。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>

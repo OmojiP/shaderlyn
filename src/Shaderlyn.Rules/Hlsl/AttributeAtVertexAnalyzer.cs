@@ -28,6 +28,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
 
     private const string ConstantValue = "定数を渡しています";
     private const string SelectedValue = "条件によって異なる値を渡しています";
+    private const string ComputedValue = "計算した値を渡しています";
 
     /// <summary>位置を指定して入力を補間する組み込み関数。</summary>
     internal static readonly ImmutableHashSet<string> Evaluations = ["EvaluateAttributeCentroid", "EvaluateAttributeAtSample", "EvaluateAttributeSnapped"];
@@ -74,7 +75,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                     frame = frame with { CallSites = sites };
                 }
 
-                foreach (BlockStatementSyntax body in compilation.IsSlang ? [] : reached.Select(f => f.Body).OfType<BlockStatementSyntax>())
+                foreach (BlockStatementSyntax body in compilation.IsSlang || compilation.EmitsSpirv() ? [] : reached.Select(f => f.Body).OfType<BlockStatementSyntax>())
                 {
                     foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
                     {
@@ -110,7 +111,9 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                         || call.ArgumentExpressions.FirstOrDefault() is not { } value
                         || !compilation.IsReportable(value)
                         || value.GetLocation() is not { } location
-                        || Problem(binder ??= compilation.GetExpressionTypeBinder(program), program, frame, value, [], compilation.IsSlang, 0) is not { } problem
+                        || (compilation.EmitsSpirv()
+                            ? SpirvProblem(binder ??= compilation.GetExpressionTypeBinder(program), program, value)
+                            : Problem(binder ??= compilation.GetExpressionTypeBinder(program), program, frame, value, [], compilation.IsSlang, 0)) is not { } problem
                         || (problem == ConstantValue && DependsOnParameter(call, entry))
                         || !reported.Add(location))
                     {
@@ -135,6 +138,34 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                .Select(a => a switch { IfStatementSyntax branch => branch.Condition, ConditionalExpressionSyntax conditional => conditional.Condition, _ => null })
                .OfType<ExpressionSyntax>()
                .Any(c => c.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => function.ParameterList.Any(p => p.Name == i.Name)));
+
+    /// <summary>整数と浮動小数の間の型変換か。</summary>
+    private static bool IsNumberConversion(ExpressionTypeBinder binder, CastExpressionSyntax cast)
+        => IsFloat(binder, cast) is { } to && IsFloat(binder, cast.Operand) is { } from && to != from;
+
+    /// <summary>浮動小数の加算か。0 を加えた場合も、計算は取り除かれない。</summary>
+    private static bool IsFloatSum(ExpressionTypeBinder binder, BinaryExpressionSyntax binary)
+        => binary.OperatorToken.Text == "+" && IsFloat(binder, binary) == true;
+
+    /// <summary>ベクトルの成分か行列の行を、関数の外の変数で選んでいるか。</summary>
+    private static bool IsRuntimeComponent(ExpressionTypeBinder binder, ElementAccessExpressionSyntax element, HlslConstantEvaluator constants)
+        => element.Index is { } index && constants.Evaluate(index) is null && IsFloat(binder, element.Target) is not null
+           && index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => binder.ResolveName(i) is
+           {
+               Kind: DeclaredNameKind.Global,
+               Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } }],
+           } && !declaration.HasModifier("static"));
+
+    /// <summary>スカラー・ベクトル・行列の成分が浮動小数か。数値ではない場合は <see langword="null"/>。</summary>
+    private static bool? IsFloat(ExpressionTypeBinder binder, ExpressionSyntax expression)
+        => binder.GetEvaluatorFor(expression).Evaluate(expression) is { } type && binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
+            ? shape.BaseName switch
+            {
+                "float" or "half" or "double" or "float16_t" or "min16float" or "min10float" => true,
+                "int" or "uint" or "int16_t" or "uint16_t" or "min16int" or "min16uint" or "min12int" or "int64_t" or "uint64_t" => false,
+                _ => null,
+            }
+            : null;
 
     /// <summary>呼び出しの結果を使用していないか。DXC は、結果を使用しない呼び出しを検査の前に取り除く。</summary>
     internal static bool IsUnused(InvocationExpressionSyntax call)
@@ -194,7 +225,10 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                 return Next(member.Target, members.Insert(0, member.Name));
 
             case CastExpressionSyntax cast:
-                return Next(cast.Operand, members);
+                return IsNumberConversion(binder, cast) ? ComputedValue : Next(cast.Operand, members);
+
+            case ElementAccessExpressionSyntax element when IsRuntimeComponent(binder, element, constants):
+                return ComputedValue;
 
             case LiteralExpressionSyntax:
                 return ConstantValue;
@@ -203,7 +237,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                 return "計算した値を渡しています";
 
             // 1 倍や 0 の加減算は、DXC が取り除く場合がある。
-            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when !IsNeutral(binary.Left) && !IsNeutral(binary.Right):
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when IsFloatSum(binder, binary) || (!IsNeutral(binary.Left, binary) && !IsNeutral(binary.Right, binary)):
                 return "計算した値を渡しています";
 
             case InvocationExpressionSyntax { TargetName: { } numeric } constructor when !members.IsEmpty && compilation.TypeSystem.TryDescribeNumeric(numeric, out _):
@@ -252,7 +286,8 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                 return null;
         }
 
-        bool IsNeutral(ExpressionSyntax operand) => constants.Evaluate(operand) is { Value: 0 or 1 or -1 };
+        bool IsNeutral(ExpressionSyntax operand, BinaryExpressionSyntax binary)
+            => constants.Evaluate(operand) is { Value: var known } && (known == 0 || (binary.OperatorToken.Text is "*" or "/" && known is 1 or -1));
 
         // 結果がコンパイル時に決まらないことを確認できる、入力か定数バッファの変数とリテラルの比較。
         bool IsRuntimeCondition(ExpressionSyntax condition)
@@ -318,6 +353,57 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
             => first.DescendantTokens().Select(t => t.Text).SequenceEqual(second.DescendantTokens().Select(t => t.Text));
     }
 
+    /// <summary>SPIR-V に変換する場合の、渡した値の問題。</summary>
+    /// <remarks>変数を直接渡す場合に、その変数かメンバーの宣言に付けた <c>nointerpolation</c> だけを確認する。計算した値は受け付ける。</remarks>
+    private static string? SpirvProblem(ExpressionTypeBinder binder, AnalyzedProgram program, ExpressionSyntax value)
+    {
+        List<string> members = [];
+
+        while (value is MemberAccessExpressionSyntax or ParenthesizedExpressionSyntax or ElementAccessExpressionSyntax)
+        {
+            if (value is MemberAccessExpressionSyntax { Name: var member })
+            {
+                members.Insert(0, member);
+            }
+
+            value = value switch
+            {
+                MemberAccessExpressionSyntax access => access.Target,
+                ElementAccessExpressionSyntax element => element.Target,
+                _ => ((ParenthesizedExpressionSyntax)value).Expression,
+            };
+        }
+
+        if (value is not IdentifierExpressionSyntax identifier || binder.ResolveName(identifier).Candidates is not [{ Declarator: { } declarator }])
+        {
+            return null;
+        }
+
+        (TypeSyntax Type, IEnumerable<ShaderSyntaxToken> Modifiers)? declared = declarator switch
+        {
+            ParameterSyntax parameter => (parameter.Type, parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens)),
+            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax variable } => (variable.Type, variable.ModifierTokens.Concat(variable.Type.ModifierTokens)),
+            _ => null,
+        };
+
+        foreach (string member in members)
+        {
+            if (declared is not { } current || program.Structs.Where(s => s.Name == current.Type.Name).ToArray() is not [{ } structure])
+            {
+                break;
+            }
+
+            if (structure.Fields.Where(f => f.Variables.Any(v => v.Name == member)).ToArray() is not [{ } field])
+            {
+                return null;
+            }
+
+            declared = (field.Type, field.ModifierTokens.Concat(field.Type.ModifierTokens));
+        }
+
+        return declared is { } last && !IsNotInterpolated(last.Modifiers) ? $"'{members.LastOrDefault() ?? identifier.Name}' の宣言に nointerpolation がありません" : null;
+    }
+
     /// <summary>補間しない入力の問題。</summary>
     private static string? InterpolationProblem(ShaderCompilation compilation, AnalyzedProgram program, ParameterSyntax parameter, ImmutableArray<string> members)
     {
@@ -378,6 +464,12 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
             case ParenthesizedExpressionSyntax parenthesized when !slang && depth <= 16:
                 return Problem(binder, program, frame, parenthesized.Expression, path, slang, depth + 1);
 
+            case CastExpressionSyntax cast when !slang && IsNumberConversion(binder, cast):
+                return ComputedValue;
+
+            case ElementAccessExpressionSyntax element when !slang && IsRuntimeComponent(binder, element, frame.Constants):
+                return ComputedValue;
+
             case CastExpressionSyntax cast when !slang && depth <= 16:
                 return Problem(binder, program, frame, cast.Operand, path, slang, depth + 1);
 
@@ -388,7 +480,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                 return "計算した値を渡しています";
 
             // 1 倍や 0 の加減算は、DXC が取り除く場合がある。
-            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when !slang && !IsNeutral(binary.Left) && !IsNeutral(binary.Right):
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when !slang && (IsFloatSum(binder, binary) || (!IsNeutral(binary.Left, binary) && !IsNeutral(binary.Right, binary))):
                 return "計算した値を渡しています";
 
             case InvocationExpressionSyntax { TargetName: { } name } call when !slang && depth <= 16:
@@ -400,7 +492,8 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                 break;
         }
 
-        bool IsNeutral(ExpressionSyntax operand) => frame.Constants.Evaluate(operand) is { Value: 0 or 1 or -1 };
+        bool IsNeutral(ExpressionSyntax operand, BinaryExpressionSyntax binary)
+            => frame.Constants.Evaluate(operand) is { Value: var known } && (known == 0 || (binary.OperatorToken.Text is "*" or "/" && known is 1 or -1));
 
         if (depth > 16 || root is not IdentifierExpressionSyntax identifier || binder.ResolveName(identifier).Candidates is not [var candidate])
         {

@@ -18,6 +18,7 @@ internal sealed partial class UnwrittenOutputAnalyzer
     private static void CheckEntryPoint(ShaderSyntaxNode node, Scope scope)
     {
         if (node is not FunctionDeclarationSyntax { Body: { } body } function
+            || scope.Compilation.EmitsSpirv()
             || StageOf(function, scope) is not { } stage
             || body.DescendantNodesAndSelf().Any(n => n is IncompleteStatementSyntax or IncompleteExpressionSyntax))
         {

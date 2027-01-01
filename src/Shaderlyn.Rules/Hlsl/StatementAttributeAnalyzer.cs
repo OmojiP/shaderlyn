@@ -52,6 +52,11 @@ internal sealed class StatementAttributeAnalyzer : HlslNodeAnalyzer
 
             if (isUnroll && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.MinusToken }, { Kind: ShaderSyntaxKind.NumericLiteralToken }])
             {
+                if (scope.Compilation.EmitsSpirv())
+                {
+                    continue;
+                }
+
                 // DXC は、1 回も繰り返さないループを、属性を調べる前に取り除く。
                 bool isRemoved = node is ForStatementSyntax loop && IndexRangeAnalyzer.ValuesOf(loop, scope.Constants) is { Count: 0 };
                 scope.Report(attribute, attribute.NameToken, known & (isRemoved ? HlslCompilerSet.Fxc : HlslCompilerSet.Both), "[unroll] の回数を負の値にはできません");

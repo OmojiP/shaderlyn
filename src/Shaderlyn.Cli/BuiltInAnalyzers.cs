@@ -299,6 +299,8 @@ public static class BuiltInAnalyzers
         // Unreal Engine の環境だけのルール。
         new GeneratedIncludeAnalyzer(),
         new MissingBuiltInAnalyzer(),
+        new VulkanLimitAnalyzer(),
+        new Direct3DLimitAnalyzer(),
 
         // 設定ファイルに書かれたプロジェクト固有のルール。
         // 定義が無ければ何も報告しない。

@@ -58,7 +58,13 @@ internal static class HlslIntrinsicShapes
                 continue;
             }
 
-            if (type.IsArray || ResourceElementTypeAnalyzer.IsResource(type.Name) || program.Structs.Any(s => s.Name == type.Name))
+            // select は、サンプラーを選ぶ場合だけリソースも受け付ける。
+            if (name == "select" && type is { IsArray: false, Name: "SamplerState" or "SamplerComparisonState" })
+            {
+                continue;
+            }
+
+            if (type.IsArray || ResourceElementTypeAnalyzer.IsResource(type.Name) || type.Name is "RaytracingAccelerationStructure" or "ConstantBuffer" or "TextureBuffer" || program.Structs.Any(s => s.Name == type.Name))
             {
                 return (i, type.ToString(), "スカラー・ベクトル・行列の値を渡してください。", HlslCompilerSet.Both);
             }
@@ -100,7 +106,8 @@ internal static class HlslIntrinsicShapes
             "ddx", "ddx_coarse", "ddx_fine", "ddy", "ddy_coarse", "ddy_fine", "degrees", "exp", "exp2", "f16tof32", "f32tof16", "firstbithigh", "firstbitlow",
             "floor", "frac", "fwidth", "isfinite", "isinf", "isnan", "log", "log10", "log2", "radians", "rcp", "reversebits", "round", "rsqrt", "saturate",
             "sign", "sin", "sinh", "sqrt", "tan", "tanh", "trunc");
-        Add(Form.Any, 2, "mul");
+        Add(Form.Any, 2, "mul", "and", "or");
+        Add(Form.Any, 3, "select");
         Add(Form.Componentwise, 2, "atan2", "fmod", "frexp", "ldexp", "max", "min", "modf", "pow", "step");
         Add(Form.Componentwise, 3, "clamp", "lerp", "mad", "sincos", "smoothstep");
         Add(Form.Vector, 1, "length", "normalize");

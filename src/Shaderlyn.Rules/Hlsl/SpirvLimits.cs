@@ -22,22 +22,55 @@ internal enum SpirvVersions
     Oldest = 1,
 
     /// <summary>1.7 と 1.8 だけ。</summary>
-    Middle = 2,
+    Previous = 2,
 
     /// <summary>1.10 だけ。</summary>
     New = 4,
 
-    /// <summary>1.8 以前だけ。</summary>
+    /// <summary>Unreal Engine 5.5 に付属する DXC だけ。</summary>
+    Unreal = 8,
+
+    /// <summary>1.7 と 1.8、Unreal Engine 5.5。</summary>
+    Middle = Previous | Unreal,
+
+    /// <summary>1.8 以前と、Unreal Engine 5.5。</summary>
     Old = Oldest | Middle,
+
+    /// <summary>1.8 以前だけ。</summary>
+    OldUnity = Oldest | Previous,
+
+    /// <summary>Unreal Engine を除く、確認したすべてのバージョン。</summary>
+    AllUnity = OldUnity | New,
 
     /// <summary>確認したすべてのバージョン。</summary>
     All = Old | New,
 }
 
 /// <summary>DXC が SPIR-V を出力する場合に誤りにする書き方を探す。DXIL を出力する場合は、どれも使用できる。</summary>
-/// <remarks>規則は、Unity 6.3 と 6.6 に付属する DXC と、DXC 1.8・1.10 の実測に基づく。</remarks>
-internal sealed partial class SpirvLimits(ShaderCompilation compilation, AnalyzedProgram program, HlslAggregateTypes types)
+/// <remarks>規則は、Unity 2022.3・6.3・6.6 と Unreal Engine 5.5 に付属する DXC の実測に基づく。</remarks>
+/// <param name="compilation">解析する単位。</param>
+/// <param name="program">コードブロック。</param>
+/// <param name="types">式の型。</param>
+/// <param name="options">DXC に渡すオプション。</param>
+internal sealed partial class SpirvLimits(ShaderCompilation compilation, AnalyzedProgram program, HlslAggregateTypes types, SpirvLimits.Options options = SpirvLimits.Options.None)
 {
+    /// <summary>結果が変わる DXC のオプション。</summary>
+    [Flags]
+    internal enum Options
+    {
+        /// <summary>指定しない。定数バッファーは DirectX と同じ配置にする。</summary>
+        None = 0,
+
+        /// <summary>行列を行優先で配置する (<c>-Zpr</c>)。</summary>
+        PacksRowMajor = 1,
+
+        /// <summary><c>RWStructuredBuffer</c> などの配列を許可する (<c>-fvk-allow-rwstructuredbuffer-arrays</c>)。</summary>
+        AllowsCountedBufferArrays = 2,
+
+        /// <summary>定数バッファーを隙間なく配置する (<c>-fvk-use-scalar-layout</c>)。</summary>
+        UsesScalarLayout = 4,
+    }
+
     private const int MaxDepth = 8;
 
     /// <summary>使用できない組み込み関数。値は、DXC 1.10 で使用できるか。</summary>
@@ -122,9 +155,14 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
     /// <summary>関数の外の宣言のうち、使用しない場合も誤りになるものを探す。</summary>
     public IEnumerable<Limit> InDeclarations()
     {
+        foreach (Limit operand in InTemplates())
+        {
+            yield return operand;
+        }
+
         foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
         {
-            foreach (Limit found in FindMatrices(declaration).Concat(FindPackOffsets(declaration)))
+            foreach (Limit found in FindMatrices(declaration).Concat(FindPackOffsets(declaration)).Concat(InUpperRegister(declaration)))
             {
                 yield return found;
             }
@@ -142,7 +180,8 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                     yield return At(variable, variable.Variables.FirstOrDefault()?.NameToken, $"{variable.Type.Name} の要素に、{element.Reason}", element.Unused);
                 }
 
-                foreach (VariableDeclaratorSyntax declarator in variable.Variables.Where(v => v.IsArray && CountedBuffers.Contains(variable.Type.Name)))
+                foreach (VariableDeclaratorSyntax declarator in variable.Variables.Where(v => v.IsArray && CountedBuffers.Contains(variable.Type.Name)
+                    && (!options.HasFlag(Options.AllowsCountedBufferArrays) || ShaderSyntaxFacts.CountArrayDimensions(v.AllArrayRanks) > 1)))
                 {
                     bool isNested = ShaderSyntaxFacts.CountArrayDimensions(declarator.AllArrayRanks) > 1;
                     yield return At(declarator, declarator.NameToken,
@@ -174,6 +213,11 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                 yield return unsupported;
             }
 
+            if (node is TemplateDeclarationSyntax template && InTemplateMember(template) is { } member)
+            {
+                yield return member;
+            }
+
             if (tokens is [{ Text: "using" } keyword, _, { Text: not "=" }, ..])
             {
                 yield return At(node, keyword, "名前空間を取り込む using は使用できません。名前空間を付けた名前 (n::Name) で書いてください。", SpirvVersions.Old);
@@ -194,25 +238,33 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
 
         return tokens switch
         {
-            [{ Text: "using" } keyword, _, { Text: "=" }, ..] => At(node, keyword, "using による型の別名は使用できません。typedef を使用してください。", SpirvVersions.Middle),
-            [{ Text: "_Static_assert" or "static_assert" } keyword, { Kind: ShaderSyntaxKind.OpenParenToken }, ..] => At(node, keyword, $"{keyword.Text} は使用できません。#if !defined(SHADER_API_VULKAN) などで分けてください。"),
+            [{ Text: "using" } keyword, _, { Text: "=" }, ..] => At(node, keyword, "using による型の別名は使用できません。typedef を使用してください。", SpirvVersions.Previous),
+            [{ Text: "_Static_assert" or "static_assert" } keyword, { Kind: ShaderSyntaxKind.OpenParenToken }, ..] => At(node, keyword, $"{keyword.Text} は使用できません。#if !defined(SHADER_API_VULKAN) などで分けてください。", SpirvVersions.AllUnity),
             _ => null,
         };
     }
 
     /// <summary>エントリポイントから到達する関数の中で、誤りになる書き方を探す。</summary>
-    public IEnumerable<Limit> InFunction(FunctionDeclarationSyntax function, HlslConstantEvaluator constants)
+    public IEnumerable<Limit> InFunction(FunctionDeclarationSyntax function, HlslShaderStage stage, HlslConstantEvaluator constants)
     {
         if (function.ModifierTokens.FirstOrDefault(m => m.Text == "export") is { } exported)
         {
             yield return At(function, exported, "export を付けた関数は、エントリポイントを指定するコンパイルで使用できません。export を削除してください。", SpirvVersions.Middle | SpirvVersions.New);
         }
 
+        foreach (IdentifierExpressionSyntax value in function.ParameterList.SelectMany(p => p.DescendantNodesAndSelf()).OfType<IdentifierExpressionSyntax>())
+        {
+            if (InHeap(value) is { } unsupported)
+            {
+                yield return unsupported;
+            }
+        }
+
         foreach (ShaderSyntaxNode node in function.Body?.DescendantNodesAndSelf() ?? [])
         {
             Limit? found = node switch
             {
-                InvocationExpressionSyntax call => InLoadedMatrix(call, function, constants) ?? InCall(call, constants),
+                InvocationExpressionSyntax call => InLoadedMatrix(call, function, constants) ?? InCall(call, stage, constants),
                 BinaryExpressionSyntax { OperatorToken.Text: "," } comma when IsFullMatrix(comma.Left) && IsVector(comma.Right)
                     => At(comma, comma.OperatorToken, "左側が行列の場合に、演算子 ',' は使用できません。別の文に分けてください。"),
                 VariableDeclaratorSyntax { IsArray: false, Initializer: InitializerListExpressionSyntax list, Parent: VariableDeclarationSyntax declared } when StructureOf(declared.Type.Name) is { Keyword.Text: "class" }
@@ -222,36 +274,45 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                     => At(compound, compound.OperatorToken, $"行列に演算子 '{compound.OperatorToken.Text}' は使用できません。行ごとに計算してください。"),
                 PrefixUnaryExpressionSyntax { OperatorToken.Text: "~" or "!" } unary when IsFullMatrix(unary.Operand)
                     => At(unary, unary.OperatorToken, $"行列に演算子 '{unary.OperatorToken.Text}' は使用できません。行ごとに計算してください。"),
+                VariableDeclaratorSyntax { IsArray: false, Initializer: { } fixedValue, Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax } scoped } constant when InScopedEnum(constant, scoped, fixedValue, constants) is { } enumeration => enumeration,
+                ElementAccessExpressionSyntax element when InMemberArray(element, constants) is { } nested => nested,
+                ConditionalExpressionSyntax conditional when InSelectedResource(conditional, constants) is { } selected => selected,
                 ConditionalExpressionSyntax conditional when types.TypeOf(conditional.WhenTrue) is { IsArray: false } type && IsResource(type.Name) && InResourceCondition(conditional, function, constants) is { } chosen => chosen,
                 ConditionalExpressionSyntax conditional when types.TypeOf(conditional.WhenTrue) is { IsArray: false } type && IsResource(type.Name) && constants.Evaluate(conditional.Condition) is null && !IsDecidedByCalls(conditional.Condition, function, constants)
                     => At(conditional, conditional.QuestionToken, "条件演算子でリソースを選べません。リソースを使用した結果を選んでください。", SpirvVersions.New),
-                IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap when _binder.ResolveName(heap).Candidates.IsDefaultOrEmpty
-                    => At(heap, heap.Identifier, $"{heap.Name} は使用できません。リソースを関数の外で宣言してください。", SpirvVersions.Old),
+                ElementAccessExpressionSyntax buffers when InUnsizedBuffers(buffers, constants) is { } unsized => unsized,
+                IdentifierExpressionSyntax identifier when InHeap(identifier) is { } heap => heap,
                 VariableDeclaratorSyntax { IsArray: true, Initializer: InitializerListExpressionSyntax } array when array.Parent is VariableDeclarationSyntax list && IsResource(list.Type.Name)
-                    => At(array, array.NameToken, $"{list.Type.Name} の配列を、関数の中で初期化できません。要素ごとに変数を使用してください。",
-                        CountedBuffers.Contains(list.Type.Name) || list.Type.Name is "ByteAddressBuffer" or "RWByteAddressBuffer" ? SpirvVersions.All : SpirvVersions.Oldest),
-                ElementAccessExpressionSyntax element when types.TypeOf(element.Target) is { IsArray: false, Name: "RasterizerOrderedStructuredBuffer" }
-                        && element.FirstAncestorOrDefault<InvocationExpressionSyntax>()?.TargetName?.StartsWith("Interlocked", StringComparison.Ordinal) != true
-                    => At(element, element.DescendantTokens().First(), "RasterizerOrderedStructuredBuffer の要素は読み書きできません。RasterizerOrderedByteAddressBuffer か RasterizerOrderedBuffer を使用してください。", SpirvVersions.New),
-                VariableDeclaratorSyntax { IsArray: false, Initializer: { } value and not InitializerListExpressionSyntax, Parent: VariableDeclarationSyntax holder } when InSingleConversion(value, new HlslValueType(holder.Type.Name, []), value) is { } widened => widened,
-                AssignmentExpressionSyntax { OperatorToken.Text: "=" } stored when InSingleConversion(stored, types.TypeOf(stored.Left), stored.Right) is { } widened => widened,
-                AssignmentExpressionSyntax written when CastIn(written.Left) is { } cast => At(cast, cast, "型変換した式には代入できません。変数の成分 (v.xyz など) に代入してください。"),
+                    => At(array, array.NameToken, $"{list.Type.Name} の配列を、関数の中で初期化できません。要素ごとに変数を使用してください。", InitializedArrayVersions(list.Type.Name, array)),
+                ElementAccessExpressionSyntax element when types.TypeOf(element.Target) is { IsArray: false } view && view.Name.StartsWith("RasterizerOrdered", StringComparison.Ordinal)
+                    => InOrderedView(element, element.DescendantTokens().First(), view.Name),
+                ElementAccessExpressionSyntax element when InVertexComponent(element, function, constants) is { } component => component,
+                VariableDeclaratorSyntax { Initializer: { } value, Parent: VariableDeclarationSyntax packed } bits when InBitfieldConstants(bits, packed.Type.Name, value, constants) is { } constant => constant,
+                AssignmentExpressionSyntax { OperatorToken.Text: "=", Right: CastExpressionSyntax converted } stored when InBitfieldConstants(stored, converted.Type.Name, converted, constants) is { } constant => constant,
+                VariableDeclaratorSyntax { IsArray: false, Initializer: { } value and not InitializerListExpressionSyntax, Parent: VariableDeclarationSyntax holder } when (InSingleConversion(value, new HlslValueType(holder.Type.Name, []), value) ?? InImplicitStructure(value, new HlslValueType(holder.Type.Name, []), value)) is { } widened => widened,
+                AssignmentExpressionSyntax { OperatorToken.Text: "=" } stored when (InSingleConversion(stored, types.TypeOf(stored.Left), stored.Right) ?? InImplicitStructure(stored, types.TypeOf(stored.Left), stored.Right)) is { } widened => widened,
+                AssignmentExpressionSyntax stored when InMatrixComponent(stored) is { } component => component,
+                AssignmentExpressionSyntax written when CastIn(written.Left) is { } cast && !ChangesNumber(cast) => At(cast, cast, "型変換した式には代入できません。変数の成分 (v.xyz など) に代入してください。", TargetVersions(written.Left, cast)),
                 AssignmentExpressionSyntax { OperatorToken.Text: "=" } copied when InBufferCopy(copied) is { } copy => copy,
                 VariableDeclaratorSyntax { IsArray: true, Initializer: { } source and not InitializerListExpressionSyntax } copied when InBufferArray(copied, source) is { } copy => copy,
                 AssignmentExpressionSyntax { OperatorToken.Text: "=" } assignment => InResourceAssignment(assignment, function, constants),
+                PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } increment when InIncrement(increment, increment.OperatorToken, increment.Operand) is { } stored => stored,
+                PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } increment when InIncrement(increment, increment.OperatorToken, increment.Operand) is { } stored => stored,
                 PostfixUnaryExpressionSyntax postfix => InPostfix(postfix),
-                CastExpressionSyntax cast => InCast(cast),
+                CastExpressionSyntax cast => InCast(cast) ?? (cast.Parent is VariableDeclaratorSyntax or AssignmentExpressionSyntax ? null : InBitfieldConstants(cast, cast.Type.Name, cast, constants)),
                 InitializerListExpressionSyntax list when list.Parent is not InitializerListExpressionSyntax => InInitializer(list),
                 IdentifierExpressionSyntax value when InStaticUse(value) is { } use => use,
                 MemberAccessExpressionSyntax read when InReturnedView(read) is { } view => view,
                 MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.DotToken } member when InStaticMember(member) is { } use => use,
+                MemberAccessExpressionSyntax member when InBitfield(member) is { } bits => bits,
+                ReturnStatementSyntax { Expression: { } value } when InImplicitStructure(value, new HlslValueType(function.ReturnType.Name, []), value) is { } converted => converted,
                 ReturnStatementSyntax returned => InReturn(returned, function, constants),
                 ExpressionSyntax read when ViewOf(read) is { } view => InViewCopy(read, view.Structure, view.IsElement),
                 IncompleteDeclarationSyntax or IncompleteStatementSyntax => DeclaredBy(node),
                 _ => null,
             };
 
-            if (found is { } limit)
+            if ((found ?? InClassUse(node, function)) is { } limit)
             {
                 yield return limit;
             }
@@ -275,6 +336,8 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         VariableDeclarationSyntax[] globals = [.. program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>()
             .Where(v => !v.HasModifier("static") && !v.HasModifier("groupshared") && compilation.TypeSystem.TryDescribeNumeric(v.Type.Name, out _))];
 
+        HlslConstantEvaluator? evaluator = null;
+
         foreach (Limit member in FindMemberDefinitions(functions, used))
         {
             yield return member;
@@ -283,6 +346,36 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         foreach (Limit unaligned in program.Tree.Root.Declarations.SelectMany(d => FindDoubleMatrices(d, used)).Concat(globals.SelectMany(g => g.Variables).Any(used.Contains) ? FindOverlappingMatrices(globals) : []))
         {
             yield return unaligned;
+        }
+
+        if (InSameRegister(globals.SelectMany(g => g.Variables).Where(used.Contains)) is { } duplicated)
+        {
+            yield return duplicated;
+        }
+
+        foreach (InitializerListExpressionSyntax list in program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>().SelectMany(v => v.Variables).Where(used.Contains).Select(v => v.Initializer).OfType<InitializerListExpressionSyntax>())
+        {
+            if (InInitializer(list) is { } inherited)
+            {
+                yield return inherited;
+            }
+        }
+
+        foreach (VariableDeclarationSyntax untyped in program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>()
+            .Where(v => v.Type.Name.EndsWith("StructuredBuffer", StringComparison.Ordinal) && v.Type.TemplateArguments is [{ Text: "matrix" }] && v.Variables.Any(used.Contains)))
+        {
+            yield return At(untyped, untyped.Variables.First().NameToken, $"{untyped.Type.Name} の要素に、型引数を省略した matrix は使用できません。コンパイルが終了しなくなります。float4x4 を使用してください。",
+                SpirvVersions.Middle | SpirvVersions.New);
+        }
+
+        if (InFirstRegister(globals, used.Contains) is { } register)
+        {
+            yield return register;
+        }
+
+        foreach (Limit heap in InInitialHeaps(program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>().Where(v => v.HasModifier("static")).SelectMany(v => v.Variables).Where(used.Contains)))
+        {
+            yield return heap;
         }
 
         foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
@@ -294,10 +387,17 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                     yield return At(field, field.Variables.FirstOrDefault()?.NameToken, $"定数バッファーの中で、{field.Type.Name} は宣言できません。関数の外で宣言してください。", SpirvVersions.Oldest);
                 }
 
+                foreach (VariableDeclaratorSyntax nested in buffer.Fields.Where(f => IsResource(f.Type.Name)).SelectMany(f => f.Variables)
+                    .Where(v => ShaderSyntaxFacts.CountArrayDimensions(v.AllArrayRanks) > 1 && used[v].Any(IsElementRead)))
+                {
+                    yield return At(nested, nested.NameToken, $"リソースの多次元の配列 '{nested.Name}' は使用できません。1 次元の配列にしてください。", SpirvVersions.Middle);
+                }
+
                 foreach (VariableDeclarationSyntax field in buffer.Fields.Where(f => HoldsResource(f.Type.Name, 0) && !IsResource(f.Type.Name)))
                 {
                     yield return At(field, field.Variables.FirstOrDefault()?.NameToken,
-                        $"定数バッファーの中で、リソースを含む構造体 '{field.Type.Name}' の変数は宣言できません。リソースを関数の外で宣言してください。");
+                        $"定数バッファーの中で、リソースを含む構造体 '{field.Type.Name}' の変数は宣言できません。リソースを関数の外で宣言してください。",
+                        field.Variables.SelectMany(v => used[v]).Any(i => IsResourceRead(i) || i.Parent is not (MemberAccessExpressionSyntax or ElementAccessExpressionSyntax)) ? SpirvVersions.All : SpirvVersions.AllUnity);
                 }
             }
 
@@ -318,8 +418,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             if (declaration is VariableDeclarationSyntax shared && shared.HasModifier("static") && IsResource(shared.Type.Name)
                 && shared.Variables.FirstOrDefault(v => v is { IsArray: true, Initializer: InitializerListExpressionSyntax } && used.Contains(v)) is { } holder)
             {
-                yield return At(holder, holder.NameToken, $"{shared.Type.Name} の配列を初期化できません。要素ごとに変数を使用してください。",
-                    CountedBuffers.Contains(shared.Type.Name) || shared.Type.Name is "ByteAddressBuffer" or "RWByteAddressBuffer" ? SpirvVersions.All : SpirvVersions.Oldest);
+                yield return At(holder, holder.NameToken, $"{shared.Type.Name} の配列を初期化できません。要素ごとに変数を使用してください。", InitializedArrayVersions(shared.Type.Name, holder));
             }
 
             foreach (InitializerListExpressionSyntax list in declaration is VariableDeclarationSyntax constant ? constant.Variables.Where(used.Contains).Select(v => v.Initializer).OfType<InitializerListExpressionSyntax>() : [])
@@ -327,6 +426,11 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                 if (InInitializer(list) is { } initialized)
                 {
                     yield return initialized;
+                }
+
+                if (list.Parent is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax packed } packedVariable && InBitfieldConstants(packedVariable, packed.Type.Name, list, evaluator ??= new HlslConstantEvaluator(compilation, program, types)) is { } bits)
+                {
+                    yield return bits;
                 }
             }
 
@@ -337,6 +441,21 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
 
             foreach (VariableDeclaratorSyntax declarator in variable.Variables.Where(v => used.Contains(v)))
             {
+                if (InEmptyDerived(variable, declarator) is { } derived)
+                {
+                    yield return derived;
+                }
+
+                if (InStructureArrays(variable, declarator, used[declarator]) is { } nested)
+                {
+                    yield return nested;
+                }
+
+                if (variable.Type.Name is "RWTexture2DMS" or "RWTexture2DMSArray" && used[declarator].Any(u => u.Parent is ElementAccessExpressionSyntax or MemberAccessExpressionSyntax { Name: "sample" or "mips" }))
+                {
+                    yield return At(declarator, declarator.NameToken, $"{variable.Type.Name} の要素は読み書きできません。サンプルごとの値は、Texture2DMS から読み取ってください。", SpirvVersions.Middle | SpirvVersions.New);
+                }
+
                 if (InElement(variable.Type) is { } element && (element.Used & ~element.Unused) is not 0 and var remaining)
                 {
                     yield return At(declarator, declarator.NameToken, $"{variable.Type.Name} の要素に、{element.Reason}", remaining);
@@ -344,7 +463,8 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
 
                 if (variable.Type is { Name: "ConstantBuffer" or "TextureBuffer", TemplateArguments: [{ } content] } && HoldsResource(content.Text, 0))
                 {
-                    yield return At(declarator, declarator.NameToken, $"{variable.Type.Name} の型引数に、リソースを含む構造体 '{content.Text}' は使用できません。リソースを関数の外で宣言してください。");
+                    yield return At(declarator, declarator.NameToken, $"{variable.Type.Name} の型引数に、リソースを含む構造体 '{content.Text}' は使用できません。リソースを関数の外で宣言してください。",
+                        variable.Type.Name == "TextureBuffer" || used[declarator].Any(IsResourceRead) ? SpirvVersions.All : SpirvVersions.AllUnity);
                 }
 
                 if ((IsResource(variable.Type.Name) || variable.Type.Name is "ConstantBuffer" or "TextureBuffer") && !CountedBuffers.Contains(variable.Type.Name) && ShaderSyntaxFacts.CountArrayDimensions(declarator.AllArrayRanks) > 1
@@ -391,7 +511,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
 
             if (element.Name == "SV_ISFRONTFACE" && stage == HlslShaderStage.Pixel && element.Shape is { BaseName: not "bool" })
             {
-                yield return At(element.Semantic, element.Semantic.NameToken, "SV_IsFrontFace の型には bool を使用してください。");
+                yield return At(element.Semantic, element.Semantic.NameToken, "SV_IsFrontFace の型には bool を使用してください。", SpirvVersions.AllUnity);
             }
             else if (element.Name == "SV_CULLPRIMITIVE" && stage == HlslShaderStage.Pixel && !isOutput)
             {
@@ -415,6 +535,21 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             }
         }
 
+        if (InBitfieldSemantics(entry) is { } repeated)
+        {
+            yield return repeated;
+        }
+
+        if (entry.ReturnType.Name is var result && (IsMatrix(result, "bool") || StructureOf(result)?.Fields.Any(f => IsMatrix(f.Type.Name, "bool")) == true))
+        {
+            yield return At(entry, entry.NameToken, "エントリポイントの入出力に bool の行列は使用できません。ベクトルに分けてください。");
+        }
+
+        foreach (Limit forward in InForwardDeclarations(entry))
+        {
+            yield return forward;
+        }
+
         SpirvLocations locations = new(compilation, program);
 
         foreach (ShaderSyntaxToken variable in locations.FindUnnamedArrays(entry, stage))
@@ -431,7 +566,9 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         {
             string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
 
-            if (IsMatrix(parameter.Type.Name, "bool") || StructureOf(parameter.Type.Name)?.Fields.Any(f => IsMatrix(f.Type.Name, "bool")) == true)
+            bool isPayload = modifiers.Contains("payload") || (stage == HlslShaderStage.Mesh && !modifiers.Any(m => m is "out" or "inout") && parameter.Semantics.IsEmpty);
+
+            if (IsMatrix(parameter.Type.Name, "bool") || !isPayload && StructureOf(parameter.Type.Name)?.Fields.Any(f => IsMatrix(f.Type.Name, "bool")) == true)
             {
                 yield return At(parameter, parameter.NameToken, "エントリポイントの入出力に bool の行列は使用できません。ベクトルに分けてください。");
             }
@@ -459,9 +596,9 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             }
         }
 
-        if (stage == HlslShaderStage.Geometry && !entry.ParameterList.Any(p => p.IsArray || p.Type.Name == "InputPatch"))
+        if (stage == HlslShaderStage.Geometry && !entry.ParameterList.Any(p => p.Type.Name == "InputPatch" || (p.IsArray && p.AllArrayRanks is not [{ Text: "[" }, { Text: "]" }])))
         {
-            yield return At(entry, entry.NameToken, "ジオメトリシェーダーには、point・line・triangle などを付けた入力の配列が必要です。");
+            yield return At(entry, entry.NameToken, "ジオメトリシェーダーには、point・line・triangle などを付け、大きさを書いた入力の配列が必要です。");
         }
 
         if (stage == HlslShaderStage.Mesh)
@@ -477,13 +614,13 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         }
     }
 
-    private Limit? InCall(InvocationExpressionSyntax call, HlslConstantEvaluator constants)
+    private Limit? InCall(InvocationExpressionSyntax call, HlslShaderStage stage, HlslConstantEvaluator constants)
     {
         ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
 
         if (call.Target is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } method)
         {
-            return types.TypeOf(method.Target) is { IsArray: false } owner && (IsResource(owner.Name) || owner.Name == "RasterizerOrderedByteAddressBuffer" || owner.Name.StartsWith("FeedbackTexture", StringComparison.Ordinal))
+            return types.TypeOf(method.Target) is { IsArray: false } owner && (IsResource(owner.Name) || owner.Name.StartsWith("RasterizerOrdered", StringComparison.Ordinal) || owner.Name is "RWTexture2DMS" or "RWTexture2DMSArray" || owner.Name.StartsWith("FeedbackTexture", StringComparison.Ordinal))
                 ? InMethod(call, method, owner.Name, arguments, constants)
                 : null;
         }
@@ -495,12 +632,52 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
 
         if (compilation.GetFunctionDeclarations(name, program) is { IsEmpty: false } declared)
         {
-            return declared is [{ } callee] ? InResourceArrays(call, callee, arguments) ?? InPassedBuffers(call, callee, arguments) ?? InWidenedArguments(call, callee, arguments) ?? InBufferArguments(callee, arguments) : null;
+            return InBarrier(call, name, arguments) ?? (declared is [{ } callee] ? InResourceArrays(call, callee, arguments) ?? InPassedBuffers(call, callee, arguments) ?? InPassedStructures(call, callee, arguments) ?? InWidenedArguments(call, callee, arguments) ?? InBufferArguments(callee, arguments) : null);
         }
 
-        if (name == "dot2add" && !program.Tree.Hlsl().CompileTargets.Any(t => t.Dialect.Enable16BitTypes))
+        if (name == "dot2add" && !Enables16BitTypes)
         {
-            return At(call, call.Target, "dot2add は、16 ビットの型を有効にしない場合に使用できません。#pragma require Native16Bit を指定するか、dot で計算してください。");
+            return At(call, call.Target, $"dot2add は、16 ビットの型を有効にしない場合に使用できません。{(options.HasFlag(Options.PacksRowMajor) ? "dot で計算" : "#pragma require Native16Bit を指定するか、dot で計算")}してください。");
+        }
+
+        if (name == "IsHelperLane" && stage is not (HlslShaderStage.Pixel or HlslShaderStage.Library))
+        {
+            return At(call, call.Target, "IsHelperLane は、ピクセルシェーダーのほかでは使用できません。ピクセルシェーダーだけで呼び出してください。", SpirvVersions.New | SpirvVersions.Unreal);
+        }
+
+        if (name == "select" && arguments is [_, { } selected, ..] && types.TypeOf(selected) is { IsArray: false, Name: "SamplerState" or "SamplerComparisonState" } sampler)
+        {
+            return At(call, call.Target, $"select で {sampler.Name} を選べません。サンプリングした結果を選んでください。", SpirvVersions.Middle | SpirvVersions.New);
+        }
+
+        if (name is "and" or "or" && arguments.FirstOrDefault(a => types.TypeOf(a) is { IsArray: false } type && types.Describe(type) is { BaseName: not "bool" }) is { } number)
+        {
+            return At(call, number, $"{name} に渡す値の型は、bool にしてください。(x != 0) のように比較してください。", SpirvVersions.Middle);
+        }
+
+        if (name == "GetAttributeAtVertex" && arguments is [{ } attribute, _] && InVertexAttribute(call, attribute, constants) is { } evaluated)
+        {
+            return evaluated;
+        }
+
+        if (name == "sign" && arguments is [{ } signed] && types.TypeOf(signed) is { IsArray: false } unsigned && types.Describe(unsigned) is { BaseName: "uint" or "uint16_t" or "uint64_t" or "min16uint" })
+        {
+            return At(call, call.Target, $"sign に {unsigned.Name} は渡せません。int に型変換するか、x > 0 ? 1 : 0 で計算してください。", SpirvVersions.Old);
+        }
+
+        if (name == "DispatchMesh" && arguments is [_, _, _, { } sent] && types.TypeOf(sent) is { } sending && StructureOf(sending.Name) is { } carried && SharesStorage(carried, 0))
+        {
+            return At(call, sent, $"DispatchMesh に、2 つ以上のビットフィールドを含む構造体 '{carried.Name}' は渡せません。整数のメンバーにまとめ、シフト演算で値を取り出してください。", SpirvVersions.Unreal);
+        }
+
+        if (name == "DispatchMesh" && InDispatched(call) is { } dispatched)
+        {
+            return dispatched;
+        }
+
+        if (name == "mul" && InSingleProduct(call, arguments) is { } product)
+        {
+            return product;
         }
 
         if (Functions.TryGetValue(name, out bool isFixed))
@@ -513,7 +690,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             && types.TypeOf(bits) is { IsArray: false } operand
             && compilation.TypeSystem.TryDescribeNumeric(operand.Name, out ShaderNumericShape shape) && shape.BaseName is "int64_t" or "uint64_t" or "int16_t" or "uint16_t")
         {
-            return At(call, call.Target, $"{name} に {operand.Name} は渡せません。32 ビットの整数に分けて計算してください。", isWide ? SpirvVersions.Middle : SpirvVersions.All);
+            return At(call, call.Target, $"{name} に {operand.Name} は渡せません。32 ビットの整数に分けて計算してください。", !isWide ? SpirvVersions.All : shape.BaseName is "int64_t" or "uint64_t" ? SpirvVersions.Middle : SpirvVersions.Previous);
         }
 
         if (name is "all" or "any" && arguments is [{ } condition] && IsLiteralVector(condition))
@@ -542,6 +719,11 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             if (destination is CastExpressionSyntax)
             {
                 return At(call, destination, $"{name} の対象を型変換できません。変数か要素を直接渡してください。");
+            }
+
+            if (IsMatrixComponent(destination))
+            {
+                return At(call, destination, $"{name} の対象に、行列の成分を _11 の形で渡せません。m[0][0] の形で渡してください。");
             }
 
             if (destination is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax { Target: ElementAccessExpressionSyntax }
@@ -591,12 +773,45 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         return null;
     }
 
-    /// <summary>基底の構造体を持つ構造体を、メンバーを並べた初期化子で初期化しているか。</summary>
+    /// <summary>基底の構造体を持つ構造体を含む変数を、メンバーを並べた初期化子で初期化しているか。</summary>
     private Limit? InInitializer(InitializerListExpressionSyntax list)
-        => list.FirstAncestorOrDefault<VariableDeclarationSyntax>() is { } declaration && list.Parent is VariableDeclaratorSyntax
-           && StructureOf(declaration.Type.Name) is { BaseType: not null } structure && structure.Fields.Any(f => !f.HasModifier("static"))
-            ? At(list, list.DescendantTokens().First(), $"構造体を継承する '{structure.Name}' は、{{ }} で初期化できません。メンバーごとに代入してください。", SpirvVersions.Old)
-            : null;
+    {
+        if (list.Parent is not VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable || StructureOf(declaration.Type.Name) is not { } structure)
+        {
+            return null;
+        }
+
+        ExpressionSyntax[] values = [.. ValuesOf(list).Where(v => types.TypeOf(v) is { } type && StructureOf(type.Name) is not null)];
+        StructDeclarationSyntax? failing = null;
+        SpirvVersions versions = 0;
+
+        foreach (StructDeclarationSyntax derived in HeldBy(structure, 0).Where(s => s.BaseType is not null))
+        {
+            // エンジンの DXC は、2 つ上の基底にフィールドがある場合だけ失敗する。
+            SpirvVersions rejecting = (values.Length == 0 && HasFields(derived) && BaseOf(derived) is { } parent && types.CountComponents(parent) is > 0 ? SpirvVersions.OldUnity : 0)
+                | ((values.Length == 0 || variable.IsArray) && (variable.IsArray || derived != structure || ReadsInherited(variable, structure)) && BaseOf(derived) is { } direct && BaseOf(direct) is { } second && types.CountComponents(second) is > 0 ? SpirvVersions.Unreal : 0)
+                | (variable.IsArray && derived == structure && values.Any(v => WithoutParentheses(v) is CastExpressionSyntax) ? SpirvVersions.All : 0);
+            failing ??= rejecting == 0 ? null : derived;
+            versions |= rejecting;
+        }
+
+        return failing is null ? null
+            : At(list, list.DescendantTokens().First(), $"構造体を継承する '{failing.Name}' は、{{ }} で初期化できません。メンバーごとに代入してください。", versions);
+
+        // 構造体の変数は、自身のフィールドだけを読み取る場合に、必要なフィールドだけが残る。
+        bool ReadsInherited(VariableDeclaratorSyntax inherited, StructDeclarationSyntax type) => program.Tree.Root.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>()
+            .Any(i => i.Name == inherited.Name && !(i.Parent is MemberAccessExpressionSyntax member && member.Target == i && type.Fields.SelectMany(f => f.Variables).Any(v => v.Name == member.Name)));
+
+        static bool HasFields(StructDeclarationSyntax target) => target.Fields.Any(f => !f.HasModifier("static"));
+
+        StructDeclarationSyntax? BaseOf(StructDeclarationSyntax target) => target.BaseTypeName is { } name ? StructureOf(name) : null;
+
+        IEnumerable<StructDeclarationSyntax> HeldBy(StructDeclarationSyntax target, int depth)
+            => depth >= MaxDepth ? [] : target.Fields.Where(f => !f.HasModifier("static")).Select(f => StructureOf(f.Type.Name)).OfType<StructDeclarationSyntax>().SelectMany(s => HeldBy(s, depth + 1)).Prepend(target);
+
+        static IEnumerable<ExpressionSyntax> ValuesOf(InitializerListExpressionSyntax values)
+            => values.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().SelectMany(e => e is InitializerListExpressionSyntax nested ? ValuesOf(nested) : [e]);
+    }
 
     /// <summary>初期値のない <c>static const</c> のスカラーを使用しているか。</summary>
     private Limit? InStaticUse(IdentifierExpressionSyntax value)
@@ -637,7 +852,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                 && (m.DotToken.Kind == ShaderSyntaxKind.ColonColonToken ? NameOf(m.Target) : types.TypeOf(m.Target)?.Name) == structure.Name);
             VariableDeclarationSyntax[] later = [.. globals.Where(g => g.Span.Start > name.Span.Start)];
             SpirvVersions versions = isResource ? SpirvVersions.Oldest
-                : (later.Length == globals.Length ? SpirvVersions.Old : isUsed && (!isConstant || IsAnyUsed(globals)) ? SpirvVersions.Middle : 0)
+                : SpirvVersions.Unreal | (later.Length == globals.Length ? SpirvVersions.OldUnity : isUsed && (!isConstant || IsAnyUsed(globals)) ? SpirvVersions.Previous : 0)
                     | (!isConstant || IsAnyUsed(later) ? SpirvVersions.New : 0);
 
             if (versions != 0)
@@ -839,6 +1054,11 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
 
     private Limit? InMethod(InvocationExpressionSyntax call, MemberAccessExpressionSyntax method, string owner, ExpressionSyntax[] arguments, HlslConstantEvaluator constants)
     {
+        if (owner is "RWTexture2DMS" or "RWTexture2DMSArray" && method.Name is "GetDimensions" or "Load" or "GetSamplePosition")
+        {
+            return At(call, method.NameToken, $"{owner} の {method.Name} は使用できません。{(method.Name == "Load" ? "sample[番号][座標] の形で読み取ってください。" : "値を定数バッファーで渡してください。")}", SpirvVersions.Middle | SpirvVersions.New);
+        }
+
         if (Methods.TryGetValue(method.Name, out bool isFixed))
         {
             return At(call, method.NameToken, $"{owner} の {method.Name} は使用できません。", isFixed ? SpirvVersions.Old : SpirvVersions.All);
@@ -849,9 +1069,9 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             return At(call, method.NameToken, $"{owner} の {method.Name} に型引数を指定できません。{method.Name}4 などを使用してください。");
         }
 
-        if (owner == "RasterizerOrderedStructuredBuffer" && method.Name == "Load")
+        if (owner.StartsWith("RasterizerOrdered", StringComparison.Ordinal) && (method.Name.StartsWith("Load", StringComparison.Ordinal) || method.Name.StartsWith("Store", StringComparison.Ordinal)) && InOrderedView(call, method.NameToken, owner) is { } ordered)
         {
-            return At(call, method.NameToken, $"{owner} の要素は読み書きできません。RasterizerOrderedByteAddressBuffer か RasterizerOrderedBuffer を使用してください。", SpirvVersions.New);
+            return ordered;
         }
 
         if (method.Name.StartsWith("Interlocked", StringComparison.Ordinal) && method.Name.EndsWith("64", StringComparison.Ordinal))
@@ -953,12 +1173,13 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         bool IsSingle(ExpressionSyntax value) => types.TypeOf(value) is { IsArray: false } type && types.Describe(type) is { Kind: ShaderNumericKind.Matrix, Rows: 1, Columns: 1 };
     }
 
-    /// <summary>ベクトルか行列を、スカラーの配列か、スカラーだけを含む構造体に型変換しているか。</summary>
+    /// <summary>ベクトルか行列を、スカラーの配列か、スカラーだけを含む構造体に型変換しているか。行列は、ベクトルを含む構造体にも変換できない。</summary>
     private Limit? InCast(CastExpressionSyntax cast)
-        => InSingleConversion(cast, types.TypeOf(cast), cast.Operand) ?? (types.TypeOf(cast) is { } to && types.TypeOf(cast.Operand) is { IsArray: false } from
+        => InSingleConversion(cast, types.TypeOf(cast), cast.Operand) ?? InStructureCast(cast, types.TypeOf(cast), cast.Operand) ?? (types.TypeOf(cast) is { } to && types.TypeOf(cast.Operand) is { IsArray: false } from
            && types.Describe(from) is { Kind: ShaderNumericKind.Vector or ShaderNumericKind.Matrix } shape && shape.Rows * shape.Columns > 1
-           && (to.IsArray ? IsScalar(to.Name) : StructureOf(to.Name) is { BaseType: null } structure && structure.Fields.Any() && structure.Fields.Where(f => !f.HasModifier("static")).All(f => IsScalar(f.Type.Name)))
-            ? At(cast, cast, $"{from} から {to} への型変換は使用できません。要素ごとに代入してください。", SpirvVersions.Old)
+           && (to.IsArray ? IsScalar(to.Name) : StructureOf(to.Name) is { BaseType: null } structure && structure.Fields.Any() && (HoldsOnlyScalars(structure, 0) || (shape is { Rows: > 1, Columns: > 1 } && !HoldsMatrix(structure))))
+            ? At(cast, cast, $"{from} から {to} への型変換は使用できません。要素ごとに代入してください。",
+                shape is not { Rows: > 1, Columns: > 1 } && !IsFloat(cast.Operand) && IsKnownValue(cast.Operand, 0) ? 0 : SpirvVersions.Old)
             : null);
 
     /// <summary>要素が 16 ビットの型の変数を、使用しない場合も誤りにするバージョン。</summary>
@@ -992,7 +1213,10 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
     /// <summary>16 ビットの型か。<c>half</c> は、16 ビットの型を有効にした場合だけ 16 ビットになる。</summary>
     private bool IsNative16Bit(string baseName)
         => baseName is "float16_t" or "int16_t" or "uint16_t"
-           || (baseName is "half" or "min16float" or "min16int" or "min16uint" && program.Tree.Hlsl().CompileTargets is { IsDefaultOrEmpty: false } targets && targets.Any(t => t.Dialect is { Compiler: HlslCompiler.Dxc, Enable16BitTypes: true }));
+           || (baseName is "half" or "min16float" or "min16int" or "min16uint" && Enables16BitTypes);
+
+    private bool Enables16BitTypes => program.Tree.Hlsl() is var language
+        && (language.CompileTargets is { IsDefaultOrEmpty: false } targets ? targets.Any(t => t.Dialect is { Compiler: HlslCompiler.Dxc, Enable16BitTypes: true }) : language.Dialects.Any(d => d.Enable16BitTypes));
 
     private bool IsScalar(string type) => compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar;
 
@@ -1046,6 +1270,12 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                 return InStructure(structure, isArray, isOutput, depth);
             }
 
+            // out の仮引数に直接書いた bool は、配列でない場合も変換できない。
+            if (!isArray && node is ParameterSyntax && isOutput && compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape single) && single is { BaseName: "bool", Kind: not ShaderNumericKind.Matrix })
+            {
+                return [At(node, token, $"エントリポイントの out の仮引数 '{name}' に bool は使用できません。uint で宣言するか、戻り値の構造体で出力してください。")];
+            }
+
             if (!isArray || !compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) || shape.BaseName != "bool")
             {
                 return [];
@@ -1072,7 +1302,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             ? assignment.Left is not IdentifierExpressionSyntax && HlslWrite.RootOf(assignment.Left) is { } root && types.TypeOf(root) is { } target && CountedBuffers.Contains(target.Name)
             : value.FirstAncestorOrDefault<InvocationExpressionSyntax>() is { Target: MemberAccessExpressionSyntax { Name: "Append" or "Store" } method } call && call.ArgumentExpressions.Contains(value)
                 && types.TypeOf(method.Target) is { } owner && IsResource(owner.Name);
-        SpirvVersions rejecting = value.FirstAncestorOrDefault<InvocationExpressionSyntax>()?.Target is MemberAccessExpressionSyntax { Name: "Store" } ? SpirvVersions.Old : isElement ? SpirvVersions.Oldest : 0;
+        SpirvVersions rejecting = value.FirstAncestorOrDefault<InvocationExpressionSyntax>()?.Target is MemberAccessExpressionSyntax { Name: "Store" } ? SpirvVersions.OldUnity : isElement ? SpirvVersions.Oldest : 0;
         const string Fix = "メンバーごとに代入してください。";
 
         if (NamesOfBoolVectors(structure, 0).Any())
@@ -1133,11 +1363,22 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             return null;
         }
 
-        IfStatementSyntax[] branches = [.. assignment.Ancestors().TakeWhile(a => a != function && !declared.Declarator.Ancestors().Contains(a)).OfType<IfStatementSyntax>()];
+        // default だけの switch は、分岐として残らない。
+        (StatementSyntax Node, ExpressionSyntax Condition)[] branches = [.. assignment.Ancestors().TakeWhile(a => a != function && !declared.Declarator.Ancestors().Contains(a)).Select(a => a switch
+        {
+            IfStatementSyntax conditional => ((StatementSyntax)conditional, conditional.Condition),
+            SwitchStatementSyntax choice when choice.DescendantTokens().Any(t => t.Text == "case") => (choice, choice.Expression),
+            _ => default,
+        }).Where(b => b.Item1 is not null)];
 
         if (!branches.Any(b => IsRuntimeCondition(b.Condition, function, constants)))
         {
             SpirvVersions unfolded = IsInKeptLoop(assignment, declared.Declarator) ? SpirvVersions.All : UnfoldedIn(branches.Select(b => b.Condition), function);
+
+            if (unfolded != 0 && IsSameResource(assignment, declared.Declarator, function, constants))
+            {
+                return null;
+            }
 
             if (unfolded != 0)
             {
@@ -1145,7 +1386,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
             }
         }
 
-        if (branches.LastOrDefault() is not { } branch || constants.Evaluate(branch.Condition) is not null)
+        if (branches.LastOrDefault() is not { Node: { } branch, Condition: { } decided } || constants.Evaluate(decided) is not null || IsSameResource(assignment, declared.Declarator, function, constants))
         {
             return null;
         }
@@ -1177,7 +1418,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         });
 
     /// <summary>定数バッファーで、次のメンバーと重なるものとして扱われる行列。</summary>
-    private IEnumerable<Limit> FindOverlappingMatrices(VariableDeclarationSyntax[] fields) => FindRowRemainders(fields, 0).Concat(FindDoubleMatrices(fields));
+    private IEnumerable<Limit> FindOverlappingMatrices(VariableDeclarationSyntax[] fields) => options.HasFlag(Options.UsesScalarLayout) ? [] : FindRowRemainders(fields, 0).Concat(FindDoubleMatrices(fields));
 
     /// <summary>行列の最後の行の余りに、次のメンバーを配置するか。<c>packoffset</c> を指定した場合は、その位置で決まる。</summary>
     private static bool IsAdjacent(VariableDeclarationSyntax field, int rows, VariableDeclarationSyntax next)
@@ -1252,12 +1493,32 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
                 ? variable.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } element] && (variable.Type.Name != "ConstantBuffer") ? element.Text : null
                 : variable.Type.Name;
 
-            if (type is not null && FindMatrix(type, IsRowMajor(variable), 0) is { } matrix)
+            if (type is not null && FindMatrix(type, IsPackedByRow(variable), 0) is { } matrix)
             {
-                yield return At(variable, variable.Variables.FirstOrDefault()?.NameToken, $"関数の外で宣言した変数に {matrix} の行列を使用できません。row_major を付けるか、ベクトルの配列で宣言してください。");
+                yield return At(variable, variable.Variables.FirstOrDefault()?.NameToken, $"関数の外で宣言した変数に {matrix} の行列を使用できません。{(options.HasFlag(Options.PacksRowMajor) ? "column_major を削除" : "row_major を指定")}するか、ベクトルの配列で宣言してください。");
             }
         }
     }
+
+    private bool IsPackedByRow(VariableDeclarationSyntax variable) => OrderOf(variable.Type.NameToken.Text, 0) is { } declared ? declared == "row_major" : IsDeclaredByRow(variable);
+
+    /// <summary>行列の別名の <c>typedef</c> に付けた、<c>row_major</c> か <c>column_major</c>。</summary>
+    private string? OrderOf(string alias, int depth)
+        => depth < MaxDepth && FindAlias(alias) is { } typedef
+            ? typedef.Tokens.FirstOrDefault(t => t.Text is "row_major" or "column_major")?.Text ?? OrderOf(typedef.Tokens[^2].Text, depth + 1)
+            : null;
+
+    private TypedefDeclarationSyntax? FindAlias(string alias)
+        => program.Tree.Root.Declarations.OfType<TypedefDeclarationSyntax>().FirstOrDefault(t => t.Tokens is [_, .., { } name] && name.Text == alias);
+
+    private bool IsDeclaredByRow(VariableDeclarationSyntax variable)
+        => options.HasFlag(Options.PacksRowMajor) ? !variable.HasModifier("column_major") && (variable.HasModifier("row_major") || !IsPackedByColumnPragma(variable)) : IsRowMajor(variable);
+
+    /// <summary>宣言より前の、同じファイルの最後の <c>#pragma pack_matrix</c> が <c>column_major</c> か。</summary>
+    private bool IsPackedByColumnPragma(VariableDeclarationSyntax variable)
+        => variable.DescendantTokens().FirstOrDefault() is { } first
+            && program.Tree.Pragmas.LastOrDefault(p => p.Name == "pack_matrix" && ReferenceEquals(p.NameToken.Source, first.Source) && p.NameToken.Span.Start < first.Span.Start) is { Tokens.IsDefault: false } pragma
+            && pragma.Arguments.Any(a => a.Text == "column_major");
 
     /// <summary>型か、構造体のフィールドに含まれる、列優先の整数か真偽値の行列。</summary>
     private string? FindMatrix(string type, bool isRowMajor, int depth)
@@ -1268,7 +1529,7 @@ internal sealed partial class SpirvLimits(ShaderCompilation compilation, Analyze
         }
 
         return depth < MaxDepth
-            ? StructureOf(type)?.Fields.Where(f => !f.HasModifier("static")).Select(f => FindMatrix(f.Type.Name, f.HasModifier("row_major"), depth + 1)).FirstOrDefault(m => m is not null)
+            ? StructureOf(type)?.Fields.Where(f => !f.HasModifier("static")).Select(f => FindMatrix(f.Type.Name, IsPackedByRow(f), depth + 1)).FirstOrDefault(m => m is not null)
             : null;
     }
 

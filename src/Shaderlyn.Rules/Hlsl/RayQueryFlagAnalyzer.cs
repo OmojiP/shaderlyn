@@ -37,6 +37,9 @@ internal sealed class RayQueryFlagAnalyzer : HlslNodeAnalyzer
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.InvalidBarrier;
 
     /// <inheritdoc/>
+    protected override bool IsDxilOnly => true;
+
+    /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         switch (node)

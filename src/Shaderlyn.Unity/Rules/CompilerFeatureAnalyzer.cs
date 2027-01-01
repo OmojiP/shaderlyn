@@ -141,7 +141,7 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
                     {
                         // 組み込み関数とメソッドの呼び出しは、バージョンごとに確認した DescribeCall の表を優先する。
                         ReportLimits(
-                            limits.InFunction(function, constants).Where(l => !StageRestrictedFeatureAnalyzer.MayBeRemoved(l.Node, function.Body!, constants) && !(l.Node is InvocationExpressionSyntax call && DescribeCall(call) is not null)),
+                            limits.InFunction(function, stage, constants).Where(l => !StageRestrictedFeatureAnalyzer.MayBeRemoved(l.Node, function.Body!, constants) && !(l.Node is InvocationExpressionSyntax call && DescribeCall(call) is not null)),
                             reaching.And(compiled));
                         CheckFxcConversion(function, calls, use, constants, reaching.And(compiled));
                     }
@@ -384,9 +384,9 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
             SpirvVersions measured = band switch
             {
                 UnityVersionBand.Unity2022_3 => SpirvVersions.Oldest,
-                UnityVersionBand.Unity2023_2To6_3 => SpirvVersions.Middle,
+                UnityVersionBand.Unity2023_2To6_3 => SpirvVersions.Previous,
                 UnityVersionBand.Unity6_6OrLater => SpirvVersions.New,
-                _ => SpirvVersions.All,
+                _ => SpirvVersions.AllUnity,
             };
 
             foreach (SpirvLimits.Limit limit in limits.Where(l => l.Versions.HasFlag(measured)))

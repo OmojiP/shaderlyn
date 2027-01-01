@@ -36,9 +36,6 @@ public interface IHlslEnvironment : IShaderEnvironment
     /// <summary>環境の DXC が、<c>sizeof</c> で列挙型の大きさを取得できるか。</summary>
     bool SupportsSizeOfEnumerations => true;
 
-    /// <summary>環境の DXC が、構造体の外で定義した演算子を使用できるか。</summary>
-    bool SupportsNonMemberOperators => false;
-
     /// <summary>公開されている DXC に存在し、環境の DXC に存在しない名前か。</summary>
     /// <param name="name">関数か定数の名前。名前空間の場合は、その名前 (<c>dx</c> など)。</param>
     /// <returns>存在しないと確認できている場合は <see langword="true"/>。</returns>

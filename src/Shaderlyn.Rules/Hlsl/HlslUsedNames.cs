@@ -5,6 +5,7 @@ using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
@@ -67,7 +68,7 @@ internal static class HlslUsedNames
 
                     if (node is IdentifierExpressionSyntax identifier)
                     {
-                        if (names.Add(identifier.Name))
+                        if (!names.Contains(identifier.Name) && !IsLocal(identifier) && names.Add(identifier.Name))
                         {
                             foreach (VariableDeclaratorSyntax variable in statics[identifier.Name])
                             {
@@ -100,5 +101,8 @@ internal static class HlslUsedNames
 
             yield return (entry.Name, names);
         }
+
+        bool IsLocal(IdentifierExpressionSyntax identifier)
+            => compilation.GetExpressionTypeBinder(program).ResolveName(identifier) is { Candidates.IsDefaultOrEmpty: false, Kind: not DeclaredNameKind.Global };
     }
 }

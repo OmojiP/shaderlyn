@@ -54,9 +54,22 @@ internal sealed class DxcFailureAnalyzer : HlslNodeAnalyzer
         {
             switch (expression)
             {
+                case MemberAccessExpressionSyntax { Target: ParenthesizedExpressionSyntax or InvocationExpressionSyntax } member when WrappedResource(member, scope) is { } wrapped:
+                    Report(member, member.DescendantTokens().First(), int.MaxValue, $"リソースから変換した構造体 '{wrapped}' のメンバーを直接使用すると、DXC が異常終了します。変数に代入してから使用してください");
+                    break;
+                case InvocationExpressionSyntax { TargetName: "and" or "or" } logical
+                    when scope.Compilation.GetFunctionDeclarations(logical.TargetName, scope.Program).IsDefaultOrEmpty && logical.ArgumentExpressions.FirstOrDefault(a => IsFloat(a, scope)) is { } number:
+                    Report(logical, number.DescendantTokens().First(), 108, $"{logical.TargetName} に浮動小数の値を渡すと、DXC の出力が不正になりコンパイルに失敗します。(x != 0) のように比較してください");
+                    break;
                 case ElementAccessExpressionSyntax { Target: { } target, Index: { } index } element
                     when IsBoolSwizzle(target, scope) && scope.Constants.Evaluate(index) is null && !IsWritten(element) && !IsUnrolled(index, scope) && !IsUnread(element, body):
                     Report(element, element.DescendantTokens().First(), 108, "bool のベクトルのスウィズルを、実行時に決まる添字で参照すると、DXC の出力が不正になりコンパイルに失敗します。スウィズルの結果を変数に代入してから参照してください");
+                    break;
+                case InitializerListExpressionSyntax { Parent: VariableDeclaratorSyntax local } when IsConvertedInitializer(local, scope):
+                    ReportInitializer(local);
+                    break;
+                case IdentifierExpressionSyntax used when scope.Binder.ResolveName(used) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax shared }] } && IsConvertedInitializer(shared, scope):
+                    ReportInitializer(shared);
                     break;
                 case IdentifierExpressionSyntax { Name: "this" } self when IsCopied(self):
                     Report(self, self.Identifier, int.MaxValue, "this の値全体をコピーすると、DXC がコンパイルに失敗します。メンバーごとにコピーするか、関数の引数に渡してください");
@@ -118,6 +131,9 @@ internal sealed class DxcFailureAnalyzer : HlslNodeAnalyzer
             }
         }
 
+        void ReportInitializer(VariableDeclaratorSyntax variable)
+            => Report(variable, variable.NameToken, int.MaxValue, $"'{variable.Name}' を、スカラーを型変換した値だけを書いた {{ }} で初期化すると、DXC がコンパイルに失敗します。{{ }} を付けずに {variable.Name} = (型)0 の形で書いてください");
+
         void Report(ShaderSyntaxNode at, ShaderSyntaxToken position, int last, string message, Func<HlslCompileTarget, bool>? isFailing = null)
         {
             if (!StageRestrictedFeatureAnalyzer.MayBeRemoved(at, body, scope.Constants) && WhenCompiledBy(at, last, scope, isFailing) is { } when)
@@ -152,6 +168,52 @@ internal sealed class DxcFailureAnalyzer : HlslNodeAnalyzer
                 Report(assignment, assignment.OperatorToken, int.MaxValue, $"static の構造体 '{root.Name}' を自身に代入すると、DXC のコンパイルが終わりません。{Fix}");
             }
         }
+    }
+
+    /// <summary>変数と同じ構造体か配列の型への、スカラーの型変換だけを書いた初期化子か (<c>S s = { (S)0 };</c>)。</summary>
+    private static bool IsConvertedInitializer(VariableDeclaratorSyntax variable, Scope scope)
+    {
+        if (variable is not { IsArray: false, Initializer: InitializerListExpressionSyntax list, Parent: VariableDeclarationSyntax declaration } || list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().ToArray() is not [{ } value])
+        {
+            return false;
+        }
+
+        while (value is ParenthesizedExpressionSyntax parenthesized)
+        {
+            value = parenthesized.Expression;
+        }
+
+        return value is CastExpressionSyntax cast && cast.Type.Name == declaration.Type.Name && !scope.IsNumeric(declaration.Type.Name)
+            && scope.Types.TypeOf(cast.Operand) is { IsArray: false } from && scope.Types.Describe(from) is { Kind: ShaderNumericKind.Scalar };
+    }
+
+    private static bool IsFloat(ExpressionSyntax expression, Scope scope)
+        => scope.Types.TypeOf(expression) is { IsArray: false } type && scope.Types.Describe(type) is { BaseName: "float" or "half" or "double" or "min16float" or "min10float" or "float16_t" };
+
+    /// <summary>リソースを構造体に変換した式のメンバーを、変数に代入せずに読み書きしている場合の、構造体の名前。</summary>
+    private static string? WrappedResource(MemberAccessExpressionSyntax member, Scope scope)
+    {
+        (string? type, ExpressionSyntax? source) = WithoutParentheses(member.Target) switch
+        {
+            CastExpressionSyntax cast => (cast.Type.Name, cast.Operand),
+            InvocationExpressionSyntax { TargetName: { } name } call when call.ArgumentExpressions.Count() == 1 => (name, call.ArgumentExpressions.First()),
+            _ => (null, null),
+        };
+
+        if (type is null || source is null || !scope.Binder.IsStructType(type) || scope.Types.TypeOf(source) is not { IsArray: false } resource
+            || resource.Name is "SamplerState" or "SamplerComparisonState" || !ResourceElementTypeAnalyzer.IsResource(resource.Name))
+        {
+            return null;
+        }
+
+        ExpressionSyntax value = member;
+
+        while (value.Parent is ParenthesizedExpressionSyntax or ElementAccessExpressionSyntax)
+        {
+            value = (ExpressionSyntax)value.Parent;
+        }
+
+        return value != member || value.Parent is MemberAccessExpressionSyntax ? type : null;
     }
 
     /// <summary>使用しない <c>static const</c> の構造体を、型の異なるグローバル変数で初期化しているか。</summary>

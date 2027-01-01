@@ -32,7 +32,7 @@ internal sealed partial class SpirvLimits
 
         if (IsNative16Bit(shape.BaseName))
         {
-            return ($"16 ビットの型 {component.Text} は使用できません。32 ビットの型で宣言してください。", Unused16BitVersions(type), SpirvVersions.All);
+            return ($"16 ビットの型 {component.Text} は使用できません。32 ビットの型で宣言してください。", Unused16BitVersions(type), SpirvVersions.AllUnity);
         }
 
         return shape.BaseName switch
@@ -92,7 +92,7 @@ internal sealed partial class SpirvLimits
         => target.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().Any(e => e.Target is MemberAccessExpressionSyntax);
 
     private static Limit CopiedArray(ShaderSyntaxNode node, ShaderSyntaxNode at, string type)
-        => At(node, at, $"{type} の配列の全体はコピーできません。元の配列の要素を直接使用してください。", SpirvVersions.Old);
+        => At(node, at, $"{type} の配列の全体はコピーできません。元の配列の要素を直接使用してください。", SpirvVersions.OldUnity);
 
     /// <summary>ほかの配列で初期化した、バッファーの配列か。</summary>
     private Limit? InBufferArray(VariableDeclaratorSyntax variable, ExpressionSyntax value)
@@ -132,7 +132,7 @@ internal sealed partial class SpirvLimits
     /// <summary>エントリポイントでない関数の、<c>ConstantBuffer</c> か <c>TextureBuffer</c> の仮引数。</summary>
     private IEnumerable<Limit> InViewParameters(FunctionDeclarationSyntax function)
         => function.ParameterList.Where(p => p.Type.Name is "ConstantBuffer" or "TextureBuffer")
-            .Select(p => At(p, p.NameToken, $"{p.Type.Name} を仮引数 '{p.Name}' で受け取れません。構造体 '{(p.Type.TemplateArguments is [{ } content, ..] ? content.Text : string.Empty)}' で受け取るか、関数の外の変数を直接使用してください。", SpirvVersions.Old));
+            .Select(p => At(p, p.NameToken, $"{p.Type.Name} を仮引数 '{p.Name}' で受け取れません。構造体 '{(p.Type.TemplateArguments is [{ } content, ..] ? content.Text : string.Empty)}' で受け取るか、関数の外の変数を直接使用してください。", p.Type.Name == "TextureBuffer" ? SpirvVersions.Old : SpirvVersions.OldUnity));
 
     /// <summary>関数が返した <c>ConstantBuffer</c> のメンバーを、変数に代入せずに参照しているか。</summary>
     private Limit? InReturnedView(MemberAccessExpressionSyntax member)
@@ -219,7 +219,7 @@ internal sealed partial class SpirvLimits
             return null;
         }
 
-        SpirvVersions versions = element.Name == "SV_GROUPINDEX" ? isUsed ? SpirvVersions.New : 0 : isUsed ? SpirvVersions.All : SpirvVersions.Oldest;
+        SpirvVersions versions = element.Name == "SV_GROUPINDEX" ? isUsed ? SpirvVersions.New : 0 : !isUsed ? SpirvVersions.Oldest : element.IsInteger && WidthOf(type) == 16 ? SpirvVersions.AllUnity : SpirvVersions.All;
 
         return versions == 0 ? null
             : At(element.Semantic, element.Semantic.NameToken, $"{element.Semantic.Name} の型に {type} は使用できません。32 ビットの整数で宣言してください。", versions);

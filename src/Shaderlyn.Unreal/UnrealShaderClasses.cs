@@ -88,6 +88,9 @@ public static partial class UnrealShaderClasses
         /// </summary>
         public ImmutableDictionary<string, string>? PlatformSettings { get; set; }
 
+        /// <summary>解析するシェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</summary>
+        public string ShaderPlatform { get; set; } = UnrealShaderLanguageVersions.DefaultShaderPlatform;
+
         /// <summary>マテリアルと使う頂点ファクトリ (<see cref="UnrealVertexFactories.Order"/>)。メッシュに描くマテリアルのシェーダーで、頂点ファクトリを、構成を切り替えるシンボルにする。</summary>
         public ImmutableArray<UnrealVertexFactory> VertexFactories { get; set; } = [];
 
@@ -369,6 +372,7 @@ public static partial class UnrealShaderClasses
         {
             Model model = new(_enums, _constants, _enumMembers, PlatformSettings, _platformHelpers)
             {
+                ShaderPlatform = ShaderPlatform,
                 ConsoleHelpers = _consoleHelpers,
                 ConsoleVariableNames = _consoleVariableNames,
                 ConsoleReferences = _consoleReferences,
@@ -627,6 +631,9 @@ public static partial class UnrealShaderClasses
         ImmutableDictionary<string, string>? platformSettings,
         ConcurrentDictionary<string, string?> platformHelpers)
     {
+        /// <summary>解析するシェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</summary>
+        public required string ShaderPlatform { get; init; }
+
         private readonly ConcurrentDictionary<string, ConcurrentBag<ClassDeclaration>> _classes = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, ConcurrentBag<Dimension>> _dimensions = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, ConcurrentBag<DomainAlias>> _aliases = new(StringComparer.Ordinal);
@@ -1983,7 +1990,7 @@ public static partial class UnrealShaderClasses
                     // (RuntimeVirtualTextureRender.cpp の UseEtcProfile)。
                     if (token.Text == "switch"
                         && sections.Any(section => section.Label is not null)
-                        && sections.All(section => section.Label is null || (section.Label.StartsWith("SP_", StringComparison.Ordinal) && section.Label != AnalyzedShaderPlatform)))
+                        && sections.All(section => section.Label is null || (section.Label.StartsWith("SP_", StringComparison.Ordinal) && section.Label != "SP_" + ShaderPlatform)))
                     {
                         context.UndecidedBranches--;
 
@@ -2595,7 +2602,7 @@ public static partial class UnrealShaderClasses
 
         /// <summary>
         /// 式の中で呼ぶ関数を評価する。<c>ShouldCompilePermutation</c> と <c>RemapPermutation</c> は実行し、
-        /// シェーダープラットフォームを問う関数は、解析するプラットフォーム (PC の Direct3D 12、SM6) として答える。
+        /// シェーダープラットフォームを問う関数は、解析するプラットフォーム (PC の SM6) として答える。
         /// </summary>
         /// <param name="tokens">式のトークン。</param>
         /// <param name="at">呼ぶ関数の名前の位置。</param>
@@ -2606,6 +2613,12 @@ public static partial class UnrealShaderClasses
         {
             string name = tokens[at].Text;
 
+            // Direct3D と Vulkan のどちらかを問う関数。
+            if (name is "IsD3DPlatform" or "IsVulkanPlatform")
+            {
+                return Value.FromBool((name == "IsVulkanPlatform") == (ShaderPlatform == UnrealShaderLanguageVersions.VulkanShaderPlatform));
+            }
+
             if (PlatformFunctions.TryGetValue(name, out bool answer))
             {
                 return Value.FromBool(answer);
@@ -2613,7 +2626,7 @@ public static partial class UnrealShaderClasses
 
             // 描画の方式 (FSceneInterface::GetShadingPath(GetMaxSupportedFeatureLevel(Platform)))。PC の SM6 は遅延シェーディングである。
             // GlobalBeginCompileShader は、これで SHADING_PATH_DEFERRED を定義する。
-            // 解析するプラットフォーム (PC の Direct3D 12) の最大の機能レベルは SM6 である。列挙を読めていれば数で返す (SM5 以上かを比べる)。
+            // 解析するプラットフォームの最大の機能レベルは SM6 である。列挙を読めていれば数で返す (SM5 以上かを比べる)。
             if (name == "GetMaxSupportedFeatureLevel")
             {
                 return enumMembers.TryGetValue("ERHIFeatureLevel::SM6", out int? sm6) && sm6 is { } level
@@ -2621,7 +2634,7 @@ public static partial class UnrealShaderClasses
                     : Value.Unknown;
             }
 
-            // FDataDrivenShaderPlatformInfo::IsValid(Platform)。PC の Direct3D 12 の設定は読んでいる (DataDrivenPlatformInfo.ini)。
+            // FDataDrivenShaderPlatformInfo::IsValid(Platform)。解析するプラットフォームの設定は読んでいる (DataDrivenPlatformInfo.ini)。
             if (name == "IsValid" && at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken && tokens[at - 2].Text == "FDataDrivenShaderPlatformInfo")
             {
                 return Value.FromBool(true);
@@ -2722,9 +2735,9 @@ public static partial class UnrealShaderClasses
                 return called.State.Result ?? Value.Unknown;
             }
 
-            // PC の Direct3D 12 (SM6) では、16 ビットの型は実行時に決まる (DataDrivenPlatformInfo の bSupportsRealTypes = RuntimeDependent)。
+            // 16 ビットの型は、PC の Direct3D 12 では実行時に決まり、Vulkan では使用できない (DataDrivenPlatformInfo の bSupportsRealTypes)。
             if (name is "Supports16BitVALU" or "GetSupportsRealTypes"
-                && enumMembers.TryGetValue("ERHIFeatureSupport::RuntimeDependent", out int? dependent) && dependent is { } support)
+                && enumMembers.TryGetValue(ShaderPlatform == UnrealShaderLanguageVersions.VulkanShaderPlatform ? "ERHIFeatureSupport::Unsupported" : "ERHIFeatureSupport::RuntimeDependent", out int? dependent) && dependent is { } support)
             {
                 return new Value(ValueKind.Number, support, null);
             }
@@ -2756,21 +2769,16 @@ public static partial class UnrealShaderClasses
             return null;
         }
 
-        /// <summary>解析するシェーダープラットフォーム (PC の Direct3D 12、SM6) の列挙の値の名前。</summary>
-        private const string AnalyzedShaderPlatform = "SP_PCD3D_SM6";
-
-        /// <summary>シェーダープラットフォームを問う関数と、解析するプラットフォーム (PC の Direct3D 12、SM6) での答え。</summary>
+        /// <summary>シェーダープラットフォームを問う関数と、解析するプラットフォーム (PC の SM6) での答え。</summary>
         private static readonly Dictionary<string, bool> PlatformFunctions = new(StringComparer.Ordinal)
         {
             ["IsMobilePlatform"] = false,
             ["IsPCPlatform"] = true,
-            ["IsD3DPlatform"] = true,
             ["IsMetalPlatform"] = false,
             ["IsMetalMobilePlatform"] = false,
             ["IsMetalMobileSM5Platform"] = false,
             ["IsMetalSM5Platform"] = false,
             ["IsMetalSM6Platform"] = false,
-            ["IsVulkanPlatform"] = false,
             ["IsVulkanMobilePlatform"] = false,
             ["IsOpenGLPlatform"] = false,
             ["IsAndroidPlatform"] = false,

@@ -14,6 +14,9 @@ internal sealed partial class RootSignatureAnalyzer : HlslNodeAnalyzer
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.InvalidRootSignature;
 
     /// <inheritdoc/>
+    protected override bool IsDxilOnly => true;
+
+    /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         switch (node)

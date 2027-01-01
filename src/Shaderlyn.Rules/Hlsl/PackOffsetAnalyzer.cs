@@ -8,6 +8,7 @@ using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
@@ -86,6 +87,11 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
         Layout layout,
         Action<Location?, string> report)
     {
+        // DXIL を出力する DXC は、1.8 まで重なりを受け付ける。SPIR-V の出力では、どのバージョンも誤りにする。
+        IHlslEnvironment? environment = compilation.Environment as IHlslEnvironment;
+        bool rejectsOverlap = environment is null || (program.Tree.Hlsl().CompileTargets is { IsDefaultOrEmpty: false } targets
+            ? targets.Any(t => t.Dialect.Compiler == HlslCompiler.Dxc && environment.GetDxilCompilerVersion(t) is not < 109)
+            : environment.GetDxilCompilerVersion(null) is not < 109);
         List<(VariableDeclaratorSyntax Variable, bool Packed)> members = [];
         List<(string Name, int Start, int? Count, HashSet<int>? Components)> placed = [];
         bool isUsed = buffer.Keyword.Text == "cbuffer" && buffer.Fields.Any(f => f.Variables.Any(layout.IsUsed));
@@ -122,7 +128,7 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
                 {
                     HlslCompilerSet rejecting = HlslCompilerSet.None;
 
-                    if (start != otherStart && count is { } length && otherCount is { } otherLength && start < otherStart + otherLength && otherStart < start + length)
+                    if (rejectsOverlap && start != otherStart && count is { } length && otherCount is { } otherLength && start < otherStart + otherLength && otherStart < start + length)
                     {
                         rejecting |= HlslCompilerSet.Dxc;
                     }

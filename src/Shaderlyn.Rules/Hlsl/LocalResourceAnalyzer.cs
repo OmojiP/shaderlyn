@@ -49,7 +49,7 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
 
                 foreach (HlslResourceFlow.Finding finding in Merge(flows.Select(f => f.Analyze(entry))))
                 {
-                    if (finding.Rejecting == HlslCompilerSet.None || finding.Node.GetLocation() is not { } location)
+                    if (finding.Rejecting == HlslCompilerSet.None || (compilation.EmitsSpirv() && IsExcludedFromSpirv(finding, compilation, program)) || finding.Node.GetLocation() is not { } location)
                     {
                         continue;
                     }
@@ -81,6 +81,22 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
             context.ReportDiagnostic(diagnostic);
         }
     }
+
+    /// <summary>SPIR-V に変換する場合に、このルールで報告しないものか。</summary>
+    /// <remarks>HLSL 2021 の条件演算子は、選ぶリソースの種類だけで誤りになるため、環境のルール (UE0005) で報告する。</remarks>
+    private static bool IsExcludedFromSpirv(HlslResourceFlow.Finding finding, ShaderCompilation compilation, AnalyzedProgram program)
+        => finding.Kind is HlslResourceFlow.FindingKind.OffsetOutOfRange or HlslResourceFlow.FindingKind.RuntimeArrayIndex or HlslResourceFlow.FindingKind.RuntimeComponentIndex
+            || SelectsElement(finding.Node, compilation.GetExpressionTypeBinder(program))
+            || (finding.Kind == HlslResourceFlow.FindingKind.Ambiguous
+                && finding.Node.Parent is ConditionalExpressionSyntax selection && ReferenceEquals(selection.Condition, finding.Node)
+                && compilation.Environment is HlslEnvironment { Options.HasMeasuredSpirvLimits: true }
+                && new HlslAggregateTypes(compilation, program).TypeOf(selection.WhenTrue) is { IsArray: false } type && SpirvLimits.IsConvertedInSelection(type.Name)
+                && program.Tree.Hlsl().Dialects.All(d => d.LanguageVersion >= HlslLanguageVersion.Hlsl2021));
+
+    /// <summary>関数の中で宣言した配列の要素を使用しているか。SPIR-V に変換する場合は、実行時に決まる番号も使用できる。</summary>
+    private static bool SelectsElement(ShaderSyntaxNode node, ExpressionTypeBinder binder)
+        => node.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().Any(e => e.Index is not LiteralExpressionSyntax && e.Target is IdentifierExpressionSyntax array
+            && binder.ResolveName(array).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: true, Parent.Parent: LocalDeclarationStatementSyntax } }]);
 
     /// <summary>コンパイラごとに見つけた使用を、同じ位置と種類ごとに 1 つにする。</summary>
     private static List<HlslResourceFlow.Finding> Merge(IEnumerable<IReadOnlyList<HlslResourceFlow.Finding>> found)

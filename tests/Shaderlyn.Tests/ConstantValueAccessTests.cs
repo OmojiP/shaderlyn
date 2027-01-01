@@ -48,6 +48,7 @@ public sealed class ConstantValueAccessTests
         ("ShaderCompilation.cs", "int.TryParse(literal.Text", "木を展開し終えたときのマクロの値 (コードのトークンではない)"),
         ("TemplateDeduction.cs", "ShaderLiteral.GetDigits(token).Length == token.Text.Length", "接尾辞の有無だけを見る (宣言した値は前処理で接尾辞の無い整数に限っている)"),
         ("TemplateDeduction.cs", "int.TryParse(count.Text, out int columns)", "型の引数 (vector<T, N>) の成分の数。型の引数に条件ごとの定数を使用したら、値ごとの木を作る"),
+        ("SpirvLimits.Failures.cs", "int.TryParse(token.Text", "ビットフィールドの幅。幅に条件ごとの定数を使用したら、値ごとの木を作る"),
         ("CallSignatureAnalyzer.cs", "resolution.TryGetArrayLength(out int length) ? $\"{element}[{length}]\"", "GLSL だけの経路 (DescribeGlslArrayArgument)"),
         ("CallSignatureAnalyzer.cs", "field.TryGetArrayLength(out int fieldLength)", "GLSL だけの経路 (DescribeGlslArrayArgument)"),
         ("CallSignatureAnalyzer.cs", "v.IsArray && v.TryGetArrayLength(out _)", "長さが数で書かれているかだけを見る (値によらない)"),

@@ -60,6 +60,9 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.False(ParseWithoutProblems("hlsl:\n  default-linkage: internal\n").HlslExternalLinkage);
         Assert.Null(configuration.UnrealPermutations);
         Assert.True(ParseWithoutProblems("unreal:\n  permutations: true\n").UnrealPermutations);
+        Assert.Null(configuration.UnrealShaderPlatform);
+        Assert.Equal("VULKAN_SM6", ParseWithoutProblems("unreal:\n  shader-platform: VULKAN_SM6\n").UnrealShaderPlatform);
+        Assert.Equal("PCD3D_SM6", ParseWithoutProblems("unreal:\n  shader-platform: SF_PCD3D_SM6\n").UnrealShaderPlatform);
         Assert.Equal(2029, ParseWithoutProblems("hlsl:\n  version: 202x\n").HlslVersion);
         Assert.Equal("lib_6_x", Assert.Single(ParseWithoutProblems("units:\n  - files: a.hlsl\n    target: lib_6_x\n").Units).Target);
         Assert.Equal(["QUALITY", "USE_FOG"], configuration.Symbols.Select(s => s.Name));
@@ -96,6 +99,8 @@ public sealed class HlslConfigurationTests : IDisposable
     [InlineData("unreal:\n  virtual-paths:\n    Plugin/A: x\n", "/ で始めて")]
     [InlineData("unreal:\n  engines: x\n", "'engines'")]
     [InlineData("unreal:\n  permutations: maybe\n", "unreal: の permutations には true か false")]
+    [InlineData("unreal:\n  shader-platform: METAL_SM6\n", "unreal: の shader-platform には PCD3D_SM6 / VULKAN_SM6")]
+    [InlineData("unreal:\n  shader-platform: VULKAN_SM6\nhlsl:\n  compiler: fxc\n", "compiler に fxc を指定できません")]
     [InlineData("hlsl:\n  enable-16bit-types: yes-please\n", "true か false")]
     [InlineData("hlsl:\n  payload-qualifiers: maybe\n", "true か false")]
     [InlineData("hlsl:\n  compiler: fxc\n  enable-16bit-types: true\n", "compiler が fxc では使用できません")]

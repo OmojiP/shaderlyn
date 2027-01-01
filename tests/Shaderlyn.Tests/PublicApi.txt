@@ -1419,7 +1419,6 @@ Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean Lack
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsBooleanResources { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsLongVectors { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsNodeShaders { get; }
-Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsNonMemberOperators { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsSizeOfEnumerations { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsStructuresInTypedBuffers { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Collections.Generic.IEnumerable`1[System.ValueTuple`2[System.Int32,Shaderlyn.Core.Syntax.SymbolCondition]] GetShaderModels(Shaderlyn.Semantics.AnalyzedProgram, Shaderlyn.Hlsl.Parsing.HlslCompileTarget)

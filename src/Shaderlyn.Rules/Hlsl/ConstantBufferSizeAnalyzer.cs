@@ -32,6 +32,11 @@ internal sealed partial class ConstantBufferSizeAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
+        if (compilation.EmitsSpirv())
+        {
+            return;
+        }
+
         ReportedLocations reported = new(compilation);
 
         foreach (AnalyzedProgram program in compilation.Programs)

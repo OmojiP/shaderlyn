@@ -219,6 +219,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
     {
         if (compilation.Environment is not IHlslEnvironment { SupportsBooleanResources: false }
             || !TypedResources.Contains(type.NameToken.Text)
+            || (compilation.EmitsSpirv() && type.NameToken.Text.StartsWith("Texture", StringComparison.Ordinal))
             || type.TemplateArguments is not [{ } element, ..]
             || !(compilation.TypeSystem.TryDescribeNumeric(element.Text, out ShaderNumericShape shape) && shape.BaseName == "bool")
             || type.Parent is not VariableDeclarationSyntax { Parent: CompilationUnitSyntax } declaration
@@ -435,7 +436,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             return ($"{resource} のレコードに {element.Text} は使用できません。{invalid}", HlslCompilerSet.Dxc);
         }
 
-        return resource is "ConstantBuffer" or "TextureBuffer"
+        return resource is "ConstantBuffer" or "TextureBuffer" && !compilation.EmitsSpirv()
             && type.Parent is VariableDeclarationSyntax { Parent: CompilationUnitSyntax } variable
             && variable.Variables.Any(v => v.IsArray && HasSeveralElements(v))
             && FindResource(name, throughBase: false) is { } viewed

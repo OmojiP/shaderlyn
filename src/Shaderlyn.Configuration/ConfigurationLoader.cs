@@ -44,7 +44,10 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownGraphicsApis = ["dx11", "dx12", "vulkan", "metal", "gles3", "glcore"];
 
     /// <summary><c>unreal:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations"];
+    private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations", "shader-platform"];
+
+    /// <summary><c>unreal: shader-platform</c> に書ける値。</summary>
+    private static readonly string[] KnownUnrealShaderPlatforms = ["PCD3D_SM6", "VULKAN_SM6"];
 
     /// <summary><c>hlsl:</c> の節で認識するキー。</summary>
     private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types", "payload-qualifiers", "default-linkage", "backwards-compatibility", "dxc", "generated"];
@@ -218,7 +221,7 @@ internal static class ConfigurationLoader
 
             ReportNonScalars(root, string.Empty, "version", "environment", "profile");
             ReportNonScalars(unity, "unity: の ", "profile", "project", "editor", "generated", "version", "shader-compiler-backend");
-            ReportNonScalars(unreal, "unreal: の ", "engine", "project");
+            ReportNonScalars(unreal, "unreal: の ", "engine", "project", "shader-platform");
             ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "payload-qualifiers", "default-linkage", "backwards-compatibility", "dxc", "generated");
 
             YamlMapping? glsl = ReadSection("glsl");
@@ -269,6 +272,7 @@ internal static class ConfigurationLoader
                 UnrealGeneratedDirectory = ResolvePath(ReadOptionalScalar(unreal, "generated")),
                 UnrealVirtualPaths = ReadVirtualPaths(unreal),
                 UnrealPermutations = ReadOptionalBoolean(unreal, "permutations", "unreal:"),
+                UnrealShaderPlatform = ReadUnrealShaderPlatform(unreal, hlsl),
                 HlslCompiler = ReadHlslCompiler(hlsl),
                 HlslVersion = ReadHlslVersion(hlsl),
                 HlslEnable16BitTypes = ReadHlslEnable16BitTypes(hlsl),
@@ -593,6 +597,37 @@ internal static class ConfigurationLoader
             }
 
             return units;
+        }
+
+        /// <summary>シェーダープラットフォーム (<c>unreal: shader-platform</c>) を読む。</summary>
+        /// <param name="unreal"><c>unreal:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <param name="hlsl"><c>hlsl:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <returns><c>PCD3D_SM6</c> か <c>VULKAN_SM6</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
+        private string? ReadUnrealShaderPlatform(YamlMapping? unreal, YamlMapping? hlsl)
+        {
+            if (unreal is null || !unreal.TryGetScalar("shader-platform", out YamlScalar? platform) || platform.Value.Length == 0)
+            {
+                return null;
+            }
+
+            string value = platform.Value.Trim().ToUpperInvariant();
+
+            // ターゲットのシェーダーフォーマットの名前 (SF_VULKAN_SM6) でも指定できる。
+            value = value.StartsWith("SF_", StringComparison.Ordinal) ? value[3..] : value;
+
+            if (!KnownUnrealShaderPlatforms.Contains(value))
+            {
+                problems.Add(new ConfigurationProblem(
+                    platform.Line, $"unreal: の shader-platform には {string.Join(" / ", KnownUnrealShaderPlatforms)} のどれかを指定してください ('{platform.Value}')。"));
+                return null;
+            }
+
+            if (value == "VULKAN_SM6" && hlsl is not null && hlsl.TryGetScalar("compiler", out YamlScalar? compiler) && string.Equals(compiler.Value.Trim(), "fxc", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add(new ConfigurationProblem(compiler.Line, "unreal: の shader-platform が VULKAN_SM6 の場合は、hlsl: の compiler に fxc を指定できません。DXC として解析します。"));
+            }
+
+            return value;
         }
 
         /// <summary>コンパイラ (<c>hlsl: compiler</c>) を読む。</summary>

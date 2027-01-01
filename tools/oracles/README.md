@@ -89,6 +89,9 @@ node tools/oracles/compare.mjs .work/oracle/unity/6.3.json --details
 
 Unreal Engine は `unreal/unreal.mjs` で記録します。`record.mjs` で記録した DXC・FXC の試験を `.usf` に写し、エンジンに付属する `ShaderCompileWorker` で直接コンパイルします (Windows だけ)。
 
+`ShaderCompileWorker` は、異常終了した場合も終了コードが 0 になり、エラーを出力しないことがあります。
+`unreal/scw.ps1` はデバッガーとして例外と `OutputDebugString` の文字列を受け取り、異常終了を `CRASH: 0x…`、エンジンの確認の失敗を `Assertion failed: …` の誤り (行番号は 0) として記録します。
+
 ```sh
 SHADERLYN_SCW=<エンジン>/Binaries/Win64/ShaderCompileWorker.exe node tools/oracles/unreal/unreal.mjs .work/oracle/hlsl/dxc-tests.json --cases=.work/unreal/dxc --out=.work/oracle/unreal/dxc-sm6.json
 node tools/oracles/compare.mjs .work/oracle/unreal/dxc-sm6.json --details
@@ -228,9 +231,9 @@ node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回�
 | Unity | Unity 2022.3 | Shaderlyn のテスト用のシェーダー・ShaderProbePack | 260 | 163 | 0 | 0 | 9 | 5 |
 | Unity | Unity 6.3 | 同上 | 260 | 164 | 0 | 0 | 9 | 5 |
 | Unity | Unity 6.6 | 同上 | 260 | 168 | 0 | 0 | 9 | 5 |
-| Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 682 | 0 | 0 | 265 | 103 |
-| Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 284 | 0 | 0 | 83 | 37 |
-| Unreal Engine | UE 5.5.4 (Vulkan SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 429 | 0 | 0 | 785 | 35 |
+| Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 682 | 0 | 0 | 266 | 104 |
+| Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 329 | 0 | 0 | 69 | 38 |
+| Unreal Engine | UE 5.5.4 (Vulkan SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 473 | 0 | 0 | 53 | 42 |
 | Unreal Engine | UE 5.5.4 (SM5) | DXC の試験の FXC の注記を持つものを `.usf` に写したもの | 50 | 35 | 0 | 0 | 328 | 4 |
 
 数えない誤りの理由は、次のとおりです。
@@ -245,9 +248,7 @@ node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回�
 - slangc が呼び出す別のコンパイラの失敗と、試験用の機能だけで発生するコンパイラの内部エラー
 - `#error` など、利用者が意図して止めるもの: Shaderlyn は情報 (CF0104) として報告します
 - Unreal Engine で、エントリポイントから使用しない関数の誤り: エンジンは、使用しない関数を取り除いてからコンパイルします
-- Unreal Engine の Vulkan (SM6) だけの誤り (584 件) と、Direct3D 12 だけの誤り (誤報告 127 件): 対象のプラットフォームを選択する設定が存在せず、Direct3D 12 を前提に検査するためです
-  ([Vulkan (SM6) との違い](../../docs/guide/environments/unreal.md#vulkan-sm6-との違い))
-- Unreal Engine の `ShaderCompileWorker` が、エラーを出力せずに終了するもの (誤報告 7 件): 記録には誤りが残りませんが、コンパイルには失敗しています
+- コンパイラの不具合で、コードの内容によらず異常終了するもの (1 件) と、コンパイルが終了せず、Vulkan の結果を記録できないもの (1 件)
 
 比較の条件と、先走りの理由は、次のとおりです。
 

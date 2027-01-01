@@ -23,6 +23,9 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.UninitializedOperand;
 
     /// <inheritdoc/>
+    protected override bool IsDxilOnly => true;
+
+    /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         if (node is not FunctionDeclarationSyntax { Body: { } body } function || Graphs.GetValue(scope, s => new CallGraph(s)).BodyOf(function) is not { } checkedBody)

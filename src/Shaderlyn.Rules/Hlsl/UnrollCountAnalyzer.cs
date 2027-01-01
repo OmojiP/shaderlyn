@@ -16,6 +16,9 @@ internal sealed class UnrollCountAnalyzer : HlslNodeAnalyzer
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.UnknownUnrollCount;
 
     /// <inheritdoc/>
+    protected override bool IsDxilOnly => true;
+
+    /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         if (HlslLoop.Create(node) is not { Condition: { } condition } loop

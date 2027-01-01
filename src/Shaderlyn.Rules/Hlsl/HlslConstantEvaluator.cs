@@ -139,6 +139,13 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
                 : null;
         }
 
+        if (ReturnedBy(name) is { Body: { } body } function)
+        {
+            return Execute(body, depth + 1) is { Returned: { } returned } && Evaluate(returned, depth + 1) is { } result && Convert(result, function.ReturnType.Name, literal: false) is { } converted
+                ? converted with { Form = HlslConstantForm.Propagated }
+                : null;
+        }
+
         // DXC も、min と max は定数式として計算する。
         return name is "min" or "max"
             && arguments.Length == 2
@@ -150,6 +157,87 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
                     first.IsInteger && second.IsInteger,
                     Max(first.Form, second.Form))
                 : null;
+    }
+
+    /// <summary>スカラーを返す、<c>return</c>・<c>if</c>・<c>switch</c> だけの関数。</summary>
+    private FunctionDeclarationSyntax? ReturnedBy(string name)
+        => _binder.TypeSystem is HlslTypeSystem && compilation.GetFunctionDeclarations(name, program).Where(f => f.IsDefinition).ToArray() is [{ Body: { } body } function] && IsScalar(function.ReturnType.Name)
+            && body.DescendantNodesAndSelf().OfType<StatementSyntax>().All(s => s is BlockStatementSyntax or ReturnStatementSyntax or IfStatementSyntax or SwitchStatementSyntax or SwitchLabelStatementSyntax or JumpStatementSyntax { Keyword.Text: "break" })
+                ? function
+                : null;
+
+    /// <summary>文を実行した結果。条件の値を特定できない場合は <see langword="null"/>。</summary>
+    private (ExpressionSyntax? Returned, bool IsBroken)? Execute(StatementSyntax? statement, int depth)
+    {
+        switch (statement)
+        {
+            case null:
+            case SwitchLabelStatementSyntax:
+                return (null, false);
+
+            case ReturnStatementSyntax { Expression: { } value }:
+                return (value, false);
+
+            case JumpStatementSyntax { Keyword.Text: "break" }:
+                return (null, true);
+
+            case BlockStatementSyntax block:
+                return ExecuteAll(block.Statements, depth);
+
+            case IfStatementSyntax branch:
+                return Evaluate(branch.Condition, depth + 1) is { } condition ? Execute(condition.Value != 0 ? branch.ThenStatement : branch.ElseStatement, depth + 1) : null;
+
+            case SwitchStatementSyntax choice when Evaluate(choice.Expression, depth + 1) is { } selected:
+                int start = -1;
+
+                for (int i = 0; i < choice.Statements.Length; i++)
+                {
+                    if (choice.Statements[i] is not SwitchLabelStatementSyntax label)
+                    {
+                        continue;
+                    }
+
+                    if (label.Value is null)
+                    {
+                        start = start < 0 ? i : start;
+                        continue;
+                    }
+
+                    if (Evaluate(label.Value, depth + 1) is not { } candidate)
+                    {
+                        return null;
+                    }
+
+                    if (candidate.Value == selected.Value)
+                    {
+                        start = i;
+                        break;
+                    }
+                }
+
+                return start < 0 ? (null, false) : ExecuteAll(choice.Statements.RemoveRange(0, start), depth) is { } run ? run with { IsBroken = false } : null;
+
+            default:
+                return null;
+        }
+    }
+
+    private (ExpressionSyntax? Returned, bool IsBroken)? ExecuteAll(ImmutableArray<StatementSyntax> statements, int depth)
+    {
+        foreach (StatementSyntax statement in statements)
+        {
+            if (depth > MaxDepth || Execute(statement, depth + 1) is not { } result)
+            {
+                return null;
+            }
+
+            if (result.Returned is not null || result.IsBroken)
+            {
+                return result;
+            }
+        }
+
+        return (null, false);
     }
 
     /// <summary>変数の値を、初期化子から求める。</summary>

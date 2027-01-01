@@ -65,7 +65,7 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
         {
             foreach (StructDeclarationSyntax declaration in program.Structs)
             {
-                AnalyzeStruct(context, compilation, declaration, dxcEntryStructs.Contains(declaration.Name), reported);
+                AnalyzeStruct(context, compilation, declaration, dxcEntryStructs.Contains(declaration.Name) && !compilation.EmitsSpirv(), reported);
             }
         }
     }
@@ -87,7 +87,7 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
             {
                 EntryElement element = elements[i];
 
-                if (elements.Take(i).FirstOrDefault(e => e.Overlaps(element) && (dxc || element.ConflictsInFxc(e, isOutput)) && conditions.IsPossible(e.Condition.And(element.Condition).And(compiled))) is not { } earlier)
+                if (elements.Take(i).FirstOrDefault(e => (compilation.EmitsSpirv() ? e.ConflictsInSpirv(element) : e.Overlaps(element)) && (dxc || element.ConflictsInFxc(e, isOutput)) && conditions.IsPossible(e.Condition.And(element.Condition).And(compiled))) is not { } earlier)
                 {
                     continue;
                 }

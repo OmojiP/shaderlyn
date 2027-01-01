@@ -17,6 +17,9 @@ internal sealed class RootSignatureBindingAnalyzer : HlslNodeAnalyzer
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.ResourceNotInRootSignature;
 
     /// <inheritdoc/>
+    protected override bool IsDxilOnly => true;
+
+    /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         // ライブラリでは、コンパイラが照合しない。[shader("…")] を付けた関数は、ライブラリとしてコンパイルする可能性がある。

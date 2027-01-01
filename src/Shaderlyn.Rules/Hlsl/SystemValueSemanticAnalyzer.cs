@@ -452,7 +452,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         {
             string bare = semantic.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
 
-            if (stage != HlslShaderStage.Pixel || shape != SystemValueShape.Out
+            if (stage != HlslShaderStage.Pixel || shape != SystemValueShape.Out || compilation.EmitsSpirv()
                 || !(bare.Equals("SV_Depth", StringComparison.OrdinalIgnoreCase)
                      || bare.Equals("SV_DepthGreaterEqual", StringComparison.OrdinalIgnoreCase)
                      || bare.Equals("SV_DepthLessEqual", StringComparison.OrdinalIgnoreCase)))

@@ -462,7 +462,7 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
                     scope.Report(node, attribute.NameToken, HlslCompilerSet.Dxc, $"[{attribute.Name}] の値は {first:0} になります。1 以上 1024 以下の整数を指定してください");
                     break;
 
-                case "instance" when first is < 1 or > 32 && stage.Value == HlslShaderStage.Geometry:
+                case "instance" when first is < 1 or > 32 && stage.Value == HlslShaderStage.Geometry && !scope.Compilation.EmitsSpirv():
                     bool isInteger = scope.Constants.Evaluate(ExpressionOf(arguments[0])!) is { IsInteger: true };
                     scope.Report(node, attribute.NameToken, HlslCompilerSet.Dxc | (isInteger ? HlslCompilerSet.Fxc : HlslCompilerSet.None), $"[{attribute.Name}] の値は {first:0} になります。1 以上 32 以下の整数を指定してください");
                     break;
