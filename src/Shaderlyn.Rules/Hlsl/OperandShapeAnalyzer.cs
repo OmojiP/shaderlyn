@@ -13,15 +13,15 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>二項演算子の両辺か、条件演算子の条件と値が、揃えられない形のベクトルと行列である式を報告する (HL0504)。</summary>
+/// <summary>二項演算子の両辺か、条件演算子の条件と値が、形を一致させられないベクトルと行列である式を報告する (HL0504)。</summary>
 /// <remarks>
-/// 揃え方は <see cref="HlslConversion.CombineOperandShapes"/> の規則による。
+/// 形を一致させる方法は <see cref="HlslConversion.CombineOperandShapes"/> の規則による。
 /// FXC は、列が 1 つの行列 (<c>float2x1</c> など) とそれより長いベクトルの組も、エントリポイントから到達する関数の中でだけ誤りにする。DXC は受け付ける。
 /// <c>&amp;&amp;</c>・<c>||</c> は、HLSL 2021 ではベクトルに使用できず HL0349 が報告するため対象にしない。
 /// </remarks>
 internal sealed class OperandShapeAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>両辺の形を揃える演算子。</summary>
+    /// <summary>両辺の形を一致させる演算子。</summary>
     private static readonly FrozenSet<string> Operators = new[]
     {
         "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&", "|", "^", "<<", ">>",
@@ -84,8 +84,8 @@ internal sealed class OperandShapeAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            string message = $"{leftType} と {rightType} は形を揃えられないため、演算子 '{binary.OperatorToken.Text}' は使用できません。"
-                + $"成分を選んで両辺の形を揃えてください。{rejecting.Suffix(compilers)}";
+            string message = $"{leftType} と {rightType} は形を一致させられないため、演算子 '{binary.OperatorToken.Text}' は使用できません。"
+                + $"成分を選んで両辺の形を一致させてください。{rejecting.Suffix(compilers)}";
 
             // 定義ごとに複製した文・関数の中なら、その複製の構成のときの誤りである。構成を添えて、複製をまたいで条件の和をとる。
             if (conditions.GetCopyCondition(binary) is not null)
@@ -128,14 +128,14 @@ internal sealed class OperandShapeAnalyzer : SemanticRuleAnalyzer
         if (HlslConversion.CombineOperandShapes(first, second) is not { } result)
         {
             rejecting = HlslCompilerSet.Both;
-            message = "条件演算子 (?:) の 2 つの値の形を揃えられません。成分を選んで形を揃えてください。";
+            message = "条件演算子 (?:) の 2 つの値の形を一致させられません。成分を選んで形を一致させてください。";
         }
         else if (ShapeOf(conditional.Condition) is { } condition
                  && !IsSingle(condition) && !IsSingle(result)
                  && (condition.Rows != result.Rows || condition.Columns != result.Columns))
         {
             rejecting = HlslCompilerSet.Fxc | (language.Dialects.Any(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion < HlslLanguageVersion.Hlsl2021) ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
-            message = $"条件演算子 (?:) の条件 ({Describe(condition)}) と値 ({Describe(result)}) の成分の数が一致しません。条件と値の成分の数を揃えてください。";
+            message = $"条件演算子 (?:) の条件 ({Describe(condition)}) と値 ({Describe(result)}) の成分の数が一致しません。条件と値の成分の数を一致させてください。";
         }
 
         HlslCompilerSet compilers = HlslCompilerSets.Of(language);

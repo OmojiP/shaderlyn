@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>形を揃えられない値どうしの二項演算 (HL0504) と、形の違う値どうしの演算の型の検証。</summary>
+/// <summary>形を一致させられない値どうしの二項演算 (HL0504) と、形の違う値どうしの演算の型の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class OperandShapeTests(ITestOutputHelper output)
 {
@@ -41,9 +41,9 @@ public sealed class OperandShapeTests(ITestOutputHelper output)
         [numthreads(1, 1, 1)] void main() { o[0] = f(o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7]); }
         """;
 
-    /// <summary>DXC は、揃えられない形のベクトルと行列の演算を誤りにする。</summary>
+    /// <summary>DXC は、形を一致させられないベクトルと行列の演算を誤りにする。</summary>
     [Fact]
-    public void DXCでは形を揃えられない演算を報告する()
+    public void DXCでは形を一致させられない演算を報告する()
     {
         Assert.Equal([4, 5, 6, 7, 19], Lines(Analyze(Code, fxc: false), "HL0504"));
     }

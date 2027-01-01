@@ -208,16 +208,16 @@ internal static class HlslRuleDescriptors
             + "ベクトルと行列の間は、成分の数が同じ場合と、1 行か 1 列の行列とベクトルの間で成分を減らす場合だけ変換できます。",
         helpLinkUri: DocumentationLinks.For("HL0503"));
 
-    /// <summary>二項演算子の両辺が、揃えられない形のベクトルと行列である。</summary>
+    /// <summary>二項演算子の両辺が、形を一致させられないベクトルと行列である。</summary>
     public static DiagnosticDescriptor OperandShapeMismatch { get; } = new(
         id: "HL0504",
-        title: "演算子に使用した値の形を揃えられません",
+        title: "演算子に使用した値の形を一致させられません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "二項演算子は、両辺の形を、成分の少ないほうに揃えてから計算します。"
-            + "行列と成分の数が違うベクトルや、どちらの行と列も相手以下にならない行列どうし (float1x2 と float2x1 など) は揃えられません。"
-            + "条件演算子 (?:) は、条件と 2 つの値の成分の数を揃えて使用します。",
+        description: "二項演算子は、両辺の形を、成分の少ないほうに一致させてから計算します。"
+            + "行列と成分の数が違うベクトルや、どちらの行と列も相手以下にならない行列どうし (float1x2 と float2x1 など) は一致させられません。"
+            + "条件演算子 (?:) は、条件と 2 つの値の成分の数を一致させて使用します。",
         helpLinkUri: DocumentationLinks.For("HL0504"));
 
     public static DiagnosticDescriptor NotWritableTarget { get; } = new(
