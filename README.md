@@ -69,7 +69,7 @@ Unity では、パスごと・グラフィックス API ごとに FXC と DXC (H
 `#pragma use_dxc` / `#pragma require` の書き方で DX11 では使用できなくなるシェーダー (UN0203) や、
 その構成のコンパイラではコンパイルできない構文 (`int64_t` を FXC で使用するなど、HL0003) を報告します。
 判定の表は [Unity の環境「シェーダーのコンパイラ」](docs/guide/environments/unity.md#シェーダーのコンパイラ) にあります。
-Unity 以外にも、DXC で直接コンパイルする HLSL・Unreal Engine・独自エンジンのシェーダーを、設定ファイルで環境を選んで解析できます。
+Unity 以外のシェーダーは、設定ファイルで環境を選んで解析します。GLSL・Godot・Slang・WGSL のファイルは、拡張子から環境を決めます。
 
 ### 2. variability-aware な設計で `#if` 分岐を考慮して解析
 

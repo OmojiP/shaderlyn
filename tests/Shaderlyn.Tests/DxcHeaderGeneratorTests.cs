@@ -55,6 +55,46 @@ public sealed class DxcHeaderGeneratorTests
         }
     }
 
+    [Fact]
+    public void 取り出したヘッダが現在の_DXC_と一致しない場合だけ伝える()
+    {
+        string root = Directory.CreateTempSubdirectory("shaderlyn-dxc-test-").FullName;
+
+        try
+        {
+            string dxc = Path.Combine(root, "dxc");
+            string generated = Path.Combine(root, "generated");
+            string library = OperatingSystem.IsWindows() ? "dxcompiler.dll" : OperatingSystem.IsMacOS() ? "libdxcompiler.dylib" : "libdxcompiler.so";
+            Directory.CreateDirectory(dxc);
+            File.WriteAllText(Path.Combine(dxc, OperatingSystem.IsWindows() ? "dxc.exe" : "dxc"), string.Empty);
+
+            void Install(string extra) => File.Move(
+                WriteBinary("garbage", Content("A", "#include <enable_if>"), Content("B", extra), Content("C"), Content("D"), "dx/linalg.h", "type_traits", "vector_utils", "'defined'"),
+                Path.Combine(dxc, library),
+                overwrite: true);
+
+            Install("one");
+            DxcHeaderGenerator.Write(DxcHeaderGenerator.Extract(Path.Combine(dxc, library), out _)!, generated);
+            Assert.Null(DxcHeaderGenerator.DescribeMismatch(generated, dxc));
+
+            // 改行だけの違いは無視する。
+            string header = Path.Combine(generated, "enable_if");
+            File.WriteAllText(header, File.ReadAllText(header).Replace("\n", "\r\n", StringComparison.Ordinal));
+            Assert.Null(DxcHeaderGenerator.DescribeMismatch(generated, dxc));
+
+            Install("two");
+            Assert.Contains("1 個", DxcHeaderGenerator.DescribeMismatch(generated, dxc), StringComparison.Ordinal);
+            Assert.Contains("4 個", DxcHeaderGenerator.DescribeMismatch(Path.Combine(root, "missing"), dxc), StringComparison.Ordinal);
+
+            // DXC が存在しない環境では確認しない。
+            Assert.Null(DxcHeaderGenerator.DescribeMismatch(generated, Path.Combine(root, "missing")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>文字列を NUL で区切り、アラインメントの NUL を挟んで書いたファイルを作る。</summary>
     private static string WriteBinary(params string[] strings)
     {

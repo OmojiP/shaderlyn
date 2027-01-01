@@ -129,6 +129,8 @@ internal sealed class AnalysisSession
             UnrealShaderPlatform = unreal.ShaderPlatform;
         }
 
+        DxcGeneratedDirectory = settings.Configuration.HlslGeneratedDirectory;
+        DxcPath = settings.Configuration.HlslDxcPath;
         UnityProjectPath = options.UnityProjectPath;
         UnityGeneratedDirectory = options.UnityGeneratedDirectory;
         EnvironmentChosen = environmentName is not null || settings.EnvironmentInConfiguration;
@@ -241,6 +243,12 @@ internal sealed class AnalysisSession
 
     /// <summary>Unreal の環境で解析するシェーダープラットフォーム。</summary>
     internal string UnrealShaderPlatform { get; } = Unreal.UnrealShaderLanguageVersions.DefaultShaderPlatform;
+
+    /// <summary><c>--dxc-generate</c> で取り出したヘッダのフォルダー (<c>hlsl: generated</c>)。指定がない場合は <see langword="null"/>。</summary>
+    internal string? DxcGeneratedDirectory { get; }
+
+    /// <summary>DXC の場所 (<c>hlsl: dxc</c>)。指定がない場合は <see langword="null"/>。</summary>
+    internal string? DxcPath { get; }
 
     /// <summary><c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>)。Unity の環境で書いていなければ <see langword="null"/>。</summary>
     public string? UnityGeneratedDirectory { get; }

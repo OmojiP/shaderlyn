@@ -59,6 +59,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
     private readonly Dictionary<(AnalyzedProgram, string), ImmutableArray<ShaderSyntaxNode>> _declarations = [];
     private readonly Dictionary<AnalyzedProgram, ShaderSyntaxNode[]> _typeDeclarations = [];
     private readonly Dictionary<AnalyzedProgram, HlslNamespaces> _namespaces = [];
+    private readonly Dictionary<AnalyzedProgram, ILookup<string, ShaderSyntaxToken>> _elaborated = [];
     private readonly Dictionary<AnalyzedProgram, ILookup<string, StructDeclarationSyntax?>> _values = [];
 
     /// <summary>型を使用できない場合に、その範囲を表す言葉を返す。</summary>
@@ -146,7 +147,17 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
     }
 
     /// <summary><c>struct T</c> の形で書いた名前。仮引数の型に書いた場合は、前方宣言を兼ねる。</summary>
-    private static IEnumerable<ShaderSyntaxToken> ElaboratedNames(AnalyzedProgram program)
+    private ILookup<string, ShaderSyntaxToken> ElaboratedNames(AnalyzedProgram program)
+    {
+        if (!_elaborated.TryGetValue(program, out ILookup<string, ShaderSyntaxToken>? names))
+        {
+            _elaborated[program] = names = FindElaboratedNames(program).ToLookup(t => t.Text, StringComparer.Ordinal);
+        }
+
+        return names;
+    }
+
+    private static IEnumerable<ShaderSyntaxToken> FindElaboratedNames(AnalyzedProgram program)
     {
         ShaderSyntaxToken? previous = null;
         bool isEnumeration = false;
@@ -242,7 +253,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
             && declarations.All(d => d is StructDeclarationSyntax { Parent: CompilationUnitSyntax, NameToken: { IsFromMacroExpansion: false } name }
                 && ReferenceEquals(name.Source, token.Source)
                 && name.Span.Start > token.Span.Start)
-            && !ElaboratedNames(program).Any(n => n.Text == token.Text && ReferenceEquals(n.Source, token.Source) && n.Span.Start <= token.Span.Start);
+            && !ElaboratedNames(program)[token.Text].Any(n => ReferenceEquals(n.Source, token.Source) && n.Span.Start <= token.Span.Start);
     }
 
     /// <summary>宣言がすべて、型を使用する位置を囲まない名前空間の中にあるか。</summary>
@@ -294,7 +305,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
 
         // 前方宣言を兼ねる書き方 (struct T x) は、囲む範囲にも名前を宣言する。
         if (owners.Contains(null)
-            || ElaboratedNames(program).Any(n => n.Text == token.Text && !declarations.Any(d => d is StructDeclarationSyntax { NameToken: { } name } && ReferenceEquals(name, n)))
+            || ElaboratedNames(program)[token.Text].Any(n => !declarations.Any(d => d is StructDeclarationSyntax { NameToken: { } name } && ReferenceEquals(name, n)))
             || NamespacesOf(program).IsImported(token.Text))
         {
             return false;
@@ -358,7 +369,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
     private bool IsUndefinedElaborated(AnalyzedProgram program, ShaderSyntaxToken token, ShaderSyntaxNode type, HlslCompilerSet compilers)
         => (type is TypeSyntax || (type is TypedefDeclarationSyntax && compilers == HlslCompilerSet.Fxc))
            && (compilers == HlslCompilerSet.Fxc || RequiresCompleteType(type))
-           && ElaboratedNames(program).Any(n => ReferenceEquals(n, token))
+           && ElaboratedNames(program)[token.Text].Any(n => ReferenceEquals(n, token))
            && !type.Ancestors().Any(a => a is TemplateDeclarationSyntax)
            && !program.Tree.PreprocessResult.Macros.ContainsKey(token.Text)
            && !program.Tree.Root.TypeAliases.ContainsKey(token.Text)
@@ -417,7 +428,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
             foreach (AnalyzedProgram tree in compilation.Programs.Concat(compilation.SymbolVariants))
             {
                 _declared.UnionWith(tree.Tree.PreprocessResult.Macros.Keys);
-                _declared.UnionWith(ElaboratedNames(tree).Select(t => t.Text));
+                _declared.UnionWith(ElaboratedNames(tree).Select(names => names.Key));
 
                 foreach (ShaderSyntaxNode node in tree.Tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
                 {

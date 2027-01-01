@@ -186,6 +186,7 @@ public static class Program
         await ReportUnsupportedFilesAsync(options, unsupportedFiles, errorOutput).ConfigureAwait(false);
         await ReportStaleUnrealGenerationAsync(groups, errorOutput).ConfigureAwait(false);
         await ReportMismatchedUnityGenerationAsync(groups, errorOutput).ConfigureAwait(false);
+        await ReportMismatchedDxcHeadersAsync(groups, errorOutput).ConfigureAwait(false);
 
         if (options.InspectOutputPath is { } inspectOutputPath)
         {
@@ -1145,6 +1146,33 @@ public static class Program
             if (UnityIncludeGeneration.DescribeMismatch(generated, project) is { } message)
             {
                 await errorOutput.WriteLineAsync(message).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary><c>--dxc-generate</c> で取り出したヘッダが、現在の DXC と一致しない場合に伝える (<see cref="DxcHeaderGenerator.DescribeMismatch"/>)。</summary>
+    /// <param name="groups">解析設定。</param>
+    /// <param name="errorOutput">標準エラー。解析結果 (JSON や SARIF) には混ぜない。</param>
+    /// <returns>非同期操作。</returns>
+    private static async Task ReportMismatchedDxcHeadersAsync(ImmutableArray<AnalysisSetting> groups, TextWriter errorOutput)
+    {
+        IEnumerable<(string Generated, string? Dxc)> pairs = groups
+            .Where(g => !g.Files.IsEmpty && g.Settings.Configuration.HlslGeneratedDirectory is not null)
+            .Select(g => (Path.GetFullPath(g.Settings.Configuration.HlslGeneratedDirectory!), g.Settings.Configuration.HlslDxcPath))
+            .Distinct();
+
+        foreach ((string generated, string? dxc) in pairs)
+        {
+            try
+            {
+                if (DxcHeaderGenerator.DescribeMismatch(generated, dxc) is { } message)
+                {
+                    await errorOutput.WriteLineAsync(message).ConfigureAwait(false);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                await errorOutput.WriteLineAsync($"hlsl: generated のヘッダを確認できませんでした: {exception.Message}").ConfigureAwait(false);
             }
         }
     }

@@ -121,6 +121,32 @@ internal static partial class DxcHeaderGenerator
         }
     }
 
+    /// <summary>取り出したヘッダが、現在の DXC の組み込みのヘッダと一致するかを確認する。</summary>
+    /// <param name="generatedDirectory">設定ファイルの <c>hlsl: generated</c>。</param>
+    /// <param name="location">設定ファイルの <c>hlsl: dxc</c>。</param>
+    /// <returns>一致しない場合に利用者へ伝える文。一致する場合と、DXC が存在しないか、組み込みのヘッダを持たない場合は <see langword="null"/>。</returns>
+    /// <remarks>バージョン管理に含めると改行が変わる場合があるため、改行の違いは無視する。</remarks>
+    public static string? DescribeMismatch(string generatedDirectory, string? location)
+    {
+        if (Locate(location) is not { } dxc || Extract(dxc.Compiler, out _) is not { } headers)
+        {
+            return null;
+        }
+
+        int changed = headers.Count(header =>
+        {
+            string path = Path.Combine(generatedDirectory, header.Name.Replace('/', Path.DirectorySeparatorChar));
+            return !File.Exists(path) || Normalize(File.ReadAllText(path)) != Normalize(header.Content);
+        });
+
+        return changed == 0
+            ? null
+            : $"hlsl: generated のヘッダのうち {changed} 個が、DXC の組み込みのヘッダと一致しません ({dxc.Compiler})。" + Environment.NewLine
+                + "DXC を更新した場合は、--dxc-generate で再生成してください。";
+
+        static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+    }
+
     /// <summary>書き出したヘッダが、DXC の組み込みのヘッダと同じ前処理の結果になるかを dxc で確かめる。</summary>
     /// <param name="executable">dxc の実行ファイル。</param>
     /// <param name="headers">ヘッダ。</param>

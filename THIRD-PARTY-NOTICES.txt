@@ -187,6 +187,13 @@ source/slang/*.meta.slang and source/standard-modules of Slang 2026.19
 (https://github.com/shader-slang/slang). The generators are
 tools/slang/stdlib.mjs and tools/slang/signatures.mjs.
 
+The tables of type members, GLSL-only names and SPIR-V instruction names
+(SlangMembers.g.txt, SlangGlslNames.g.txt and SpirvInstructions.g.txt in the
+same folder) contain names taken from the same source files and from the
+slangc 2026.19 release, checked by compiling them with slangc. The generators
+are tools/slang/members.mjs, tools/slang/glsl-names.mjs and
+tools/slang/spirv-instructions.mjs.
+
 These files of Slang are distributed under the following license:
 
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
