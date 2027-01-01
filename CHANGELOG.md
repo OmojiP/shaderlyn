@@ -10,6 +10,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ## [未リリース]
 
+## [0.4.0] - 2027-01-01
+
 主な変更を記載する。ルールごとの詳細は [0.4.0 の変更の詳細](docs/changelog/0.4.0.md) にある。
 
 ### 追加
@@ -40,8 +42,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 - **破壊的変更:** `ShaderSyntaxNode` の `WireChildren` (protected) を削除した
 - **破壊的変更:** `UnityPreprocessorDirectives.UnsupportedDirectives` を削除した。Unity のプリプロセッサの規則は `PreprocessorOptions.UnityRules` で指定する
+- **破壊的変更:** `ShaderLexer.LexerDiagnostic` のコンストラクターと `Deconstruct` に `Quote` を追加した
+- Unreal Engine: `--unreal-generate` で生成するファイルの内容を変更した。0.3.7 までに生成したファイルは再生成が必要
 - SL1021: 既定の重要度を警告からエラーに変更した
 - UN0103: どの構成でも到達する `#error` を、Unity のバージョンを特定でき、すべての include を解決できた場合はエラーにした
+- UN0101: `#pragma once` を書いたファイルを実際に 2 度取り込んでいて、関数か構造体が再定義になる場合はエラーにした
 - CF0003: `#ifdef A || B` のような余分な記述を、Unity・Slang・GLSL ではエラーにした
 - CF0510 (Slang): 生成するコードに含まれることを特定できない添字を、エラーから情報に変更した
 - Unity: `SHADER_TARGET` と `SHADER_AVAILABLE_*`・`SHADER_REQUIRE_*` を、Unity と同じ規則で定義する。分岐によっては、解析するコードが変わる
@@ -1057,7 +1062,8 @@ GLSL のファイルの構文の誤りを指摘する (宣言・型の検査は 
 
 [0.1.0 の変更](docs/changelog/0.1-0.2.md#010---2026-10-02)を参照。
 
-[未リリース]: https://github.com/OmojiP/shaderlyn/compare/v0.3.7...HEAD
+[未リリース]: https://github.com/OmojiP/shaderlyn/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/OmojiP/shaderlyn/compare/v0.3.7...v0.4.0
 [0.3.7]: https://github.com/OmojiP/shaderlyn/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/OmojiP/shaderlyn/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/OmojiP/shaderlyn/compare/v0.3.4...v0.3.5
