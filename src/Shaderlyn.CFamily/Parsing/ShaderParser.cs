@@ -200,6 +200,13 @@ internal abstract class ShaderParser
     /// <summary>型の名前を <c>.</c> で修飾してよいか (Slang の <c>BCTile.Differential</c>)。型引数を書いた型の後ろの <c>.</c> も静的なメンバーとして読む (<c>MLVec&lt;4&gt;.fromArray</c>)。</summary>
     protected virtual bool AcceptsDottedTypeNames => false;
 
+    /// <summary>型の名前の前に、大域の名前空間を指す <c>::</c> を書けるか (<c>static ::Light light;</c>)。</summary>
+    protected virtual bool AcceptsGlobalTypeNames => AcceptsDottedTypeNames;
+
+    /// <summary>指定した位置から、<c>::名前</c> の形の型が始まる可能性があるか。</summary>
+    private bool IsGlobalTypeName(int offset)
+        => AcceptsGlobalTypeNames && Peek(offset).Kind == ShaderSyntaxKind.ColonColonToken && Peek(offset + 1).Kind == ShaderSyntaxKind.IdentifierToken;
+
     /// <summary>型引数を書いて呼べる名前 (ジェネリックの関数と型) として覚える。</summary>
     protected void RegisterTemplateName(string name) => _templateNames.Add(name);
 
@@ -766,9 +773,7 @@ internal abstract class ShaderParser
         ImmutableArray<AttributeSyntax> attributes,
         ImmutableArray<ShaderSyntaxToken> modifiers)
     {
-        // 大域の名前空間の :: で始まる型 (Slang の static ::Number foo) は、型として読む。
-        if (Current.Kind != ShaderSyntaxKind.IdentifierToken
-            && !(AcceptsDottedTypeNames && Current.Kind == ShaderSyntaxKind.ColonColonToken && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken))
+        if (Current.Kind != ShaderSyntaxKind.IdentifierToken && !IsGlobalTypeName(0))
         {
             return RecoverDeclaration(DescribeExpected("型名"));
         }
@@ -1537,17 +1542,19 @@ internal abstract class ShaderParser
         {
             colon = Advance();
 
-            if (Current.Kind == ShaderSyntaxKind.IdentifierToken)
+            if (IsBaseType(0))
             {
                 baseTypes.Add(ParseType());
             }
 
-            while (AcceptsMultipleBaseTypes && Current.Kind == ShaderSyntaxKind.CommaToken && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken)
+            while (AcceptsMultipleBaseTypes && Current.Kind == ShaderSyntaxKind.CommaToken && IsBaseType(1))
             {
                 _ = Advance();
                 baseTypes.Add(ParseType());
             }
         }
+
+        bool IsBaseType(int offset) => Peek(offset).Kind == ShaderSyntaxKind.IdentifierToken || IsGlobalTypeName(offset);
 
         if (keyword.Text == "interface" && name is not null)
         {
@@ -1959,8 +1966,7 @@ internal abstract class ShaderParser
             modifiers.Add(Advance());
         }
 
-        // 大域の名前空間を指す :: (Slang の static ::Number foo)。
-        if (AcceptsDottedTypeNames && Current.Kind == ShaderSyntaxKind.ColonColonToken && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken)
+        if (IsGlobalTypeName(0))
         {
             modifiers.Add(Advance());
         }
@@ -2690,6 +2696,14 @@ internal abstract class ShaderParser
     /// </remarks>
     private bool LooksLikeDeclaration()
     {
+        if (IsGlobalTypeName(0))
+        {
+            _index++;
+            bool isDeclaration = LooksLikeDeclaration();
+            _index--;
+            return isDeclaration;
+        }
+
         if (Current.Kind != ShaderSyntaxKind.IdentifierToken || LooksLikeLanguageExpression())
         {
             return false;
@@ -3233,13 +3247,15 @@ internal abstract class ShaderParser
     /// </remarks>
     private bool LooksLikeCast()
     {
-        if (Peek(1).Kind != ShaderSyntaxKind.IdentifierToken)
+        bool isGlobal = IsGlobalTypeName(1);
+
+        if (Peek(1).Kind != ShaderSyntaxKind.IdentifierToken && !isGlobal)
         {
             return false;
         }
 
         // 括弧の中を読み飛ばして閉じ括弧を探す。
-        int offset = 1;
+        int offset = isGlobal ? 2 : 1;
 
         // (const int) や (unsigned int) の形では、型名の前に修飾子が並ぶ。
         // 組み込み型かどうかは、修飾子を越えた先の名前で判定する。

@@ -16,6 +16,9 @@ internal readonly record struct HlslWrite(ExpressionSyntax Node, ExpressionSynta
         ],
         StringComparer.Ordinal);
 
+    /// <summary>引数を演算に使用し、書き込まない組み込み関数の名前か。同じ名前の利用者の関数があるかは調べない。</summary>
+    public static bool IsReadOnlyIntrinsicName(string name) => ReadOnlyIntrinsics.Contains(name);
+
     /// <summary>引数を演算に使用し、書き込まない組み込み関数か。</summary>
     public static bool IsReadOnlyIntrinsic(string name, HlslNodeAnalyzer.Scope scope)
         => ReadOnlyIntrinsics.Contains(name) && scope.Compilation.GetFunctionDeclarations(name, scope.Program).IsEmpty;

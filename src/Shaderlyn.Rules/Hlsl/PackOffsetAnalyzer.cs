@@ -9,6 +9,7 @@ using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
@@ -237,7 +238,7 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
     private static partial Regex OffsetPattern();
 
     /// <summary>定数バッファの変数の配置。</summary>
-    private sealed class Layout(ShaderCompilation compilation, AnalyzedProgram program, HlslLanguageOptions language)
+    internal sealed class Layout(ShaderCompilation compilation, AnalyzedProgram program, HlslLanguageOptions language)
     {
         private const int MaxDepth = 8;
         private const int MaxComponents = 16384;
@@ -297,9 +298,9 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
             return Place(components, start, field, variable, 0) is null ? null : components;
         }
 
-        private int? Place(HashSet<int> components, int offset, VariableDeclarationSyntax field, VariableDeclaratorSyntax variable, int depth)
+        private int? Place(HashSet<int> components, int offset, VariableDeclarationSyntax field, VariableDeclaratorSyntax variable, int depth, int? count = null)
         {
-            if (ElementsOf(field, variable) is not { } elements)
+            if ((count ?? ElementsOf(field, variable)) is not { } elements)
             {
                 return null;
             }
@@ -368,6 +369,120 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
 
             bool Has(string modifier) => field.HasModifier(modifier) || field.Type.ModifierTokens.Any(t => t.Text == modifier);
         }
+
+        /// <summary>式の値が、定数バッファの最後のレジスターより後にあるか。配置を特定できない場合は <see langword="false"/>。</summary>
+        /// <param name="access">定数バッファの変数の、フィールドか要素。</param>
+        /// <param name="constants">添字の値を求める仕組み。</param>
+        public bool IsOutsideBuffer(ExpressionSyntax access, HlslConstantEvaluator constants)
+        {
+            if (HlslWrite.RootOf(access) is not { } root || compilation.GetExpressionTypeBinder(program).ResolveName(root) is not { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable }] }
+                || declaration.HasModifier("static") || declaration.HasModifier("groupshared"))
+            {
+                return false;
+            }
+
+            (VariableDeclarationSyntax Field, VariableDeclaratorSyntax Variable)[] members;
+            string? structure = declaration.Type is { Name: "ConstantBuffer", TemplateArguments: [{ } element] } && !variable.IsArray ? element.Text : null;
+
+            if (structure is not null)
+            {
+                members = MembersOf(structure, 0) ?? [];
+            }
+            else if (declaration.Parent is ConstantBufferDeclarationSyntax buffer)
+            {
+                members = [.. buffer.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().SelectMany(f => f.Variables.Select(v => (f, v)))];
+            }
+            else
+            {
+                members = [.. program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>().Where(f => !f.HasModifier("static") && !f.HasModifier("groupshared")
+                    && (compilation.TypeSystem.TryDescribeNumeric(f.Type.Name, out _) || IsStruct(program, f.Type.Name))).SelectMany(f => f.Variables.Select(v => (f, v)))];
+            }
+
+            if (members.Any(m => m.Field.DescendantTokens().Any(t => t.Text is "packoffset" or "register")))
+            {
+                return false;
+            }
+
+            int end = 0;
+            int? start = structure is null ? null : 0;
+
+            foreach ((VariableDeclarationSyntax field, VariableDeclaratorSyntax member) in members)
+            {
+                if (member == variable)
+                {
+                    start = end;
+                }
+
+                if (Place([], end, field, member, 0) is not { } next)
+                {
+                    return false;
+                }
+
+                end = next;
+            }
+
+            return start is { } from && Locate(access) is { } located && located.Offset / 4 >= (end + 3) / 4;
+
+            // 式が指す変数と、その中の要素の位置。
+            (int Offset, VariableDeclarationSyntax Field, VariableDeclaratorSyntax Variable, int Rank)? Locate(ExpressionSyntax expression)
+            {
+                switch (expression)
+                {
+                    case ParenthesizedExpressionSyntax parenthesized:
+                        return Locate(parenthesized.Expression);
+
+                    case IdentifierExpressionSyntax:
+                        return (structure is null ? Align(from, declaration, variable) : 0, declaration, variable, 0);
+
+                    case MemberAccessExpressionSyntax member when Locate(member.Target) is { } owner:
+                        if (MembersOf(owner.Field == declaration && structure is not null ? structure : owner.Field.Type.Name, 0) is not { } fields)
+                        {
+                            return compilation.TypeSystem.TryDescribeNumeric(owner.Field.Type.Name, out _) ? owner : null;
+                        }
+
+                        int offset = owner.Offset;
+
+                        foreach ((VariableDeclarationSyntax field, VariableDeclaratorSyntax inner) in fields)
+                        {
+                            if (inner.Name == member.Name)
+                            {
+                                return (Align(offset, field, inner), field, inner, 0);
+                            }
+
+                            if (Place([], offset, field, inner, 1) is not { } next)
+                            {
+                                return null;
+                            }
+
+                            offset = next;
+                        }
+
+                        return null;
+
+                    case ElementAccessExpressionSyntax indexed when Locate(indexed.Target) is { } array:
+                        ImmutableArray<int?> dimensions = _types.Declared(array.Field.Type.Name, array.Variable.AllArrayRanks).Dimensions;
+
+                        // ベクトルと行列の中の位置は、先頭の成分の位置とみなす。
+                        if (array.Rank >= dimensions.Length)
+                        {
+                            return array;
+                        }
+
+                        return constants.Evaluate(indexed.Index) is { IsInteger: true, Value: >= 0 and < MaxComponents } index && Place([], 0, array.Field, array.Variable, 0, count: 1) is { } size
+                            ? (array.Offset + ((int)index.Value * ((size + 3) / 4 * 4) * dimensions.Skip(array.Rank + 1).Aggregate(1, (total, d) => total * (d ?? 1))), array.Field, array.Variable, array.Rank + 1)
+                            : null;
+
+                    default:
+                        return null;
+                }
+            }
+        }
+
+        /// <summary>変数の先頭の位置。配列・構造体・行列と、レジスターをまたぐベクトルは、次のレジスターに配置する。</summary>
+        private int Align(int offset, VariableDeclarationSyntax field, VariableDeclaratorSyntax variable)
+            => variable.IsArray || field.Type.ArrayRanks.Length > 0 || !compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out ShaderNumericShape shape) || shape.Kind == ShaderNumericKind.Matrix || (offset % 4) + shape.Columns > 4
+                ? (offset + 3) / 4 * 4
+                : offset;
 
         /// <summary>配列の要素の総数。配列でない場合は 1、特定できない場合は <see langword="null"/>。</summary>
         private int? ElementsOf(VariableDeclarationSyntax field, VariableDeclaratorSyntax variable)

@@ -121,19 +121,6 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
 
                         break;
 
-                    // N1::N2::Bad (N1.N2 は名前空間)
-                    case MemberAccessExpressionSyntax { Target: MemberAccessExpressionSyntax inner } access
-                        when !access.NameToken.IsMissing && !compilation.UnanalyzedIdentifiers.Contains(access.Name) && PathOf(inner) is var (first, path) && path.Count > 1
-                             && binder.ResolveName(first).Kind == DeclaredNameKind.NotFound
-                             && NamespacesAt(root, path) is { Length: > 0 } spaces && !spaces.Any(s => s.DescendantTokens().Any(t => t.Text == access.Name))
-                             && !program.Tree.PreprocessResult.Tokens.Any(t => t.Text is "import" or "__exported"):
-                        if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } spaceLocation)
-                        {
-                            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, spaceLocation, $"名前空間 '{string.Join("::", path)}'", $"'{access.Name}' ", string.Empty));
-                        }
-
-                        break;
-
                     // p.f() (extension Ptr<int> に追加したメソッド)。ポインターの値からは、指す先の型のメンバーだけを使用できる。
                     case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax pointer, DotToken.Kind: not ShaderSyntaxKind.ColonColonToken } access }
                         when binder.ResolveName(pointer).Candidates is [{ Declarator: ParameterSyntax or VariableDeclaratorSyntax { IsArray: false } } candidate]
@@ -218,36 +205,6 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                 outOfBounds(element.OpenBracket.GetLocation(), indexed.Name, length, index);
             }
         }
-    }
-
-    /// <summary>名前だけをつないだ式 (<c>N1::N2</c>) の、先頭からの名前。</summary>
-    private static (IdentifierExpressionSyntax First, List<string> Names)? PathOf(ExpressionSyntax expression)
-    {
-        switch (expression)
-        {
-            case IdentifierExpressionSyntax name:
-                return (name, [name.Name]);
-
-            case MemberAccessExpressionSyntax { NameToken.IsMissing: false } member when PathOf(member.Target) is { } path:
-                path.Names.Add(member.Name);
-                return path;
-
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>ファイルの直下から <paramref name="path"/> の順に入れ子になった名前空間の宣言。</summary>
-    private static NamespaceDeclarationSyntax[] NamespacesAt(CompilationUnitSyntax root, List<string> path)
-    {
-        IEnumerable<NamespaceDeclarationSyntax> spaces = root.Declarations.OfType<NamespaceDeclarationSyntax>().Where(s => s.Name == path[0]);
-
-        foreach (string name in path.Skip(1))
-        {
-            spaces = spaces.SelectMany(s => s.Members.OfType<NamespaceDeclarationSyntax>()).Where(s => s.Name == name);
-        }
-
-        return [.. spaces];
     }
 
     /// <summary>構造体が、指定した accessor (<c>get</c> など) を持つ、static でない <c>__subscript</c> を 1 つだけ宣言しているか。</summary>

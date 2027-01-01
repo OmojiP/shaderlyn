@@ -80,4 +80,33 @@ public sealed class UnityDxcLimitTests
             api,
             version);
     }
+
+    /// <summary>不定の値の検証は DXIL だけで行うため、DXC で SPIR-V だけを出力する構成では誤りにならない。</summary>
+    [Theory]
+    [InlineData("vulkan", "")]
+    [InlineData("dx12", "CF0510 HL0607")]
+    public void DXILの検証の誤りはDirect3Dだけで報告する(string api, string expected)
+    {
+        const string code = """
+            #pragma kernel main
+            #pragma use_dxc
+            float a, b, c;
+            RWStructuredBuffer<float> o;
+            [numthreads(1, 1, 1)] void main()
+            {
+                float weights[3] = { a, b, c };
+                float sum = 0;
+                float x;
+                [unroll]
+                for (int i = 0; i < 4; i++)
+                    sum += weights[i];
+                o[0] = sum;
+                o[1] = x * a;
+            }
+            """;
+
+        string actual = string.Join(' ', MeasuredCodeTests.AnalyzeUnity(code, ".compute", api, "6.3")
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(expected, actual);
+    }
 }

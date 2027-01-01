@@ -110,8 +110,11 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public bool? UnrealPermutations { get; init; }
 
-    /// <summary>コンパイルするシェーダープラットフォーム (<c>unreal: shader-platform</c>)。<c>PCD3D_SM6</c> か <c>VULKAN_SM6</c>。指定が無い場合は <see langword="null"/> (<c>PCD3D_SM6</c>)。</summary>
-    public string? UnrealShaderPlatform { get; init; }
+    /// <summary>コンパイルするシェーダープラットフォーム (<c>unreal: shader-platform</c>)。<c>PCD3D_SM6</c> と <c>VULKAN_SM6</c> のうち指定したもの。指定が無い場合は空 (<c>PCD3D_SM6</c>)。</summary>
+    public ImmutableArray<string> UnrealShaderPlatforms { get; init; } = [];
+
+    /// <summary>最初に指定したシェーダープラットフォーム。指定が無い場合は <see langword="null"/>。</summary>
+    public string? UnrealShaderPlatform => UnrealShaderPlatforms.IsEmpty ? null : UnrealShaderPlatforms[0];
 
     /// <summary>Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>)。フォルダーは設定ファイルからの相対で解決済み。</summary>
     public ImmutableDictionary<string, string> UnrealVirtualPaths { get; init; } = ImmutableDictionary<string, string>.Empty;

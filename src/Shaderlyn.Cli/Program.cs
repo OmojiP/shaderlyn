@@ -202,13 +202,22 @@ public static class Program
                     .ConfigureAwait(false);
             }
 
+            EffectiveSettings inspectedSettings = inspected.Settings.ByUnrealShaderPlatform[0];
+            IAnalysisEnvironment inspectedEnvironment = EnvironmentFor(inspected, inspectedSettings);
+
+            if (inspected.Settings.ByUnrealShaderPlatform.Length > 1)
+            {
+                await errorOutput.WriteLineAsync($"--inspect は 1 つのシェーダープラットフォームの結果だけを書きます ({inspectedSettings.Configuration.UnrealShaderPlatform})。").ConfigureAwait(false);
+            }
+
             return await WriteInspectionAsync(
-                inspected.Options, inspected.Settings, inspected.Environment, analyzers, inspected.Files, inspectOutputPath, output, errorOutput, cancellationToken)
+                inspected.Options, inspectedSettings, inspectedEnvironment, analyzers, inspected.Files, inspectOutputPath, output, errorOutput, cancellationToken)
                 .ConfigureAwait(false);
         }
 
         AnalysisTimings? timings = options.ReportTimings ? new AnalysisTimings() : null;
-        SemanticsOptions semanticsOptions = SemanticsSetup.Create(options, settings, timings);
+        EffectiveSettings firstSettings = settings.ByUnrealShaderPlatform[0];
+        SemanticsOptions semanticsOptions = SemanticsSetup.Create(options, firstSettings, timings);
         AnalysisCache? cache = await LoadCacheAsync(options, groups, analyzers, errorOutput).ConfigureAwait(false);
         bool cacheWritable = await CheckCacheWritableAsync(options, errorOutput).ConfigureAwait(false);
 
@@ -240,16 +249,23 @@ public static class Program
 
             foreach (AnalysisSetting group in groups)
             {
-                // 既定の解析設定は、上で作った解析の設定をそのまま使う (解析設定が 1 つなら今までと同じ)。
-                SemanticsOptions groupSemantics = ReferenceEquals(group, primary) || ReferenceEquals(group.Settings, settings)
-                    ? semanticsOptions
-                    : SemanticsSetup.Create(group.Options, group.Settings, timings);
+                List<(string Platform, AnalysisResult Result)> perPlatform = [];
 
-                AnalysisRunner runner = new(
-                    analyzers, group.Settings.AnalyzerOptions, groupSemantics, timings, cache, group.Environment);
+                foreach (EffectiveSettings platform in group.Settings.ByUnrealShaderPlatform)
+                {
+                    // 既定の解析設定は、上で作った解析の設定をそのまま使う (解析設定が 1 つなら今までと同じ)。
+                    SemanticsOptions groupSemantics = ReferenceEquals(platform, firstSettings)
+                        ? semanticsOptions
+                        : SemanticsSetup.Create(group.Options, platform, timings);
+                    string name = platform.IsOneOfUnrealShaderPlatforms ? platform.Configuration.UnrealShaderPlatform! : string.Empty;
 
-                AnalysisResult groupResult = await runner.RunAsync(group.Files, cancellationToken).ConfigureAwait(false);
-                perGroup.Add(groupResult);
+                    AnalysisRunner runner = new(
+                        analyzers, platform.AnalyzerOptions, groupSemantics, timings, cache, EnvironmentFor(group, platform), name);
+
+                    perPlatform.Add((name, await runner.RunAsync(group.Files, cancellationToken).ConfigureAwait(false)));
+                }
+
+                perGroup.Add(perPlatform.Count == 1 ? perPlatform[0].Result : AnalysisResult.MergeShaderPlatforms(perPlatform));
             }
 
             // 解析設定をまたいでも、同じ指摘は 1 件にまとめて並べ直す (同じヘッダを 2 つの解析設定が取り込むことがある)。
@@ -814,13 +830,62 @@ public static class Program
         return ExitCode.Success;
     }
 
+    /// <summary>1 つのシェーダープラットフォームの設定で解析する環境を返す。</summary>
+    /// <param name="group">解析設定。</param>
+    /// <param name="platform"><paramref name="group"/> の設定を、シェーダープラットフォームで分けたもの。</param>
+    private static IAnalysisEnvironment EnvironmentFor(AnalysisSetting group, EffectiveSettings platform)
+        => !ReferenceEquals(platform, group.Settings) && AnalysisEnvironments.TryCreate(platform, out IAnalysisEnvironment? environment)
+            ? environment
+            : group.Environment;
+
     /// <summary>Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
-    /// <param name="outputDirectory">書き出す先。</param>
+    /// <param name="outputDirectory">書き出す先。シェーダープラットフォームを複数指定した場合は、その名前のフォルダーを中に作る。</param>
     /// <param name="output">通常の出力先。</param>
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
     /// <returns>終了コード。</returns>
     private static async Task<ExitCode> GenerateUnrealAsync(
+        EffectiveSettings settings,
+        string outputDirectory,
+        TextWriter output,
+        TextWriter errorOutput)
+    {
+        string fullOutput = Path.GetFullPath(outputDirectory);
+
+        foreach (EffectiveSettings platform in settings.ByUnrealShaderPlatform)
+        {
+            string directory = fullOutput;
+
+            if (platform.IsOneOfUnrealShaderPlatforms)
+            {
+                directory = Path.Combine(fullOutput, platform.Configuration.UnrealShaderPlatform!);
+                await output.WriteLineAsync($"{platform.Configuration.UnrealShaderPlatform}:").ConfigureAwait(false);
+            }
+
+            ExitCode code = await GenerateUnrealPlatformAsync(platform, directory, output, errorOutput).ConfigureAwait(false);
+
+            if (code != ExitCode.Success)
+            {
+                return code;
+            }
+        }
+
+        if (!string.Equals(settings.Configuration.UnrealGeneratedDirectory is { } configured ? Path.GetFullPath(configured) : null, fullOutput, StringComparison.OrdinalIgnoreCase))
+        {
+            await output.WriteLineAsync("解析に使用するには、設定ファイルの unreal: に次を書いてください:").ConfigureAwait(false);
+            await output.WriteLineAsync($"  generated: {fullOutput.Replace('\\', '/')}").ConfigureAwait(false);
+        }
+
+        return ExitCode.Success;
+    }
+
+    /// <summary>1 つのシェーダープラットフォームの取り込みを作って書き出す。</summary>
+    /// <param name="settings">1 つのシェーダープラットフォームの設定。</param>
+    /// <param name="outputDirectory">書き出す先。</param>
+    /// <param name="output">通常の出力先。</param>
+    /// <param name="errorOutput">エラーメッセージの出力先。</param>
+    /// <returns>終了コード。</returns>
+    private static async Task<ExitCode> GenerateUnrealPlatformAsync(
         EffectiveSettings settings,
         string outputDirectory,
         TextWriter output,
@@ -913,12 +978,6 @@ public static class Program
         if (!generation.UnknownTypes.IsEmpty)
         {
             report.AppendLine(CultureInfo.InvariantCulture, $"知らない C++ の型 (float4 として書いた): {string.Join(", ", generation.UnknownTypes)}");
-        }
-
-        if (!string.Equals(configuration.UnrealGeneratedDirectory is { } configured ? Path.GetFullPath(configured) : null, fullOutput, StringComparison.OrdinalIgnoreCase))
-        {
-            report.AppendLine("解析に使用するには、設定ファイルの unreal: に次を書いてください:");
-            report.AppendLine(CultureInfo.InvariantCulture, $"  generated: {fullOutput.Replace('\\', '/')}");
         }
 
         await output.WriteAsync(report.ToString()).ConfigureAwait(false);
@@ -1108,16 +1167,14 @@ public static class Program
     /// </remarks>
     private static async Task ReportStaleUnrealGenerationAsync(ImmutableArray<AnalysisSetting> groups, TextWriter errorOutput)
     {
-        IEnumerable<(string Directory, string ShaderPlatform)> directories = groups
+        IEnumerable<EffectiveSettings> platforms = groups
             .Where(g => !g.Files.IsEmpty && g.Settings.Environment == Unreal.UnrealOptions.EnvironmentName)
-            .Select(g => SemanticsSetup.CreateUnreal(g.Settings))
-            .Where(u => u.GeneratedDirectory is not null)
-            .Select(u => (Path.GetFullPath(u.GeneratedDirectory!), u.ShaderPlatform))
-            .DistinctBy(p => (p.Item1.ToUpperInvariant(), p.ShaderPlatform));
+            .SelectMany(g => g.Settings.ByUnrealShaderPlatform)
+            .DistinctBy(s => (s.Configuration.UnrealGeneratedDirectory?.ToUpperInvariant(), s.Configuration.UnrealShaderPlatform));
 
-        foreach ((string directory, string shaderPlatform) in directories)
+        foreach (EffectiveSettings platform in platforms)
         {
-            if (Unreal.UnrealGenerationStamp.Check(directory, shaderPlatform)?.Describe() is { } message)
+            if (SemanticsSetup.DescribeUnrealGeneration(platform) is { } message)
             {
                 await errorOutput.WriteLineAsync(message).ConfigureAwait(false);
             }

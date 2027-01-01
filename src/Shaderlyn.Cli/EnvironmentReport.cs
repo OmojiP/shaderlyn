@@ -371,6 +371,19 @@ internal static partial class EnvironmentReport
             Line(builder, $"  {(exists ? string.Empty : Warning)}{virtualPath} → {directory}{(exists ? string.Empty : " (ありません)")}");
         }
 
+        foreach (EffectiveSettings platform in settings.ByUnrealShaderPlatform)
+        {
+            WriteUnrealShaderPlatform(builder, platform);
+        }
+    }
+
+    /// <summary>シェーダープラットフォームと、それによって決まる設定を書き出す。</summary>
+    /// <param name="builder">書き出し先。</param>
+    /// <param name="settings">1 つのシェーダープラットフォームの設定。</param>
+    private static void WriteUnrealShaderPlatform(StringBuilder builder, EffectiveSettings settings)
+    {
+        Unreal.UnrealOptions unreal = SemanticsSetup.CreateUnreal(settings);
+
         Line(builder, $"  シェーダープラットフォーム: {unreal.ShaderPlatform}{(settings.Configuration.UnrealShaderPlatform is null ? " (既定。unreal: の shader-platform で変更できます)" : string.Empty)}");
         Line(builder, $"  生成される取り込み (解決せず、CF0021 にしない): {string.Join(", ", Unreal.UnrealOptions.GeneratedIncludePrefixes)}");
         Line(builder, $"  定義するマクロ: {string.Join(", ", unreal.PredefinedMacros.Remove("COMPILER_SUPPORTS_HLSL2021").OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}"

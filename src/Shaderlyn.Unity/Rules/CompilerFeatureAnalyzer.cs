@@ -116,7 +116,7 @@ internal sealed class CompilerFeatureAnalyzer : SemanticRuleAnalyzer
             ReportLimits(limits.InDeclarations(), SymbolCondition.Always);
 
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>()];
-            HlslConstantEvaluator constants = new(compilation, program, _types);
+            HlslConstantEvaluator constants = new(compilation, program, _types) { FoldsIntrinsics = false };
 
             foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {

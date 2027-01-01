@@ -1,13 +1,15 @@
 using System.Collections.Immutable;
 using Shaderlyn.Cli.Environments;
+using Shaderlyn.Core.Text;
 using Shaderlyn.Semantics;
 
 namespace Shaderlyn.LanguageServer;
 
 /// <summary>解析単位とセマンティックモデル (<see cref="AnalysisSession.Prepare"/>) と、モデルを組み立てたときのシンボル。</summary>
 /// <param name="File">環境が組み立てた解析単位とモデル。</param>
+/// <param name="Text">組み立てたテキスト。</param>
 /// <param name="Symbols">定義済みにしたシンボル (このファイルが宣言したシンボルを除いたもの)。ルールを当てる実行器を選ぶのに使う。</param>
-internal sealed record PreparedModel(PreparedFile File, ImmutableArray<string> Symbols)
+internal sealed record PreparedModel(PreparedFile File, SourceText Text, ImmutableArray<string> Symbols)
 {
     /// <summary>セマンティックモデル。構文だけを読む環境 (Godot など) では <see langword="null"/>。</summary>
     public ShaderCompilation? Compilation => File.Compilation;

@@ -12,7 +12,7 @@ unreal:
   virtual-paths:          # そのほかの割り当て (プラグインなど)
     /Plugin/MyPlugin: Plugins/MyPlugin/Shaders
   # generated: Generated   # --unreal-generate で C++ から作ったフォルダー。/Engine/Generated に割り当てる
-  # shader-platform: VULKAN_SM6  # 解析するシェーダープラットフォーム。PCD3D_SM6 (既定) / VULKAN_SM6
+  # shader-platform: VULKAN_SM6  # 解析するシェーダープラットフォーム。PCD3D_SM6 (既定) / VULKAN_SM6。[PCD3D_SM6, VULKAN_SM6] のように複数を指定できる
   # permutations: true    # generated に作ったパーミュテーションの組を構成の軸にする (既定は false)
 
 hlsl:

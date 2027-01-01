@@ -221,7 +221,7 @@ internal static class ConfigurationLoader
 
             ReportNonScalars(root, string.Empty, "version", "environment", "profile");
             ReportNonScalars(unity, "unity: の ", "profile", "project", "editor", "generated", "version", "shader-compiler-backend");
-            ReportNonScalars(unreal, "unreal: の ", "engine", "project", "shader-platform");
+            ReportNonScalars(unreal, "unreal: の ", "engine", "project");
             ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "payload-qualifiers", "default-linkage", "backwards-compatibility", "dxc", "generated");
 
             YamlMapping? glsl = ReadSection("glsl");
@@ -272,7 +272,7 @@ internal static class ConfigurationLoader
                 UnrealGeneratedDirectory = ResolvePath(ReadOptionalScalar(unreal, "generated")),
                 UnrealVirtualPaths = ReadVirtualPaths(unreal),
                 UnrealPermutations = ReadOptionalBoolean(unreal, "permutations", "unreal:"),
-                UnrealShaderPlatform = ReadUnrealShaderPlatform(unreal, hlsl),
+                UnrealShaderPlatforms = ReadUnrealShaderPlatforms(unreal, hlsl),
                 HlslCompiler = ReadHlslCompiler(hlsl),
                 HlslVersion = ReadHlslVersion(hlsl),
                 HlslEnable16BitTypes = ReadHlslEnable16BitTypes(hlsl),
@@ -602,14 +602,41 @@ internal static class ConfigurationLoader
         /// <summary>シェーダープラットフォーム (<c>unreal: shader-platform</c>) を読む。</summary>
         /// <param name="unreal"><c>unreal:</c> の節。無ければ <see langword="null"/>。</param>
         /// <param name="hlsl"><c>hlsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns><c>PCD3D_SM6</c> か <c>VULKAN_SM6</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
-        private string? ReadUnrealShaderPlatform(YamlMapping? unreal, YamlMapping? hlsl)
+        /// <returns>指定した順のシェーダープラットフォーム。指定が無い場合は空。</returns>
+        private ImmutableArray<string> ReadUnrealShaderPlatforms(YamlMapping? unreal, YamlMapping? hlsl)
         {
-            if (unreal is null || !unreal.TryGetScalar("shader-platform", out YamlScalar? platform) || platform.Value.Length == 0)
+            if (unreal is null || !unreal.TryGet("shader-platform", out YamlNode? node))
             {
-                return null;
+                return [];
             }
 
+            ImmutableArray<string>.Builder platforms = ImmutableArray.CreateBuilder<string>();
+
+            foreach (YamlNode item in node is YamlSequence sequence ? [.. sequence.Items] : new[] { node })
+            {
+                if (item is not YamlScalar scalar)
+                {
+                    problems.Add(new ConfigurationProblem(item.Line, "unreal: の shader-platform には値か、値の並びを指定してください。"));
+                }
+                else if (scalar.Value.Length > 0 && ReadUnrealShaderPlatform(scalar) is { } platform && !platforms.Contains(platform))
+                {
+                    platforms.Add(platform);
+                }
+            }
+
+            if (platforms.Contains("VULKAN_SM6") && hlsl is not null && hlsl.TryGetScalar("compiler", out YamlScalar? compiler) && string.Equals(compiler.Value.Trim(), "fxc", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add(new ConfigurationProblem(compiler.Line, "unreal: の shader-platform が VULKAN_SM6 の場合は、hlsl: の compiler に fxc を指定できません。VULKAN_SM6 は DXC として解析します。"));
+            }
+
+            return platforms.ToImmutable();
+        }
+
+        /// <summary>シェーダープラットフォームの名前を読む。</summary>
+        /// <param name="platform">書かれた値。</param>
+        /// <returns><c>PCD3D_SM6</c> か <c>VULKAN_SM6</c>。対応していない名前の場合は <see langword="null"/>。</returns>
+        private string? ReadUnrealShaderPlatform(YamlScalar platform)
+        {
             string value = platform.Value.Trim().ToUpperInvariant();
 
             // ターゲットのシェーダーフォーマットの名前 (SF_VULKAN_SM6) でも指定できる。
@@ -620,11 +647,6 @@ internal static class ConfigurationLoader
                 problems.Add(new ConfigurationProblem(
                     platform.Line, $"unreal: の shader-platform には {string.Join(" / ", KnownUnrealShaderPlatforms)} のどれかを指定してください ('{platform.Value}')。"));
                 return null;
-            }
-
-            if (value == "VULKAN_SM6" && hlsl is not null && hlsl.TryGetScalar("compiler", out YamlScalar? compiler) && string.Equals(compiler.Value.Trim(), "fxc", StringComparison.OrdinalIgnoreCase))
-            {
-                problems.Add(new ConfigurationProblem(compiler.Line, "unreal: の shader-platform が VULKAN_SM6 の場合は、hlsl: の compiler に fxc を指定できません。DXC として解析します。"));
             }
 
             return value;

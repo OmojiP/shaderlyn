@@ -175,6 +175,10 @@ internal sealed class CachedFile
     [JsonPropertyName("i")]
     public int Source { get; set; }
 
+    /// <summary>同じファイルを複数の設定で解析した場合に、記録を分ける名前 (シェーダープラットフォーム)。</summary>
+    [JsonPropertyName("scope")]
+    public string? Scope { get; set; }
+
     /// <summary>記録した時点でのこのファイルの内容のハッシュ。</summary>
     [JsonPropertyName("h")]
     public string Hash { get; set; } = string.Empty;

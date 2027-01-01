@@ -65,6 +65,9 @@ internal sealed class HlslParser : ShaderParser
     protected override bool AcceptsEnums => Features.Enums;
 
     /// <inheritdoc/>
+    protected override bool AcceptsGlobalTypeNames => true;
+
+    /// <inheritdoc/>
     protected override bool AcceptsTemplates => Features.Templates;
 
     /// <inheritdoc/>

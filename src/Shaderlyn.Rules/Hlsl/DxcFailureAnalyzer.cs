@@ -81,7 +81,8 @@ internal sealed class DxcFailureAnalyzer : HlslNodeAnalyzer
                     Report(value, value.DescendantTokens().First(), 109, OverflowMessage);
                     break;
                 case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax views }
-                    when scope.Compilation.Environment is HlslEnvironment { Options.SupportsTextureBufferArrays: false } && scope.Types.TypeOf(views) is { IsArray: true, Name: "TextureBuffer" }:
+                    when scope.Compilation.Environment is HlslEnvironment { Options.SupportsTextureBufferArrays: false } && scope.Types.TypeOf(views) is { IsArray: true, Name: "TextureBuffer" }
+                        && !new HlslUnusedValue(scope.Constants, scope.Program).IsUnused(expression, body):
                     Report(expression, views.Identifier, int.MaxValue, "TextureBuffer の配列を使用すると、Unreal Engine 5.5 の ShaderCompileWorker が異常終了します。StructuredBuffer を使用してください");
                     break;
                 case InvocationExpressionSyntax { Parent: not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax { TargetName: not null } } } or InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax } when CheckCall((InvocationExpressionSyntax)expression):

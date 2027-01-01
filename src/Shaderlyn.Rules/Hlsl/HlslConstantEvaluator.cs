@@ -40,6 +40,9 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
     private readonly Dictionary<ParameterSyntax, HlslConstant?> _arguments = [];
     private ImmutableArray<EnumDeclarationSyntax>? _enumerations;
 
+    /// <summary><c>abs</c> と <c>clamp</c> の結果を計算するか。</summary>
+    public bool FoldsIntrinsics { get; init; } = !compilation.EmitsSpirv();
+
     /// <summary>ループの変数など、値を仮定する宣言。</summary>
     public Dictionary<ShaderSyntaxNode, double> Assumed { get; } = [];
 
@@ -144,6 +147,18 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
             return Execute(body, depth + 1) is { Returned: { } returned } && Evaluate(returned, depth + 1) is { } result && Convert(result, function.ReturnType.Name, literal: false) is { } converted
                 ? converted with { Form = HlslConstantForm.Propagated }
                 : null;
+        }
+
+        // SPIR-V を出力する場合は、リソースの選択を調べる時点で計算しない。
+        if (name is "abs" or "clamp" && FoldsIntrinsics && arguments.Length == (name == "abs" ? 1 : 3) && _binder.TypeSystem is HlslTypeSystem
+            && compilation.GetFunctionDeclarations(name, program).IsDefaultOrEmpty
+            && arguments.Select(a => Evaluate(a, depth + 1)).ToArray() is var operands && operands.All(o => o is not null))
+        {
+            double value = operands[0]!.Value.Value;
+            return new HlslConstant(
+                name == "abs" ? Math.Abs(value) : Math.Min(Math.Max(value, operands[1]!.Value.Value), operands[2]!.Value.Value),
+                operands.All(o => o!.Value.IsInteger),
+                HlslConstantForm.Propagated);
         }
 
         // DXC も、min と max は定数式として計算する。
@@ -524,6 +539,12 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
 
                     case InvocationExpressionSyntax invocation when invocation.TargetName is not { } name || !(compilation.TypeSystem.TryDescribeNumeric(name, out _) || name is "GetAttributeAtVertex" or "clip" || AttributeAtVertexAnalyzer.Evaluations.Contains(name)):
                         ImmutableArray<FunctionDeclarationSyntax> callees = invocation.TargetName is { } called ? compilation.GetFunctionDeclarations(called, program) : [];
+
+                        if (callees.IsEmpty && invocation.TargetName is { } intrinsic && HlslWrite.IsReadOnlyIntrinsicName(intrinsic))
+                        {
+                            break;
+                        }
+
                         int index = 0;
 
                         foreach (ExpressionSyntax argument in invocation.ArgumentExpressions)

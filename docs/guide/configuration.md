@@ -236,7 +236,7 @@ units:
 | `project`       | プロジェクトのフォルダー。`/Project` を `Shaders` の下に割り当てます。書かなければ、上のフォルダーの `.uproject` から探します |
 | `generated`     | `--unreal-generate` で C++ から作ったフォルダー。`/Engine/Generated` に割り当てます ([環境ごとの使用方法](environments/unreal.md#c-から生成されるファイルを作る)) |
 | `virtual-paths` | そのほかの仮想パスの割り当て (`/Plugin/MyPlugin: Plugins/MyPlugin/Shaders`)            |
-| `shader-platform` | 解析するシェーダープラットフォーム。`PCD3D_SM6` (PC の Direct3D 12。既定) か `VULKAN_SM6` (PC の Vulkan) ([シェーダープラットフォーム](environments/unreal.md#シェーダープラットフォーム)) |
+| `shader-platform` | 解析するシェーダープラットフォーム。`PCD3D_SM6` (PC の Direct3D 12。既定) か `VULKAN_SM6` (PC の Vulkan)。`[PCD3D_SM6, VULKAN_SM6]` のように複数を指定できます ([シェーダープラットフォーム](environments/unreal.md#シェーダープラットフォーム)) |
 | `permutations`  | `true` で、`generated` に生成したパーミュテーションの組を、構成を切り替えるシンボルにします (既定は `false`) |
 
 ```yaml
@@ -267,7 +267,7 @@ units:
 - `permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを、構成を切り替えるシンボルにします。
   生成のときは、値の組ごとに `ShouldCompilePermutation` / `RemapPermutation` / `ModifyCompilationEnvironment` を解析し、
   コンパイルされない組を除きます。組で値の変わる定義 (`SetDefine`) とフラグ (`CFLAG_AllowRealTypes` など) は、構成を切り替えるシンボルにして、同時には現れない値の組を記録します。
-  プラットフォームを問う関数は `shader-platform` のプラットフォームとして答えます。解析できなかった式があれば、その組は除きません。
+  プラットフォームを問う関数は `shader-platform` のプラットフォームとして答えます。複数を指定した場合は、プラットフォームごとに生成します。解析できなかった式があれば、その組は除きません。
   エントリポイントとステージが同じでも、定義するものが違うクラスは別のコンパイル単位にします
 
 ## symbols

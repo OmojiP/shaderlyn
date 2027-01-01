@@ -60,6 +60,11 @@ internal sealed class AnalysisSession
     /// </summary>
     public bool EnvironmentChosen { get; }
 
+    private readonly EffectiveSettings _settings;
+
+    /// <summary>同時に解析するほかのシェーダープラットフォームの単位 (<c>unreal: shader-platform</c> に複数を指定した場合)。</summary>
+    private readonly ImmutableArray<AnalysisSession> _otherPlatforms = [];
+
     /// <summary>定義済みにするシンボルの組み合わせごとの、意味解析の設定と実行器。</summary>
     /// <remarks>解析は受信とは別のスレッドで走るため、同時に引かれる。組み合わせは利用者が選んだ数しか生まれないので、捨てずに持ち続ける。</remarks>
     private readonly ConcurrentDictionary<string, (SemanticsOptions Semantics, AnalysisRunner Full)> _withSymbols =
@@ -104,6 +109,22 @@ internal sealed class AnalysisSession
         ImmutableArray<HostEnvironment> environments,
         string? environmentName = null,
         (string Start, string? Stop)? unrealSearch = null)
+        : this(workspaceDirectory, analyzers, environments, environmentName, unrealSearch, shaderPlatform: 0)
+    {
+    }
+
+    /// <summary>指定したシェーダープラットフォームで解析する設定を組み立てる。</summary>
+    /// <remarks>
+    /// <paramref name="shaderPlatform"/> は、<c>unreal: shader-platform</c> に複数を指定した場合の番号。0 番の単位が、ほかのシェーダープラットフォームの単位を持つ。
+    /// ホバーなど、指摘以外の機能は 0 番を使用する。
+    /// </remarks>
+    private AnalysisSession(
+        string? workspaceDirectory,
+        IEnumerable<DiagnosticAnalyzer> analyzers,
+        ImmutableArray<HostEnvironment> environments,
+        string? environmentName,
+        (string Start, string? Stop)? unrealSearch,
+        int shaderPlatform)
     {
         ArgumentNullException.ThrowIfNull(analyzers);
 
@@ -115,6 +136,19 @@ internal sealed class AnalysisSession
         options.UnrealSearchStart = unrealSearch?.Start;
         options.UnrealSearchStop = unrealSearch?.Stop;
         EffectiveSettings settings = EffectiveSettings.Create(options, environments);
+        ImmutableArray<EffectiveSettings> platforms = settings.ByUnrealShaderPlatform;
+        settings = platforms[shaderPlatform];
+
+        if (shaderPlatform == 0)
+        {
+            _otherPlatforms =
+            [
+                .. Enumerable.Range(1, platforms.Length - 1)
+                    .Select(i => new AnalysisSession(workspaceDirectory, all, environments, environmentName, unrealSearch, i) { Reads = Reads }),
+            ];
+        }
+
+        _settings = settings;
         UnrealLocations = settings.UnrealLocations;
         EnvironmentName = settings.Environment;
 
@@ -221,7 +255,7 @@ internal sealed class AnalysisSession
     }
 
     /// <summary>取り込みで読み込んだファイル。保存のときに、取り込みのキャッシュを捨てるかを決めるのに使う。</summary>
-    public IncludeReadLog Reads { get; } = new();
+    public IncludeReadLog Reads { get; private init; } = new();
 
     /// <summary>ワークスペースのルート。</summary>
     public string? WorkspaceDirectory { get; }
@@ -243,6 +277,12 @@ internal sealed class AnalysisSession
 
     /// <summary>Unreal の環境で解析するシェーダープラットフォーム。</summary>
     internal string UnrealShaderPlatform { get; } = Unreal.UnrealShaderLanguageVersions.DefaultShaderPlatform;
+
+    /// <summary>この単位と、同時に解析するほかのシェーダープラットフォームの単位。</summary>
+    internal IEnumerable<AnalysisSession> ShaderPlatforms => _otherPlatforms.Prepend(this);
+
+    /// <summary>Unreal の生成物が設定と一致しない場合に伝える文を返す。一致する場合は <see langword="null"/>。</summary>
+    internal string? DescribeUnrealGeneration() => SemanticsSetup.DescribeUnrealGeneration(_settings);
 
     /// <summary><c>--dxc-generate</c> で取り出したヘッダのフォルダー (<c>hlsl: generated</c>)。指定がない場合は <see langword="null"/>。</summary>
     internal string? DxcGeneratedDirectory { get; }
@@ -332,7 +372,7 @@ internal sealed class AnalysisSession
             Reads.Record(compilation, started);
         }
 
-        return new PreparedModel(prepared, symbols);
+        return new PreparedModel(prepared, text, symbols);
     }
 
     /// <summary>組み立てた解析単位にルールを当てる。</summary>
@@ -343,6 +383,29 @@ internal sealed class AnalysisSession
     {
         ArgumentNullException.ThrowIfNull(model);
 
+        if (_otherPlatforms.IsEmpty)
+        {
+            return AnalyzePlatform(model, cancellationToken);
+        }
+
+        // ほかのシェーダープラットフォームのモデルは、指摘を求めるためだけに組み立てる。
+        Task<ImmutableArray<Diagnostic>>[] others =
+        [
+            .. _otherPlatforms.Select(other => Task.Run(
+                () => other.AnalyzePlatform(other.PrepareWith(model.Text, model.Symbols), cancellationToken), cancellationToken)),
+        ];
+
+        ImmutableArray<Diagnostic> own = AnalyzePlatform(model, cancellationToken);
+
+        return AnalysisResult.MergeShaderPlatforms(
+        [
+            (UnrealShaderPlatform, new AnalysisResult(own, 1)),
+            .. _otherPlatforms.Zip(others, (other, task) => (other.UnrealShaderPlatform, new AnalysisResult(task.GetAwaiter().GetResult(), 1))),
+        ]).Diagnostics;
+    }
+
+    private ImmutableArray<Diagnostic> AnalyzePlatform(PreparedModel model, CancellationToken cancellationToken)
+    {
         return ForSymbols(model.Symbols).Full.AnalyzePrepared(model.File, cancellationToken);
     }
 

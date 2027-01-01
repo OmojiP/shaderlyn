@@ -9,7 +9,7 @@ SG のルールは、slangc 2026.19 がエラーにするものを、slangc と�
   ポインター (`T*`)、`is` / `as`、ラムダ式、`try` / `catch` / `throw` / `defer`、GLSL の書き方 (`layout(…)`) を追加したものとして扱います
 - 型は HLSL 2021 の型の決まりに、Slang の標準ライブラリの名前 (slang 2026.19 のソースから作った表) を追加したもので判断します。型を書かない `let` / `var` は、初期値の型として検査します
 - 変数・仮引数・戻り値・フィールドの型、構造体の基底、ジェネリックの制約 (`<T : IFoo>`・`where T : IFoo`)、`throws` の型に書いた、どこにも宣言されていない型の名前を [CF0310](../../rules/CF0310.md) にします。
-  名前空間などで修飾した名前 (`ns::T`・`T.Differential`) はまだ見ません
+  名前空間と型で修飾した名前 (`ns::T`・`Outer.Inner`) も、その中に宣言が存在しなければ報告します。型引数で修飾した名前 (`T.Differential`) は対象外です
 - 列挙子は、`[UnscopedEnum]` を付けた列挙型のものだけを修飾せずに書けるものとします (`Fruit.Apple`)。slangc に `-unscoped-enum` を渡す場合は、[`slang: unscoped-enums`](../configuration.md#slang) を `true` にしてください
 - GLSL の関数・型・変数の名前 (`mix`・`vec3`・`gl_FragCoord` など) は、`import glsl;` か `#version` を書いたファイルでだけ使用できるものとします ([CF0310](../../rules/CF0310.md))。slangc に `-allow-glsl` か `-lang glsl` を渡す場合は、[`slang: allow-glsl`](../configuration.md#slang) を `true` にしてください
 - 実験中のモジュール (`slang.neural` など) の import は、slangc の既定と同じく誤り ([SG0362](../../rules/SG0362.md)) にします。slangc に `-experimental-feature` を渡す場合は、[`slang: experimental-features`](../configuration.md#slang) を `true` にしてください

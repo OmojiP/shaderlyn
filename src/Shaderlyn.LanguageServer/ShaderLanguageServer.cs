@@ -670,7 +670,7 @@ public sealed partial class ShaderLanguageServer
         {
             try
             {
-                if (Unreal.UnrealGenerationStamp.Check(directory, session.UnrealShaderPlatform)?.Describe() is { } message)
+                if (session.DescribeUnrealGeneration() is { } message)
                 {
                     await ShowWarningAsync(message).ConfigureAwait(false);
                 }
@@ -1371,7 +1371,12 @@ public sealed partial class ShaderLanguageServer
         bool selectedConfiguration = _selectedConfigurationDisplays.Contains(document.Uri);
         bool inactiveRegionsRequested = _inactiveRegionsRequested;
         AnalysisSession session = SessionFor(document.Uri);
-        CheckUnrealGeneration(session);
+
+        foreach (AnalysisSession platform in session.ShaderPlatforms)
+        {
+            CheckUnrealGeneration(platform);
+        }
+
         CheckUnityGeneration(session);
         CheckDxcHeaders(session);
 

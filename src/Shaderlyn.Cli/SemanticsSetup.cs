@@ -219,6 +219,21 @@ internal static class SemanticsSetup
         };
     }
 
+    /// <summary>Unreal の生成物が、解析の設定と一致しない場合に伝える文を作る。</summary>
+    /// <param name="settings">1 つのシェーダープラットフォームの設定 (<see cref="EffectiveSettings.ByUnrealShaderPlatform"/>)。</param>
+    /// <returns>伝える文。一致する場合と、生成物を使用しない場合は <see langword="null"/>。</returns>
+    public static string? DescribeUnrealGeneration(EffectiveSettings settings)
+    {
+        UnrealOptions unreal = CreateUnreal(settings);
+
+        return unreal.GeneratedDirectory is not { } directory ? null
+            : settings.IsOneOfUnrealShaderPlatforms && !Directory.Exists(directory)
+                ? $"{unreal.ShaderPlatform} の生成物のフォルダーがありません ({directory})。--unreal-generate をやり直してください。"
+                : UnrealGenerationStamp.Check(directory, unreal.ShaderPlatform)?.Describe() is { } message
+                    ? settings.IsOneOfUnrealShaderPlatforms ? $"{unreal.ShaderPlatform}: {message}" : message
+                    : null;
+    }
+
     /// <summary>Unity Editor のデータフォルダーを決める。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <returns>データフォルダー。見つからない場合は <see langword="null"/>。</returns>

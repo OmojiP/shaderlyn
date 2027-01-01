@@ -174,6 +174,7 @@ public static class BuiltInAnalyzers
         new Rules.Slang.SlangDeclarationPlacementAnalyzer(),
         new Rules.Slang.SlangStatementAnalyzer(),
         new Rules.Slang.SlangImportScopeAnalyzer(),
+        new Rules.Slang.SlangQualifiedNameAnalyzer(),
         new Rules.Slang.SlangCustomDerivativeAnalyzer(),
         new Rules.Slang.SlangDifferentialTypeAnalyzer(),
         new Rules.Slang.SlangBuiltinFormAnalyzer(),

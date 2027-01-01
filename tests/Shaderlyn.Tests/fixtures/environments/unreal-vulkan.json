@@ -937,5 +937,27 @@
 ]},
 {"stage":"cs","native16":true,"cases":[
 ["template<typename R>void test(R x,out uint r){uint q=0;r=10;}[numthreads(1,1,1)]void main(uint2 i:SV_DispatchThreadID){uint x;test(10,x);}","",""]
+]},
+{"stage":"ps","native16":false,"cases":[
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[1].v; }","","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[i].v; }","","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return K; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[1]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[0].v; }","","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t.v; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2] : register(t0); float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[1].v; }","","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2] : register(t0,space1); float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[1].v; }","","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[1].v; }","UE0005","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2][2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[1][0].v; }","UE0005","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { t[1].v; return K; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { float4 x=t[1].v; return K; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 o(){return t[1].v;} float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return K; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 o(){return t[1].v;} float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return o(); }","","HL0424"],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { if(0) return t[1].v; return K; }","",""],
+["struct S { float4 v; }; float4 K; ConstantBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[1].v; }","",""],
+["struct S { float4 v; }; float4 K; ConstantBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[i].v; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[1]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return t[i].v; }","","HL0424"],
+["struct S { float4 v; }; float4 K; tbuffer t { float4 q[2]; }; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { return q[i]; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { float4 x=t[1].v; x=K; return x; }","",""],
+["struct S { float4 v; }; float4 K; TextureBuffer<S> t[2]; float4 main(float4 p:SV_Position, nointerpolation int i:I):SV_Target0 { S s=t[1]; return s.v; }","","HL0424"]
 ]}
 ]

@@ -33,7 +33,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Slang: 設定ファイルの `slang:` に、`version`・`capabilities`・`allow-glsl` を追加し、`target` に `torch` を指定できるようにする
 - Unity: Unity 2022.3・6.3・6.6 のプリプロセッサと ShaderLab がエラーにする書き方を報告する (CF0002・CF0003・SL0001)
 - Unity: 付属するコンパイラが対応していない機能と、Unity が認識しないサンプラー・セマンティクス・変数を報告する (UN0302〜UN0305)
-- Unreal Engine: 設定ファイルの `unreal: shader-platform` に `VULKAN_SM6` を指定すると、PC の Vulkan 向けのシェーダーとして解析する ([シェーダープラットフォーム](docs/guide/environments/unreal.md#シェーダープラットフォーム))
+- Unreal Engine: 設定ファイルの `unreal: shader-platform` に `VULKAN_SM6` を指定すると、PC の Vulkan 向けのシェーダーとして解析する。`[PCD3D_SM6, VULKAN_SM6]` のように複数も指定できる ([シェーダープラットフォーム](docs/guide/environments/unreal.md#シェーダープラットフォーム))
 - Unreal Engine: 付属する DXC に存在しない名前 (UE0004)、Vulkan 向けにコンパイルできない書き方 (UE0005)、UE 5.5 のエンジンが異常終了する書き方 (UE0006) を報告する
 
 ### 変更

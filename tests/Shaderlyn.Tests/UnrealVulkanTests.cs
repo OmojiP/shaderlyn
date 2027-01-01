@@ -6,6 +6,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.LanguageServer;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
@@ -145,6 +146,103 @@ public sealed class UnrealVulkanTests : IDisposable
         UnrealGenerationStaleness other = UnrealGenerationStamp.Check(generated, "PCD3D_SM6")!;
         Assert.True(other.IsStale);
         Assert.Contains("VULKAN_SM6", other.Describe(), StringComparison.Ordinal);
+    }
+
+    private const string BothPlatforms = """
+        version: 1
+        environment: unreal
+        unreal:
+          engine: Engine
+          generated: Generated
+          shader-platform: [PCD3D_SM6, VULKAN_SM6]
+        """;
+
+    /// <summary>条件付きの宣言は、プラットフォームのマクロで決まる。</summary>
+    private const string PlatformErrors = """
+        #if COMPILER_VULKAN
+        float4 V = vulkanOnly;
+        #else
+        float4 D = direct3DOnly;
+        #endif
+        float4 B = both;
+        #define MODE COMPILER_VULKAN
+        float4 MainPS() : SV_Target0 { return 0; }
+        """;
+
+    /// <summary>複数のシェーダープラットフォームで解析し、共通の指摘は 1 件にまとめる。キャッシュの記録は分ける。</summary>
+    [Fact]
+    public async Task 複数のシェーダープラットフォームの指摘をまとめる()
+    {
+        Write(".shaderlyn.yaml", BothPlatforms);
+        Write("Both.usf", PlatformErrors);
+        string file = Path.Combine(_workDirectory, "Both.usf");
+        string cache = Path.Combine(_workDirectory, "cache.json");
+        string first = (await RunAsync("--cache", cache, file)).Output;
+
+        Assert.Matches(@"'vulkanOnly'.*\s+\(VULKAN_SM6 の場合\)", first);
+        Assert.Matches(@"'direct3DOnly'.*\s+\(PCD3D_SM6 の場合\)", first);
+        Assert.DoesNotMatch(@"'both'.*\s+\(.*の場合\)", first);
+        Assert.Contains("エラー 3 件", first, StringComparison.Ordinal);
+        Assert.Contains("1 ファイル", first, StringComparison.Ordinal);
+        Assert.Equal(first, (await RunAsync("--cache", cache, file)).Output);
+        Assert.Equal(2, JsonDocument.Parse(File.ReadAllText(cache)).RootElement.GetProperty("files").GetArrayLength());
+
+        string environment = (await RunAsync("--env", file)).Output;
+        Assert.Contains("シェーダープラットフォーム: PCD3D_SM6", environment, StringComparison.Ordinal);
+        Assert.Contains("シェーダープラットフォーム: VULKAN_SM6", environment, StringComparison.Ordinal);
+    }
+
+    /// <summary>どちらかのシェーダープラットフォームで成り立つ条件は、成り立たない条件として報告しない。</summary>
+    [Fact]
+    public async Task 一方で成り立つ条件を成り立たない条件として報告しない()
+    {
+        Write("Both.usf", """
+            #if COMPILER_VULKAN && SM6_PROFILE
+            #elif COMPILER_VULKAN
+            #elif SM6_PROFILE
+            #endif
+            float4 MainPS() : SV_Target0 { return 0; }
+            """);
+        Write(".shaderlyn.yaml", BothPlatforms);
+
+        Assert.DoesNotContain("の場合)", (await RunAsync(Path.Combine(_workDirectory, "Both.usf"))).Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>生成物はシェーダープラットフォームごとのフォルダーに書き出し、ないものは伝える。</summary>
+    [Fact]
+    public async Task シェーダープラットフォームごとに生成する()
+    {
+        Write(".shaderlyn.yaml", BothPlatforms);
+        Write("Both.usf", "float4 MainPS() : SV_Target0 { return 0; }");
+        Directory.CreateDirectory(Path.Combine(_workDirectory, "Engine", "Source"));
+        string config = Path.Combine(_workDirectory, ".shaderlyn.yaml");
+        string generated = Path.Combine(_workDirectory, "Generated");
+
+        Assert.Equal(ExitCode.Success, (await RunAsync("--config", config, "--unreal-generate", generated)).Code);
+        Assert.Equal("PCD3D_SM6", UnrealGenerationStamp.ReadShaderPlatform(Path.Combine(generated, "PCD3D_SM6")));
+        Assert.Equal("VULKAN_SM6", UnrealGenerationStamp.ReadShaderPlatform(Path.Combine(generated, "VULKAN_SM6")));
+
+        string file = Path.Combine(_workDirectory, "Both.usf");
+        StringWriter errors = new();
+        await Program.RunAsync([file], BuiltInAnalyzers.All, TextWriter.Null, errors);
+        Assert.Equal(string.Empty, errors.ToString());
+
+        Directory.Delete(Path.Combine(generated, "VULKAN_SM6"), recursive: true);
+        await Program.RunAsync([file], BuiltInAnalyzers.All, TextWriter.Null, errors);
+        Assert.Contains("VULKAN_SM6 の生成物のフォルダーがありません", errors.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>言語サーバーも、指定したすべてのシェーダープラットフォームで解析する。</summary>
+    [Fact]
+    public void 言語サーバーで複数のシェーダープラットフォームを解析する()
+    {
+        Write(".shaderlyn.yaml", BothPlatforms);
+        AnalysisSession session = new(_workDirectory);
+        string[] messages = [.. session.Analyze(SourceText.From(PlatformErrors, Path.Combine(_workDirectory, "Both.usf")), AnalysisDepth.Full).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.GetMessage())];
+
+        Assert.Equal(3, messages.Length);
+        Assert.Single(messages, m => m.Contains("vulkanOnly", StringComparison.Ordinal) && m.EndsWith("(VULKAN_SM6 の場合)", StringComparison.Ordinal));
+        Assert.Single(messages, m => m.EndsWith("(PCD3D_SM6 の場合)", StringComparison.Ordinal));
     }
 
     private ImmutableArray<Diagnostic> Analyze(string code, Group group, string platform)

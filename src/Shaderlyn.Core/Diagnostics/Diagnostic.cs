@@ -12,6 +12,9 @@ public sealed class Diagnostic
 {
     private readonly object?[] _messageArguments;
 
+    /// <summary>指摘が当てはまる条件。メッセージの末尾に加える。</summary>
+    private readonly string? _condition;
+
     private Diagnostic(
         DiagnosticDescriptor descriptor,
         Location location,
@@ -20,7 +23,8 @@ public sealed class Diagnostic
         object?[] messageArguments,
         string? suggestedReplacement,
         ImmutableArray<IncludeRoute> includeRoutes = default,
-        ImmutableArray<DiagnosticFix> fixes = default)
+        ImmutableArray<DiagnosticFix> fixes = default,
+        string? condition = null)
     {
         IncludeRoutes = includeRoutes.IsDefault ? [] : includeRoutes;
         Fixes = fixes.IsDefault ? [] : fixes;
@@ -30,6 +34,7 @@ public sealed class Diagnostic
         IsSeverityExplicit = isSeverityExplicit;
         _messageArguments = messageArguments;
         SuggestedReplacement = suggestedReplacement;
+        _condition = condition;
     }
 
     /// <summary>指摘箇所をそのまま置き換えられる文字列。無い場合は <see langword="null"/>。</summary>
@@ -61,7 +66,7 @@ public sealed class Diagnostic
     {
         ArgumentNullException.ThrowIfNull(fix);
         return new Diagnostic(
-            Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes.Add(fix));
+            Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes.Add(fix), _condition);
     }
 
     /// <summary>指摘がヘッダの中にあるとき、解析したファイルからそのヘッダを取り込んだ経路。無ければ空。</summary>
@@ -72,7 +77,7 @@ public sealed class Diagnostic
     /// <param name="routes">経路。</param>
     /// <returns>経路を差し替えた診断。元の診断は変更しない。</returns>
     public Diagnostic WithIncludeRoutes(ImmutableArray<IncludeRoute> routes)
-        => new(Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, routes, Fixes);
+        => new(Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, routes, Fixes, _condition);
 
     /// <summary>報告元のルール定義。</summary>
     public DiagnosticDescriptor Descriptor { get; }
@@ -129,7 +134,7 @@ public sealed class Diagnostic
     public Diagnostic WithSuggestedReplacement(string replacement)
     {
         ArgumentNullException.ThrowIfNull(replacement);
-        return new Diagnostic(Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, replacement, IncludeRoutes, Fixes);
+        return new Diagnostic(Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, replacement, IncludeRoutes, Fixes, _condition);
     }
 
     /// <summary>重要度を明示して診断を生成する。</summary>
@@ -167,7 +172,7 @@ public sealed class Diagnostic
     public Diagnostic WithSeverity(DiagnosticSeverity severity)
         => severity == Severity
             ? this
-            : new Diagnostic(Descriptor, Location, severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes);
+            : new Diagnostic(Descriptor, Location, severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes, _condition);
 
     /// <summary>位置だけを差し替えた複製を返す。</summary>
     /// <param name="location">新しい位置。</param>
@@ -183,13 +188,24 @@ public sealed class Diagnostic
 
         return ReferenceEquals(location, Location)
             ? this
-            : new Diagnostic(Descriptor, location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes);
+            : new Diagnostic(Descriptor, location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes, _condition);
+    }
+
+    /// <summary>指摘が当てはまる条件を、メッセージの末尾に加えた診断を返す。</summary>
+    /// <param name="condition">条件 (<c>VULKAN_SM6 の場合</c> など)。</param>
+    /// <returns>条件を加えた診断。</returns>
+    internal Diagnostic WithCondition(string condition)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(condition);
+        return new Diagnostic(Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes, condition);
     }
 
     /// <summary>書式に引数を埋め込んだ最終的なメッセージを返す。</summary>
     /// <returns>利用者に提示するメッセージ。</returns>
     /// <remarks>書式指定子と引数の数が食い違っていても例外にせず、書式文字列をそのまま返す。ルール実装の記述ミスでツール全体が停止するのは、リンタとして望ましくないためである。</remarks>
-    public string GetMessage()
+    public string GetMessage() => _condition is null ? FormatMessage() : $"{FormatMessage()} ({_condition})";
+
+    private string FormatMessage()
     {
         if (_messageArguments.Length == 0)
         {

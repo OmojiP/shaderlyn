@@ -63,6 +63,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Null(configuration.UnrealShaderPlatform);
         Assert.Equal("VULKAN_SM6", ParseWithoutProblems("unreal:\n  shader-platform: VULKAN_SM6\n").UnrealShaderPlatform);
         Assert.Equal("PCD3D_SM6", ParseWithoutProblems("unreal:\n  shader-platform: SF_PCD3D_SM6\n").UnrealShaderPlatform);
+        Assert.Equal(["VULKAN_SM6", "PCD3D_SM6"], ParseWithoutProblems("unreal:\n  shader-platform: [VULKAN_SM6, SF_PCD3D_SM6, VULKAN_SM6]\n").UnrealShaderPlatforms.ToArray());
         Assert.Equal(2029, ParseWithoutProblems("hlsl:\n  version: 202x\n").HlslVersion);
         Assert.Equal("lib_6_x", Assert.Single(ParseWithoutProblems("units:\n  - files: a.hlsl\n    target: lib_6_x\n").Units).Target);
         Assert.Equal(["QUALITY", "USE_FOG"], configuration.Symbols.Select(s => s.Name));

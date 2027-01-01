@@ -45,10 +45,14 @@ internal abstract class HlslNodeAnalyzer : SemanticRuleAnalyzer
 
             if (!scopes.TryGetValue(program, out Scope? scope))
             {
-                scopes.Add(program, scope = new Scope(Descriptor, compilation, program, HlslCompilerSets.Of(language), reported));
+                HlslCompilerSet compilers = HlslCompilerSets.Of(language);
+                scopes.Add(program, scope = new Scope(Descriptor, compilation, program, IsDxilOnly && compilation.EmitsSpirv(program) ? compilers & ~HlslCompilerSet.Dxc : compilers, reported));
             }
 
-            Check(node, scope);
+            if (scope.Compilers != HlslCompilerSet.None)
+            {
+                Check(node, scope);
+            }
         }
 
         foreach (Diagnostic diagnostic in reported.BuildConditional())
